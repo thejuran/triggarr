@@ -1,7 +1,8 @@
 ---
 phase: 90-removed-instance-pending-search-lifecycle
-reviewed: 2026-11-18T00:00:00Z
-reviewed_commit: 096928a7a56fa66fa97fd07650883d39ca27c0ac
+reviewed: 2026-11-19T00:00:00Z
+iteration: 4
+reviewed_head: db2f6b0804cfd18954731533c5b61b2595e3e9db
 diff_base: 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd
 depth: standard
 files_reviewed: 13
@@ -21,34 +22,48 @@ files_reviewed_list:
   - tests/test_web.py
 findings:
   critical: 0
-  warning: 1
-  info: 4
-  total: 5
+  warning: 0
+  info: 1
+  total: 1
 status: issues_found
 ---
 
-# Phase 90: Code Review Report
+# Phase 90: Code Review Report (PR #65 head)
 
-**Reviewed:** 2026-11-18
-**Reviewed commit:** 096928a7a56fa66fa97fd07650883d39ca27c0ac (diff base 4c9abdae)
+**Reviewed:** 2026-11-19
+**Reviewed head:** db2f6b0804cfd18954731533c5b61b2595e3e9db (diff base 4c9abdae; last code commit 22b99325, later commits are planning and evidence only)
 **Depth:** standard
 **Files Reviewed:** 13
-**Status:** issues_found
+**Status:** issues_found (Info only)
 
 ## Summary
 
-Reviewed the Phase 90 changes: the shared pending predicate and the two close-out functions in `db.py`, including the rollback, retire and replace connection handling; the startup orphan sweep and queued-work revalidation in `scheduler.py`; Radarr/Lidarr selection by stable ID in `tracking.py`; the close-out wiring in `remove_instance`, `save_settings` and `search_now` in `routes.py`; the History and activity-rail badge and filter templates; and the new tests.
+This pass reviewed the full Phase 90 diff (`4c9abdae..db2f6b08 -- triggarr/ tests/`) on the PR head, not only the last fix round. It covered:
 
-Checked against the locked decisions in 90-CONTEXT.md:
-- Close-out and lookups use the stable ID only (D-00c, D-01).
-- The startup sweep runs after the cutover, uses every configured instance including disabled ones, and never touches Legacy rows (D-11).
-- Removed-instance rows are excluded from grab rate (D-06) and from the pending cap (D-07).
-- Removal adds no network step (D-10).
-- Failures after the settings write do not fail the removal (D-00b).
+- the shared pending rule (`_PENDING_SQL` / `_NOT_PENDING_SQL`) and every query that now uses it: the pending cap, the prune, `get_trackable_entries`, and the Legacy predicate;
+- both close-out functions, the rollback, retire and replace helpers, and the detail CASE fragment;
+- the startup orphan sweep and where it sits in the lifespan (after `init_db`, `migrate_from_state` and the cutover, before `app.state.db` is published);
+- queued-work revalidation in `make_search_job` and `search_now`;
+- Radarr/Lidarr selection and credit by stable ID in `tracking.py`;
+- close-out wiring in `remove_instance` and `save_settings`, including the cancellation and retired-connection paths;
+- the History and activity-rail templates;
+- the new and changed tests.
 
-Each of these holds in the code. Log lines on the failure paths record only the exception type (`_sanitize_exc`), so no secrets leak. Ruff is clean. The six directly affected test modules pass: 394 passed at the reviewed commit.
+Checks run on the reviewed head:
+- `uv run ruff check triggarr/ tests/` is clean.
+- The seven affected test modules give 598 passed.
+- The conventions check (`verify conventions --check`) on the four changed source files returns no findings.
 
-No blocker was found. One defect causes data loss: closing out a `partial` row overwrites its `detail`, so the record of episodes already grabbed for that search is lost for good. The remaining items are robustness and accuracy notes. Two decided-but-arguable behaviors are set aside for an owner ruling.
+Verified points:
+
+- **The startup connection replacement is safe.** The lifespan rebinds the local `db` before `app.state.db = db`. Shutdown closes `app.state.db`, and failed-startup cleanup closes the local, so a connection replaced at startup is the one that gets closed. A connection replaced by a route is swapped into `app.state.db` while `search_lock` is held. Every lock-holding consumer (`make_search_job`, `_run_one_cycle`, `run_tracking_check`) reads `app.state.db` at call time, so none of them can use the retired connection.
+- **All pending searches are now written by revalidated callers.** `insert_search_entry` is reached only through the engine, and the engine is reached only through `_run_one_cycle`. Its two callers (`make_search_job` and `search_now`) both revalidate inside the lock. `refresh_counts` writes no search history (see SA-01).
+- **Stable IDs reach Radarr and Lidarr rows.** The engine has passed `instance_config.id` for all three apps since Phase 81, at `engine.py:1183/1211/1493/1538/1796/1824`. Radarr/Lidarr rows written after v10 therefore carry a stable ID. The sweep closes only rows that v10 could not associate, which matches A1.
+- **The templates render the new outcome safely.** No user content is passed through `| safe`. The new filter value round-trips through `urlencode`. History's `searched` filter (`COALESCE(outcome,'searched') IN (...)`) does not match `instance_removed` rows. Closed rows are never shown as Legacy, because `is_legacy` only applies to pending rows.
+- **SQL is safe.** The f-string fragments are module constants. Every value is a bound parameter.
+- **Logging stays redacted.** Failure lines use `_sanitize_exc` or type names only. The close-out success line and the sweep's per-app lines contain only the app label, the display name and counts.
+
+The items already recorded are not raised again: the earlier rounds' dispositions, the owner rulings (SA-01 D-06, SA-02, A1) and the "Phase 90 review leftovers" backlog entry (the partial-with-NULL-detail test gap, the positional `?` fragment, the 90-07 plan check). None of them turned out worse than recorded. No blocker or warning was found. One new Info note follows, plus one item set aside.
 
 ## Structural Findings (fallow)
 
@@ -56,94 +71,29 @@ No structural pre-pass was provided.
 
 ## Narrative Findings (AI reviewer)
 
-## Warnings
-
-### WR-01: Close-out overwrites the detail of `partial` rows, losing the record of confirmed grabs
-
-**File:** `triggarr/db.py:1576-1580` (`close_out_removed_instance_searches`), `triggarr/db.py:1636-1640` (`close_out_orphaned_pending_searches`)
-**Issue:** Both close-out UPDATEs set `detail = 'instance removed'` on every pending row, including `outcome = 'partial'` rows. For a Sonarr `partial` row, `detail` is the only per-search record of what was already grabbed (`"partial: 2/5 episodes"`, written by `tracking.py:754-756/896`). History shows it as the hover text on the item name (`history_results.html:144`). After removal, or after the startup sweep, that text is replaced and can never be recovered. The outcome also changes from `partial` to `instance_removed`. As a result, nothing in History shows that a removed instance's search found anything, even though grabs were confirmed and lifetime stats were credited for them. The decisions require the outcome to become "Instance removed" (D-02). None of them requires erasing the existing detail; that is an implementation choice that destroys data. No test pins the detail of a closed `partial` row.
-**Fix:** Keep the existing detail and add the removal note to it, or leave `detail` alone when it is not NULL:
-```sql
-UPDATE search_history
-SET outcome = ?,
-    detail = CASE WHEN detail IS NULL OR detail = '' THEN ? ELSE detail || ' (' || ? || ')' END,
-    resolved_at = ?
-WHERE ...
-```
-Add a test that closes a `partial` row with `detail = 'partial: 2/5 episodes'` and asserts that the grab count is still in `detail` afterwards.
-
 ## Info
 
-### IN-01: The refuse-to-track count still selects by display name and can count another instance's rows
+### IN-01: In production, a removal request that is cancelled while its settings write runs never closes out its pending searches
 
-**File:** `triggarr/tracking.py:121-133`
-**Issue:** When `instance_stable_id` is empty, the code counts pending rows through `get_trackable_entries(db, instance_id=instance_id)`, which matches by display name. If a removed same-name instance's pending rows have not been closed yet, for example because its close-out failed and the next startup has not run, they are counted as this instance's errors. The value is only a count, so D-00c is not broken. It is still the name-based selection this phase set out to remove. The path is reachable only if `ensure_config` failed to backfill an ID.
-**Fix:** Log the refusal without a count, or report the count as "rows under this name" so it is not presented as this instance's pending searches.
+**File:** `triggarr/web/routes.py:1378-1401` (close-out call in `remove_instance`); compare `routes.py:1082-1112` (`_close_removed_client`) and `routes.py:1053-1079` (`_await_claimed_write`)
+**Issue:** If the request is cancelled after its settings write has been claimed, `remove_instance` stores the cancellation in `cancelled`, waits for the write, applies the removal, and then still calls `close_out_removed_instance_searches`. In production every request passes through three `BaseHTTPMiddleware` layers. Their anyio cancel scopes deliver the cancellation again at every await; `routes.py:1087` documents this. So the close-out's first `await db.execute(UPDATE ...)` is always cancelled. The function then rolls back correctly and re-raises, and the route holds that cancellation.
 
-### IN-02: Retired-connection failures surface as `ValueError`, which the narrow error catches do not handle
+On this path the close-out is therefore skipped every time, not just occasionally. The two other post-commit steps (finishing the write, closing the client) are explicitly run through a shield so they finish under this kind of cancellation. The close-out is the only post-commit step that is not. Nothing is corrupted, and the startup sweep closes the rows at the next restart, as the code comment says. Until then, the removed instance's searches stay in History and the activity rail as `searched` (pending), with nothing left to resolve them. On a long-running container that can last weeks.
 
-**File:** `triggarr/web/routes.py:1132-1161` (`_replace_retired_db`), `triggarr/search/scheduler.py:466`
-**Issue:** If replacing the connection fails, `app.state.db` remains a retired (closed) connection. aiosqlite then raises `ValueError("no active connection")`, not `aiosqlite.Error`, so the cycle catch `(httpx.HTTPError, pydantic.ValidationError, aiosqlite.Error)` and the route catches miss it. Every request then fails with a 500 and every job goes to the generic error listener until a restart. This is documented ("a restart recovers") and needs two unlikely failures in a row. The user-visible effect is generic 500 pages, not a clear degraded state.
-**Fix:** Optionally set `app.state.persistence_degraded = True` when the replacement fails, so the condition is visible and is not just a stream of 500s.
-
-### IN-03: Three copies of the shield-until-done loop
-
-**File:** `triggarr/db.py:1412-1436` (`_run_to_completion`), `triggarr/web/routes.py:1137-1147` (`_replace_retired_db`), existing `_close_removed_client` in `routes.py`
-**Issue:** `_replace_retired_db` repeats the `while not task.done(): await asyncio.shield(task)` loop that `_run_to_completion` already provides, with slightly different handling when the task itself ends cancelled. The cancellation semantics are subtle and now live in several places that can drift apart.
-**Fix:** Make `_run_to_completion` public, or move it to a small shared helper, and call it from `_replace_retired_db` and `_close_removed_client`.
-
-### IN-04: The sweep docstring says rows without a stable ID "cannot belong to a configured instance", which is not accurate
-
-**File:** `triggarr/db.py:1608-1612`; related ordering in `triggarr/search/scheduler.py:770-775`
-**Issue:** `migrate_from_state` runs after `init_db`, so after migration v10 has done its name-to-ID association. Rows it imports from `state.json` therefore always have a NULL `instance_stable_id`, even when their instance is still configured. The decision (RESEARCH A1) accepted closing these rows. The docstring states an unconditional rule, though, and a later maintainer may rely on it.
-**Fix:** Rewrite the sentence to match the decision: "Rows with no stable ID are never selected by any instance. This includes the item-less rows imported from `state.json`, which may belong to a configured instance. They are closed by decision A1."
+The trigger is rare: the request has to be cancelled during the write, which mostly happens at shutdown. That is why this is Info. No test covers close-out under the middleware stack: `test_remove_instance_cancelled_through_middleware_stack_still_closes_client` checks only the client close.
+**Fix:** Run the close-out the same way as the other post-commit steps. One option is to wrap it in the existing shield-until-done pattern (`_run_to_completion`-style), so it finishes even while the cancellation is being re-delivered. The lock is already held across it, so holding it a little longer changes nothing. If the current behavior is kept, extend the middleware-stack test to assert that the rows stay pending and are closed by the next sweep, and reword the comment from "a close-out that failed or was interrupted" to say that a cancelled removal always leaves this to the startup check. This would fit with the backlog item that unifies the wait loops.
 
 ## Set aside (needs ruling)
 
-### SA-01: Closed `partial` rows leave grab rate even though some grabs were confirmed
+### SA-01: A queued "Refresh counts" for a just-removed instance still runs, and can fail with a server error
 
-**Where:** `triggarr/db.py:1782-1785` (effectiveness query, `outcome != 'instance_removed'`)
-**Why excluded:** D-06 is a locked decision: "Instance removed" rows are left out of grab rate because their real outcome is unknown.
-**Effect if left as is:** A `partial` row's outcome is partly known, since at least one grab was confirmed. Closing it removes a confirmed grab from both the numerator and the denominator, so an instance's or app's grab rate can drop slightly after a removal. Lifetime totals still include the grabs, so the two figures disagree a little.
-**Needs:** An owner ruling on whether `partial` rows should end as `partial_expired` (an existing finished outcome that keeps the grab credit) instead of `instance_removed`, or whether D-06 stands as written.
-
-### SA-02: A configured instance whose stable ID changes has its pending searches closed as "Instance removed" at startup
-
-**Where:** `triggarr/search/scheduler.py:786-822`, `triggarr/db.py:1594-1655`
-**Why excluded:** D-11 defines an orphan as a row whose stable ID is not configured. This case comes from editing the config by hand (deleting or changing an instance's `id`, or restoring a config file without IDs) rather than from the code under review.
-**Effect if left as is:** After such an edit, `ensure_config` gives the instance a new ID. The next startup closes all its pending searches with the tooltip "This instance was removed before the search finished", although the instance was not removed. Before this phase, Radarr and Lidarr would have kept tracking those searches by name.
-**Needs:** Owner ruling. Accept this as expected behavior for hand-edited IDs, or document in the config comments that the `id` field must not be edited.
+**Where:** `triggarr/web/routes.py:1568-1636` (`refresh_counts`); `triggarr/search/engine.py:1901` (`ist = state["radarr"][instance_name]`)
+**Why excluded:** 90-07 deliberately left `refresh_counts` out of scope, and 90-VERIFICATION records it as Info: it writes no search history, so it cannot create or credit a pending search. The behavior predates this phase.
+**Effect if left as is:** The recorded note is accurate about search history, but it understates what the user sees. Like `search_now` before this phase, `refresh_counts` reads its client and configuration before waiting for `search_lock` and does not check them again. Suppose a refresh is queued behind a Remove Instance for the same instance. `remove_instance` has already removed `triggarr_state[app][instance]`, so `ist = state["radarr"][instance_name]` (and the Sonarr/Lidarr equivalents) raises `KeyError`. That is outside the route's narrow catch, so the user gets a 500 instead of the card. If the removal came from Save Settings instead, the state entry is kept, and the refresh may contact the removed server through a client that is about to be closed. That contradicts the spirit of D-10 ("removal adds no network step"). The trigger is a narrow race: a Refresh click while a removal holds the lock.
+**Needs:** Owner ruling: either add the same `_revalidate_queued_instance` check to `refresh_counts` (one call, returning the existing "Instance not enabled" answer), or accept it and widen the 90-VERIFICATION note to mention the 500.
 
 ---
 
-_Reviewed: 2026-11-18_
+_Reviewed: 2026-11-19_
 _Reviewer: Claude (bm-code-reviewer)_
 _Depth: standard_
-
-## Dispositions (2026-11-19, after the paired Codex pass and the required vibe-check)
-
-Applied in fix round 1 (all on the phase branch; full suite 3520 passed, 1 skipped; ruff clean):
-
-- **WR-01:** fixed in `3aa2cad6`. Both close-out UPDATEs keep an existing detail and append the removal note (`partial: 2/5 episodes (instance removed)`); tests for both functions.
-- **IN-04:** fixed in `3e778629` (docstring now states decision A1).
-- **IN-03:** not changed. The four wait-loop copies have different cancellation semantics; owner chose to document and unify later as its own task (backlog entry in `.planning/backlog/MAINTENANCE.md`, commit `edf393e4`).
-- **IN-01, IN-02:** accepted as documented; no change.
-
-Owner rulings:
-
-- **SA-01:** D-06 stands as written. Part-done searches of a removed instance end as "Instance removed" and leave grab rate; lifetime totals keep the grabs.
-- **SA-02:** dismissed. Instance ids are Triggarr-managed; hand-removing or hand-changing them is unsupported (also decided on the vibe-check card, pass 3).
-- **A1 (imported `state.json` rows closed as "Instance removed"):** kept as decided.
-- **Upgrade visibility (vibe-check impact lane):** log per-app counts before the startup sweep writes (`1744f43a`) and state the one-time relabel in the release notes. No pre-sweep backup.
-
-Other review sources at this checkpoint:
-
-- **Codex (contract pass, head `669280d4`, attempt 1, complete):** F001 (a 90-06 plan acceptance check counted the comment it requires) — the plan check now excludes comment lines.
-- **Vibe-check (required at high risk, deep review passes 1-3 on `669280d4` → `1a9039bd`):** NULL-outcome normalization fixed in `1a9039bd` and confirmed by an independent re-check; wait-loop duplication deferred; config-id item dismissed (above).
-
-### Fix rounds after the first checkpoint (2026-11-19)
-
-- **Round 1 head `4b1f9f1b`:** BM review after fixes (`90-REVIEW-FIXES.md`): 0 blocker, 0 warning, 2 info. Codex contract pass attempt 1 complete: F001 low (90-07 plan acceptance check). Vibe-check pass 4: one warning — the close-out appended to the engine's default "search triggered" detail — fixed in `22b99325` (owner took the bottom line, with the stopping rule below).
-- **Stopping rule (owner, 2026-11-19, stated on the pass-4 card):** after the round-2 fix, one final round that blocks only on critical/warning findings; anything smaller goes to the backlog.
-- **Round 2 head `22b99325` (final):** BM review after fixes (`90-REVIEW-FIXES-2.md`): 0 blocker, 0 warning, 1 info. Codex contract pass attempt 1 complete: F001 low (same 90-07 plan check). Vibe-check pass 5: 0 new, the round-2 fix confirmed resolved on recheck, Codex lane approve. No critical/warning remains, so the loop stops. Info/low leftovers are in `.planning/backlog/MAINTENANCE.md` ("Phase 90 review leftovers").
-- Raw Codex `.jsonl` transcripts are withheld from the repository (Phase 86 practice); prompt, meta, report, status and pytest files are committed after gitleaks, the 32-hex scan and an account-name scan all came back clean.

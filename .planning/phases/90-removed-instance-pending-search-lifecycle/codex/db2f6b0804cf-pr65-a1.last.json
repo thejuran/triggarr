@@ -1,0 +1,189 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "db2f6b0804cfd18954731533c5b61b2595e3e9db",
+  "inspected_base_sha": "4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd",
+  "pr_url": "https://github.com/thejuran/triggarr/pull/65",
+  "scope": "Phase 90 removed-instance pending-search lifecycle: full requested application/test diff and all eight changed phase plans.",
+  "verdict": "findings",
+  "summary": "One reproduced low-severity defect in a plan acceptance check. No additional runtime defect identified. Harness evidence reports 3520 passed and 1 skipped on the requested head.",
+  "coverage": [
+    "Inspected all 13 application and test files in the filtered diff; reread truncated output in smaller sections.",
+    "Inspected all eight added phase plans, including execution instructions, acceptance criteria and threat models.",
+    "Traced removal through both Remove and Save Settings, stable-ID tracking, queued searches, same-name recreation, disabled instances and empty configurations.",
+    "Reviewed transaction cancellation, rollback retries, connection retirement/replacement and startup/shutdown cleanup.",
+    "Reviewed NULL outcomes, Legacy preservation, retention, rate calculations, lifetime credit, History filtering and activity-rail labels.",
+    "Reviewed regression assertions, real-database fault injection, race barriers, log sanitization, SQL parameterization and plan acceptance policy."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed *-PLAN.md files.",
+    "Raw review transcripts and generated review artifacts under .planning/**/codex/**.",
+    ".planning/**/*.jsonl."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd",
+      "exit_code": 0,
+      "purpose": "Confirm requested base exists."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..db2f6b0804cfd18954731533c5b61b2595e3e9db -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Read requested diff; output subsequently reread in smaller sections."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..db2f6b0804cfd18954731533c5b61b2595e3e9db -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Read changed plans; output subsequently reread by file."
+    },
+    {
+      "command": "git diff --stat 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..HEAD",
+      "exit_code": 0,
+      "purpose": "Inventory changes."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Inspect harness test evidence and commit attribution."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..HEAD -- triggarr/db.py",
+      "exit_code": 0,
+      "purpose": "Review database changes."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..HEAD -- triggarr/web/routes.py triggarr/search/scheduler.py triggarr/tracking.py triggarr/templates",
+      "exit_code": 0,
+      "purpose": "Review route, scheduler, tracking and template changes."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..HEAD -- tests/test_db.py | sed -n '1,530p'",
+      "exit_code": 0,
+      "purpose": "Review database regression tests, first section."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..HEAD -- tests/test_db.py | sed -n '531,1100p'",
+      "exit_code": 0,
+      "purpose": "Review database regression tests, remaining section."
+    },
+    {
+      "command": "sed -n '3590,3710p' tests/test_db.py; sed -n '720,885p' triggarr/web/routes.py; sed -n '710,790p' triggarr/search/scheduler.py; sed -n '880,1000p' triggarr/search/scheduler.py",
+      "exit_code": 0,
+      "purpose": "Recover truncated test content and inspect surrounding save/startup code."
+    },
+    {
+      "command": "sed -n '1000,1130p' triggarr/search/scheduler.py; git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..HEAD -- tests/test_scheduler.py",
+      "exit_code": 0,
+      "purpose": "Review shutdown ownership and scheduler regressions."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..HEAD -- tests/test_web.py | sed -n '1,520p'",
+      "exit_code": 0,
+      "purpose": "Review removal route regressions."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..HEAD -- tests/test_web.py | sed -n '521,1100p'",
+      "exit_code": 0,
+      "purpose": "Review Save Settings and queued-work regressions."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..HEAD -- tests/test_tracking.py tests/test_removed_instance_lifecycle.py",
+      "exit_code": 0,
+      "purpose": "Review tracking and lifecycle test coverage."
+    },
+    {
+      "command": "cat .planning/phases/90-removed-instance-pending-search-lifecycle/90-01-PLAN.md .planning/phases/90-removed-instance-pending-search-lifecycle/90-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plans 01 and 02."
+    },
+    {
+      "command": "sed -n '1,170p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-02-PLAN.md; tail -n 20 .planning/phases/90-removed-instance-pending-search-lifecycle/90-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Recover truncated plan content."
+    },
+    {
+      "command": "cat .planning/phases/90-removed-instance-pending-search-lifecycle/90-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review stable-ID tracking plan."
+    },
+    {
+      "command": "cat .planning/phases/90-removed-instance-pending-search-lifecycle/90-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review display and filter plan."
+    },
+    {
+      "command": "cat .planning/phases/90-removed-instance-pending-search-lifecycle/90-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review removal route plan."
+    },
+    {
+      "command": "sed -n '138,170p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-05-PLAN.md; cat .planning/phases/90-removed-instance-pending-search-lifecycle/90-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Recover plan 05 content and review startup plan."
+    },
+    {
+      "command": "cat .planning/phases/90-removed-instance-pending-search-lifecycle/90-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review queued-work plan and acceptance checks."
+    },
+    {
+      "command": "cat .planning/phases/90-removed-instance-pending-search-lifecycle/90-08-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review lifecycle verification and documentation plan."
+    },
+    {
+      "command": "rg -n 'app.state.db|db.commit|search_lock|reset' triggarr/web/routes.py; rg -n 'instance_stable_id|id=' triggarr/config.py triggarr/search/engine.py; git diff --name-only 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..HEAD -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'; rg --files -g '*aiosqlite*' -g 'AGENTS.md' -g 'pyvenv.cfg' -g 'python*' -g '*SKILL.md' --hidden",
+      "exit_code": 0,
+      "purpose": "Trace database callers and identity writers; confirm scope inventory and local resources."
+    },
+    {
+      "command": "sed -n '3550,3595p' tests/test_db.py; sed -n '3705,3750p' tests/test_db.py; sed -n '170,185p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-02-PLAN.md; sed -n '80,90p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-06-PLAN.md; sed -n '630,725p' triggarr/db.py; sed -n '578,645p' triggarr/config.py; sed -n '1710,1775p' triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Recover remaining truncated sections and inspect migration, configuration and stats scoping."
+    },
+    {
+      "command": "grep -rniE 'never selected|nobody selects|selected by nobody' triggarr/",
+      "exit_code": 0,
+      "purpose": "Reproduce the plan acceptance-check false positive."
+    },
+    {
+      "command": "sed -n '1240,1405p' triggarr/db.py; sed -n '1740,1935p' triggarr/db.py; sed -n '69,225p' triggarr/tracking.py; sed -n '540,585p' triggarr/tracking.py",
+      "exit_code": 0,
+      "purpose": "Trace outcome writes, stats calculations and both tracking branches."
+    },
+    {
+      "command": "git diff --name-status 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..HEAD -- ':(glob).planning/**/*-PLAN.md'; nl -ba .planning/phases/90-removed-instance-pending-search-lifecycle/90-07-PLAN.md | sed -n '194,207p'; sed -n '725,770p' triggarr/db.py; sed -n '500,580p' triggarr/config.py; sed -n '195,285p' triggarr/search/scheduler.py; git status --short",
+      "exit_code": 0,
+      "purpose": "Confirm all plan additions, finding location, identity association, dispatch callers and unchanged tracked working tree."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "low",
+      "title": "Narrow the queued-work acceptance check to the false claim it targets",
+      "file": ".planning/phases/90-removed-instance-pending-search-lifecycle/90-07-PLAN.md",
+      "line_start": 201,
+      "line_end": 201,
+      "trigger": "An executor runs the required plan 90-07 acceptance command against this head.",
+      "execution_path": "The recursive grep scans all of triggarr/ and matches db.py:1627: 'Rows with no stable ID are never selected by any'. This accurately describes the stable-ID tracking guard, rather than the stale queued-work claim the check intends to reject.",
+      "consequence": "The required 'prints nothing' acceptance criterion fails on the intended implementation, potentially blocking execution or prompting removal of correct documentation. Recursive scanning also includes generated bytecode.",
+      "evidence": "Running the exact grep expression returned the db.py:1627 source match and a __pycache__ binary match, with exit code 0. The source match alone contradicts the acceptance criterion.",
+      "suggested_fix": "Scope the check to the relevant removal and queued-work comment blocks, or explicitly check the obsolete claim about searches inserted after removal. Restrict scanning to source files and preserve the correct NULL-ID statement.",
+      "reproduced": true,
+      "reproduction_command": "grep -rniE 'never selected|nobody selects|selected by nobody' triggarr/",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "Pytest was not independently run in the read-only review environment. Test evidence is the harness-provided exact-head run: 3520 passed, 1 skipped, exit code 0.",
+    "No live browser, external Arr server or production filesystem fault testing was performed.",
+    "External skill files and remote PR contents were not read because the user restricted reads to this working copy."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

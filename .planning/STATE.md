@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
 status: executing
-stopped_at: Phase 90 executed, reviewed and verified (final code head 22b99325); owner approved verification 2026-11-19 with 3 human checks left in 90-HUMAN-UAT.md; next is the phase PR
-last_updated: "2026-11-19T23:43:51.000Z"
-last_activity: 2026-11-19 -- Phase 90 verification approved by owner; PR next
+stopped_at: Phase 90 PR #65 opened at head db2f6b08 (final code head 22b99325); PR-head BM review (0 blocker, 0 warning, 1 info, 1 set aside for owner ruling) and Codex pass (complete, 1 low, already in backlog) done; checkpoint record and owner acceptance pending; 3 human checks left in 90-HUMAN-UAT.md
+last_updated: "2026-11-20T00:20:00.000Z"
+last_activity: 2026-11-19 -- Phase 90 shipped for review as PR #65
 progress:
   total_phases: 6
   completed_phases: 3
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-11-15)
 Phase: 90 (removed-instance-pending-search-lifecycle) — EXECUTING
 Plan: 8 of 8 executed (phase review pending)
 Status: Executing Phase 90
-Last activity: 2026-11-19 -- Phase 90 execution started
+Last activity: 2026-11-19 -- Phase 90 shipped for review as PR #65
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.
 
