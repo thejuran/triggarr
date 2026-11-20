@@ -121,7 +121,7 @@ Informational, not gaps:
 
 | Item | Where | Severity | Note |
 |------|-------|----------|------|
-| Queued count refresh is not revalidated | `refresh_counts`, `routes.py:1583` | Info | It reads the client before the lock like `search_now` did, but records no search and runs no tracking, so it cannot create or credit a pending search. Outside the phase goal. |
+| Queued count refresh is not revalidated | `refresh_counts`, `routes.py:1583` | Info | It reads the client before the lock like `search_now` did, but records no search and runs no tracking, so it cannot create or credit a pending search. Outside the phase goal. Widened after the PR #65 head review (SA-01, owner accepted 2026-11-19): a refresh queued behind a Remove Instance for the same instance fails with a server error instead of showing the card, and after a removal through Save Settings it may contact the removed server; backlogged in `.planning/backlog/MAINTENANCE.md`. |
 | Review leftovers | `.planning/backlog/MAINTENANCE.md:14-16` | Info | Already recorded under the owner's stopping rule. |
 
 ### Owner decisions — recorded, not gaps

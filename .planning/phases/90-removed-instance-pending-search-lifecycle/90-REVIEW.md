@@ -97,3 +97,8 @@ The trigger is rare: the request has to be cancelled during the write, which mos
 _Reviewed: 2026-11-19_
 _Reviewer: Claude (bm-code-reviewer)_
 _Depth: standard_
+
+## Dispositions (owner, 2026-11-19)
+
+- **IN-01:** accepted as nonblocking debt and recorded in `.planning/backlog/MAINTENANCE.md` ("Phase 90 PR #65 head review leftovers", item 1). Info-level, below the stopping rule's critical/warning bar; the next startup sweep closes the rows.
+- **SA-01:** accepted as nonblocking debt and recorded in `.planning/backlog/MAINTENANCE.md` (same entry, item 2). PR #65 ships without the `refresh_counts` revalidation.
