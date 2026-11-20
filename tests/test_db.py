@@ -448,6 +448,55 @@ async def test_pruning_preserves_pending_rows(tmp_path):
     await db.close()
 
 
+async def test_pruning_keeps_instance_removed_rows_out_of_the_ordinary_budget(tmp_path):
+    """Closed-out 'instance_removed' rows are not pruned to make room for ordinary resolved rows.
+
+    Regression for the Phase 90 UAT finding (walkthrough 20261119-190915, F1): with the
+    resolved budget already full, closing out a removed instance's pending searches turned
+    them into the oldest resolved rows, so the very next insert pruned them and they
+    vanished from History. They now have their own budget of the same size.
+    """
+    db, db_path = await _init_test_db(tmp_path)
+    for i in range(3):
+        await insert_search_entry(
+            db, "Radarr", "missing", f"Removed {i}", outcome="searched",
+            instance_id="Main", instance_stable_id="sid-old", max_rows=3,
+        )
+    for i in range(3):
+        await insert_search_entry(db, "Radarr", "missing", f"Old resolved {i}", outcome="grabbed", max_rows=3)
+    closed = await close_out_removed_instance_searches(
+        db, app="Radarr", instance_stable_id="sid-old", instance_id="Main",
+    )
+    assert closed == 3
+    for i in range(3):
+        await insert_search_entry(db, "Radarr", "missing", f"New resolved {i}", outcome="grabbed", max_rows=3)
+
+    async with db.execute("SELECT item_name FROM search_history WHERE outcome = 'instance_removed' ORDER BY id") as cur:
+        removed = [r[0] for r in await cur.fetchall()]
+    async with db.execute("SELECT item_name FROM search_history WHERE outcome = 'grabbed' ORDER BY id") as cur:
+        grabbed = [r[0] for r in await cur.fetchall()]
+    assert removed == ["Removed 0", "Removed 1", "Removed 2"]
+    assert grabbed == ["New resolved 0", "New resolved 1", "New resolved 2"]
+    await db.close()
+
+
+async def test_pruning_bounds_instance_removed_rows_by_their_own_budget(tmp_path):
+    """'instance_removed' rows are still bounded: only the newest max_rows of them are kept."""
+    db, db_path = await _init_test_db(tmp_path)
+    for i in range(5):
+        await insert_search_entry(
+            db, "Radarr", "missing", f"Removed {i}", outcome="searched",
+            instance_id="Main", instance_stable_id="sid-old", max_rows=3,
+        )
+    await close_out_removed_instance_searches(db, app="Radarr", instance_stable_id="sid-old", instance_id="Main")
+    await insert_search_entry(db, "Radarr", "missing", "Trigger prune", outcome="grabbed", max_rows=3)
+
+    async with db.execute("SELECT item_name FROM search_history WHERE outcome = 'instance_removed' ORDER BY id") as cur:
+        removed = [r[0] for r in await cur.fetchall()]
+    assert removed == ["Removed 2", "Removed 3", "Removed 4"]
+    await db.close()
+
+
 async def test_pending_inserts_rejected_when_cap_reached(tmp_path):
     """SAFETY-01b: pending inserts past 2x max_rows are rejected with a logged WARNING.
 
@@ -3315,7 +3364,8 @@ async def test_instance_removed_rows_are_not_trackable(tmp_path):
     await db.close()
 
 
-async def test_instance_removed_rows_age_out_with_finished_rows(tmp_path):
+async def test_instance_removed_rows_age_out_within_their_own_budget(tmp_path):
+    """Finished searches do not push 'instance_removed' rows out; only newer removed rows do (UAT F1)."""
     db, _ = await _init_test_db(tmp_path)
     await insert_search_entry(db, "Radarr", "missing", "Pending", item_id=1, instance_id="Main", max_rows=2)
     await insert_search_entry(
@@ -3328,7 +3378,17 @@ async def test_instance_removed_rows_age_out_with_finished_rows(tmp_path):
             db, "Radarr", "missing", f"Done {i}", outcome="failed", instance_id="Main", max_rows=2,
         )
     remaining = await _ids(db)
+    assert closed_id in remaining
+    assert pending_id in remaining
+    assert len(await _ids(db, "outcome = 'failed'")) == 2
+    for i in range(2):
+        await insert_search_entry(
+            db, "Radarr", "missing", f"Closed later {i}", outcome=OUTCOME_INSTANCE_REMOVED,
+            instance_id="Main", max_rows=2,
+        )
+    remaining = await _ids(db)
     assert closed_id not in remaining
+    assert len(await _ids(db, f"outcome = '{OUTCOME_INSTANCE_REMOVED}'")) == 2
     assert pending_id in remaining
     await db.close()
 

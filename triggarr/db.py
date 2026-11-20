@@ -968,18 +968,28 @@ async def insert_search_entry(
         # rows -- 'searched' and the non-terminal 'partial' a tracked search
         # holds while it is still being credited -- are never pruned; their
         # owned grabs would otherwise be stranded uncredited.
-        await db.execute(
-            f"""
-            DELETE FROM search_history
-            WHERE {_NOT_PENDING_SQL}
-            AND id NOT IN (
-                SELECT id FROM search_history
-                WHERE {_NOT_PENDING_SQL}
-                ORDER BY id DESC LIMIT ?
+        #
+        # 'instance_removed' rows get their own budget of max_rows (Phase 90
+        # UAT finding F1): a close-out turns a removed instance's pending
+        # searches into the oldest resolved rows, so sharing one budget let
+        # the next insert prune them straight out of History. Each class keeps
+        # its newest max_rows rows, so neither can push the other out.
+        for outcome_filter in (
+            f"outcome IS NOT '{OUTCOME_INSTANCE_REMOVED}'",
+            f"outcome IS '{OUTCOME_INSTANCE_REMOVED}'",
+        ):
+            await db.execute(
+                f"""
+                DELETE FROM search_history
+                WHERE {_NOT_PENDING_SQL} AND {outcome_filter}
+                AND id NOT IN (
+                    SELECT id FROM search_history
+                    WHERE {_NOT_PENDING_SQL} AND {outcome_filter}
+                    ORDER BY id DESC LIMIT ?
+                )
+                """,
+                (max_rows,),
             )
-            """,
-            (max_rows,),
-        )
         await db.commit()
     except Exception as exc:
         # R-08: any failure between the INSERT and the commit leaves the
