@@ -864,7 +864,9 @@ async def insert_search_entry(
 
     Bounds:
         * Resolved rows (any outcome but 'searched'/'partial') are trimmed inline after
-          every insert to keep their count <= max_rows. The trim runs in
+          every insert to keep their count <= max_rows, with 'instance_removed'
+          rows on a separate budget of max_rows (so up to 2 * max_rows resolved
+          rows in total; Phase 90 UAT finding F1). The trim runs in
           the same transaction as the insert (single ``db.commit()`` at
           the end), so the cap holds immediately on the next read. Closes
           SAFETY-01.
@@ -905,8 +907,9 @@ async def insert_search_entry(
             a renamed Sonarr instance keeps counting against the same cap,
             and a different server that reuses an old name gets its own.
             Falsy values (``None`` or ``""``) store ``NULL``.
-        max_rows: Maximum resolved rows to keep. The pending cap is
-            derived as ``PENDING_CAP_MULTIPLIER * max_rows``.
+        max_rows: Maximum resolved rows to keep, applied separately to
+            'instance_removed' rows and to every other resolved row. The
+            pending cap is derived as ``PENDING_CAP_MULTIPLIER * max_rows``.
     """
     # SAFETY-01b: bound pending rows so a stalled tracker cannot grow
     # the table unboundedly. Resolved inserts bypass this guard -- they
