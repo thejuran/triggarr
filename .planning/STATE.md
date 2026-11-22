@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
 status: executing
-stopped_at: Phase 90 PR #65 opened at head db2f6b08 (final code head 22b99325); PR-head BM review (0 blocker, 0 warning, 1 info, 1 set aside for owner ruling) and Codex pass (complete, 1 low, already in backlog) done; checkpoint record and owner acceptance pending; 3 human checks left in 90-HUMAN-UAT.md
-last_updated: "2026-11-20T00:20:00.000Z"
-last_activity: 2026-11-19 -- Phase 90 shipped for review as PR #65
+stopped_at: Phase 90 PR #65 re-reviewed at head d4719c63 after the UAT F1 fix (separate Instance removed history budget): BM, Codex and vibe-check clean, CI green; owner acceptance of d4719c63 pending; two owner UAT checks after merge
+last_updated: "2026-11-22T00:00:00.000Z"
+last_activity: 2026-11-22 -- Phase 90 UAT walkthrough; F1 fixed and re-reviewed on PR #65
 progress:
   total_phases: 6
   completed_phases: 3
