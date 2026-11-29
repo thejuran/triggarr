@@ -42,17 +42,20 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# Security upgrade for zlib1g (CVE-2026-76844, CVE-2026-85091): the
-# python:3.13-slim base image still ships the unfixed package, and the
-# os-scan gate blocks HIGH findings that have a fix (docs/os-scan-policy.md).
-# The version check fails the build if the fixed package was not installed
+# Security upgrades the python:3.13-slim base image does not ship yet:
+#   zlib1g   (CVE-2026-76844, CVE-2026-85091) >= 1:1.3.dfsg+really1.3.1-1+deb13u1
+#   libzstd1 (CVE-2026-124851)                >= 1.5.7+dfsg-1+deb13u1
+# The os-scan gate blocks HIGH findings that have a fix (docs/os-scan-policy.md).
+# The version checks fail the build if a fixed package was not installed
 # (--only-upgrade exits 0 when the mirror has nothing newer), so the image
-# never silently keeps the vulnerable library. Remove this step once the
-# base image carries zlib1g >= 1:1.3.dfsg+really1.3.1-1+deb13u1.
+# never silently keeps a vulnerable library. Once the base image carries a
+# package's fixed version, remove that package from the install list AND its
+# dpkg --compare-versions line; when no package is left, remove the whole step.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade zlib1g \
+    && apt-get install -y --no-install-recommends --only-upgrade zlib1g libzstd1 \
     && rm -rf /var/lib/apt/lists/* \
-    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' zlib1g)" ge "1:1.3.dfsg+really1.3.1-1+deb13u1"
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' zlib1g)" ge "1:1.3.dfsg+really1.3.1-1+deb13u1" \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libzstd1)" ge "1.5.7+dfsg-1+deb13u1"
 
 # Install exactly the locked, hash-checked dependency set -- never
 # pyproject.toml's loose constraints -- so the image can't silently

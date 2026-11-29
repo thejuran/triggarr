@@ -1,0 +1,229 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "d4719c63d8e9c5303904856444fee74e7ace5ec8",
+  "inspected_base_sha": "4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd",
+  "pr_url": "none",
+  "scope": "Full requested local checkpoint diff for Phase 90, including tests, all eight changed phase plans, and the UAT F1 separate history budget.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. The in-memory lifecycle probe passed. Exact-head harness evidence reports 3522 passed and 1 skipped.",
+  "coverage": [
+    "All 15 application and test files in the requested filtered diff.",
+    "Changed plans 90-01 through 90-08, including acceptance criteria, test instructions, and security policies.",
+    "Removal through Remove and Save Settings; disabled instances; failed writes; cancellation; rollback retries; connection retirement and replacement.",
+    "Queued scheduled and manual searches, same-name recreation, client replacement, and live configuration revalidation.",
+    "Startup ordering, stable-ID migration, Legacy preservation, configured and disabled instances, empty configurations, and idempotent orphan repair.",
+    "Tracking selection and lifetime credit isolation across Sonarr, Radarr, and Lidarr.",
+    "Separate retention budgets, NULL pending outcomes, pending caps, history filtering, rendered labels, and statistics exclusions.",
+    "Regression assertion strength, real SQL fault injection, deterministic concurrency barriers, parameterized SQL, and sanitized error logging.",
+    "Read-only in-memory probe confirmed separate retention budgets, stable-ID isolation, configured-row preservation, empty-configuration cleanup, and idempotence.",
+    "No CI, dependency, audit-tool, or publication-policy changes were present."
+  ],
+  "exclusions": [
+    "Planning markdown other than the explicitly included phase plans.",
+    ".planning/**/codex/** and .planning/**/*.jsonl.",
+    "Generated review artifacts and other reviewers' conclusions."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff --stat 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..d4719c63d8e9c5303904856444fee74e7ace5ec8 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory application and test scope."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..d4719c63d8e9c5303904856444fee74e7ace5ec8 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect changed plans; truncated portions were subsequently read in smaller sections."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Inspect exact-head harness test evidence."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..d4719c63d8e9c5303904856444fee74e7ace5ec8 -- triggarr/db.py",
+      "exit_code": 0,
+      "purpose": "Review database changes."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..d4719c63d8e9c5303904856444fee74e7ace5ec8 -- triggarr/search/scheduler.py triggarr/tracking.py triggarr/web/routes.py triggarr/models/config.py triggarr/templates",
+      "exit_code": 0,
+      "purpose": "Review integration and presentation changes."
+    },
+    {
+      "command": "git diff --name-only 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..d4719c63d8e9c5303904856444fee74e7ace5ec8 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Enumerate all changed plans."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..d4719c63d8e9c5303904856444fee74e7ace5ec8 -- triggarr/search/scheduler.py triggarr/tracking.py triggarr/models/config.py triggarr/templates",
+      "exit_code": 0,
+      "purpose": "Read integration changes without previous output truncation."
+    },
+    {
+      "command": "sed -n '1630,1705p' triggarr/db.py; git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..d4719c63d8e9c5303904856444fee74e7ace5ec8 -- triggarr/db.py | tail -45",
+      "exit_code": 0,
+      "purpose": "Complete orphan-sweep and statistics inspection."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..d4719c63d8e9c5303904856444fee74e7ace5ec8 -- tests/test_db.py",
+      "exit_code": 0,
+      "purpose": "Review database regressions."
+    },
+    {
+      "command": "sed -n '3600,3795p' tests/test_db.py",
+      "exit_code": 0,
+      "purpose": "Read truncated fault-injection and cancellation tests."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..d4719c63d8e9c5303904856444fee74e7ace5ec8 -- tests/test_attribution_disclosure.py tests/test_config_dir.py tests/test_tracking.py",
+      "exit_code": 0,
+      "purpose": "Review rendering, configuration, and tracking tests."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..d4719c63d8e9c5303904856444fee74e7ace5ec8 -- tests/test_web.py",
+      "exit_code": 0,
+      "purpose": "Review removal-route and queued-work tests."
+    },
+    {
+      "command": "sed -n '3520,3605p' tests/test_db.py; sed -n '1340,1368p' tests/test_tracking.py",
+      "exit_code": 0,
+      "purpose": "Recover truncated test sections."
+    },
+    {
+      "command": "git diff 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..d4719c63d8e9c5303904856444fee74e7ace5ec8 -- tests/test_scheduler.py tests/test_removed_instance_lifecycle.py",
+      "exit_code": 0,
+      "purpose": "Review startup and cross-layer lifecycle tests."
+    },
+    {
+      "command": "sed -n '700,940p' triggarr/web/routes.py; sed -n '700,790p' triggarr/search/scheduler.py; sed -n '850,970p' triggarr/search/scheduler.py",
+      "exit_code": 0,
+      "purpose": "Trace settings persistence and lifespan ownership."
+    },
+    {
+      "command": "sed -n '965,1100p' triggarr/search/scheduler.py; sed -n '3515,3602p' tests/test_db.py; sed -n '800,875p' triggarr/web/routes.py; rg -n 'app.state.db|state.db|db.close' triggarr/search/scheduler.py triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Verify replacement connection callers and shutdown cleanup."
+    },
+    {
+      "command": "cat .planning/phases/90-removed-instance-pending-search-lifecycle/90-01-PLAN.md .planning/phases/90-removed-instance-pending-search-lifecycle/90-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review database plan instructions."
+    },
+    {
+      "command": "sed -n '1,125p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Read plan 02 contracts and decisions without truncation."
+    },
+    {
+      "command": "sed -n '126,200p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Read plan 02 fault-injection and implementation instructions."
+    },
+    {
+      "command": "cat .planning/phases/90-removed-instance-pending-search-lifecycle/90-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review tracking plan."
+    },
+    {
+      "command": "cat .planning/phases/90-removed-instance-pending-search-lifecycle/90-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review UI and rendering-test plan."
+    },
+    {
+      "command": "sed -n '1,135p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review removal-route contracts."
+    },
+    {
+      "command": "sed -n '136,225p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review removal-route implementation and acceptance instructions."
+    },
+    {
+      "command": "sed -n '226,320p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-05-PLAN.md; sed -n '1,145p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Complete plan 05 and inspect startup plan."
+    },
+    {
+      "command": "sed -n '146,300p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Complete startup acceptance and threat-model review."
+    },
+    {
+      "command": "sed -n '1,145p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review queued-work contracts and barrier-test instructions."
+    },
+    {
+      "command": "sed -n '146,300p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Complete scheduled and manual revalidation plan review."
+    },
+    {
+      "command": "sed -n '1,130p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-08-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review lifecycle verification and defect-handling instructions."
+    },
+    {
+      "command": "sed -n '131,280p' .planning/phases/90-removed-instance-pending-search-lifecycle/90-08-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review planning-status and release-note instructions."
+    },
+    {
+      "command": "git status --short; rg --files -g '*python*' -g 'pyvenv.cfg' -g 'AGENTS.md' -g 'pyproject.toml' -g 'uv.lock' -g 'core.py' -g '!triggarr/static/**' . .venv",
+      "exit_code": 0,
+      "purpose": "Check workspace state and local runtime availability."
+    },
+    {
+      "command": "sed -n '620,815p' triggarr/db.py; sed -n '1008,1248p' triggarr/db.py; sed -n '1750,1940p' triggarr/db.py",
+      "exit_code": 0,
+      "purpose": "Trace migration association, history queries, and statistics."
+    },
+    {
+      "command": "sed -n '65,225p' triggarr/tracking.py; sed -n '195,300p' triggarr/search/scheduler.py; sed -n '730,785p' triggarr/search/scheduler.py; sed -n '565,635p' triggarr/config.py; sed -n '1720,1775p' triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Trace tracking callers, startup validation, and stats identity resolution."
+    },
+    {
+      "command": "sed -n '1250,1417p' triggarr/db.py; sed -n '550,720p' triggarr/tracking.py; sed -n '1170,1358p' triggarr/web/routes.py; cat pyproject.toml",
+      "exit_code": 0,
+      "purpose": "Inspect transaction behavior, Sonarr tracking, removal ordering, and test configuration."
+    },
+    {
+      "command": ".venv/bin/python -B - <<'PY' [inline in-memory lifecycle probe] PY",
+      "exit_code": 1,
+      "purpose": "Attempt an in-memory probe; zsh could not create its heredoc temporary file. Retried using -c."
+    },
+    {
+      "command": "git diff --check 4c9abdaed29ddf7c2d5861f7e324947cb78b2ddd..d4719c63d8e9c5303904856444fee74e7ace5ec8 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'; git status --short; git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Check diff whitespace, unchanged workspace, and final head."
+    },
+    {
+      "command": ".venv/bin/python -B -c '[inline in-memory lifecycle probe]'",
+      "exit_code": 0,
+      "purpose": "Execute real database helpers against SQLite :memory: with minimal history/cutover tables. Assert three removed rows survive four ordinary resolved inserts under max_rows=3; ordinary resolved rows remain capped at three; a same-name new stable ID selects only its own pending row; configured sweep preserves it; empty-config sweep closes it once; repeat sweep returns zero; transaction is clean."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Full pytest was not rerun in the read-only sandbox. The harness evidence is for the exact inspected head: 3522 passed, 1 skipped, exit code 0.",
+    "The independent in-memory probe used minimal tables; it did not exercise migrations, filesystem failures, HTTP requests, or browser rendering.",
+    "The initial heredoc probe was blocked before execution by sandbox temporary-file restrictions; the equivalent -c probe completed successfully.",
+    "Some large tool outputs were truncated; the omitted sections were inspected through subsequent smaller reads.",
+    "Original plan retention wording was assessed as superseded by the explicitly requested UAT F1 separate-budget behavior.",
+    "Inline probe commands are summarized in the command inventory; their assertions and execution results are described there."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}
