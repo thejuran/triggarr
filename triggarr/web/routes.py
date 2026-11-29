@@ -664,6 +664,10 @@ def _settings_from_form(form, current_settings: SettingsModel) -> SettingsModel 
             "shutdown_drain_timeout": safe_float(form.get("shutdown_drain_timeout"), 60.0, 1.0, 3600.0),
             "skip_unreleased": form.get("skip_unreleased") == "on",
         },
+        # The settings form never submits [auth]; carry the live section over.
+        # (Settings.from_values does not merge the config file back in, so
+        # nothing else would fill it.)
+        "auth": current_settings.auth,
     }
 
     # Parse multi-instance form fields using {app}__{instance}__{field} convention
@@ -723,7 +727,7 @@ def _settings_from_form(form, current_settings: SettingsModel) -> SettingsModel 
 
     # Validate BEFORE writing to disk (QUAL-02)
     try:
-        return SettingsModel(**new_config)
+        return SettingsModel.from_values(new_config)
     except pydantic.ValidationError as exc:
         logger.warning("Invalid settings rejected: {exc}", exc=exc)
         return None
@@ -1013,7 +1017,7 @@ async def add_instance(request: Request) -> HTMLResponse | RedirectResponse:
         config_dict[app_name][instance_name]["api_key"] = ""
         config_dict[app_name][instance_name]["id"] = new_instance_id()
         try:
-            new_settings = SettingsModel(**config_dict)
+            new_settings = SettingsModel.from_values(config_dict)
         except pydantic.ValidationError as exc:
             logger.warning("Invalid settings rejected on add_instance: {exc}", exc=exc)
             return HTMLResponse("Validation error: invalid configuration", status_code=400)

@@ -4544,6 +4544,87 @@ async def test_save_settings_form_removal_closes_out_pending_searches(multi_inst
     assert await _still_pending(db, kept)
 
 
+async def test_save_settings_form_removal_survives_toml_source_merge(multi_instance_app, tmp_path, monkeypatch):
+    """A form-omitted instance is removed even when the config file on disk still lists it.
+
+    Regression for Phase 90 UAT finding F2 (production, 2026-11-29): Settings is a
+    pydantic-settings model whose sources include the TOML file, so building it from
+    the form's dict deep-merged the file's instance tables back in and the omitted
+    instance survived the save. The other tests miss this because Settings reads a
+    CONFIG_PATH that does not exist under test.
+    """
+    from triggarr.models.config import Settings
+    from triggarr.web.routes import _atomic_toml_write, _settings_to_dict
+
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    on_disk = tmp_path / "triggarr.toml"
+    _atomic_toml_write(on_disk, _settings_to_dict(app.state.settings))
+    monkeypatch.setitem(Settings.model_config, "toml_file", on_disk)
+    db = app.state.db
+    removed = await _seed_rows(db, "Radarr", "sid-4k", name="4K")
+
+    response = await _post_settings(app, _form_without_4k())
+
+    assert response.status_code == 303
+    assert "4K" not in app.state.settings.radarr
+    for outcome, _detail, _resolved_at in await _row_states(db, removed):
+        assert outcome == "instance_removed"
+
+
+async def test_save_settings_keeps_auth_section(multi_instance_app, tmp_path, monkeypatch):
+    """Save Settings never submits [auth]; the live auth settings must survive the save.
+
+    Before the F2 fix the config-file merge silently refilled [auth] from disk; building
+    settings from the form alone must carry the live auth section over explicitly.
+    """
+    from triggarr.models.config import AuthConfig, Settings
+    from triggarr.web.routes import _atomic_toml_write, _settings_to_dict
+
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    auth = AuthConfig(
+        method="Forms",
+        username="owner",
+        password_hash=SecretStr("hash-value"),
+        api_key=SecretStr("a" * 32),
+        session_secret=SecretStr("s" * 64),
+    )
+    app.state.settings.auth = auth
+    on_disk = tmp_path / "triggarr.toml"
+    _atomic_toml_write(on_disk, _settings_to_dict(app.state.settings))
+    monkeypatch.setitem(Settings.model_config, "toml_file", on_disk)
+
+    response = await _post_settings(app, _form_without_4k())
+
+    assert response.status_code == 303
+    saved = app.state.settings.auth
+    assert (saved.method, saved.username) == ("Forms", "owner")
+    assert saved.password_hash.get_secret_value() == "hash-value"
+    assert saved.api_key.get_secret_value() == "a" * 32
+    assert saved.session_secret.get_secret_value() == "s" * 64
+
+
+def test_settings_from_form_sets_every_model_field():
+    """The form path must set every Settings/GeneralConfig/InstanceConfig field itself.
+
+    Settings.from_values does not merge the config file back in (F2 fix), so a field
+    the form path forgets would silently reset to its default on every save.
+    """
+    import inspect
+    import re
+
+    from triggarr.models.config import GeneralConfig, InstanceConfig, Settings
+    from triggarr.web import routes
+
+    src = inspect.getsource(routes._settings_from_form)
+    general = src[src.index('"general": {') : src.index('"auth": current_settings.auth')]
+    instance = src[src.index("new_config[name][inst_name] = {") : src.index("else:")]
+    assert set(GeneralConfig.model_fields) <= set(re.findall(r'"(\w+)":', general))
+    assert set(InstanceConfig.model_fields) <= set(re.findall(r'"(\w+)":', instance))
+    assert set(Settings.model_fields) == {"general", "auth", "radarr", "sonarr", "lidarr"}
+
+
 async def test_save_settings_form_removal_close_out_failure_still_saves(multi_instance_app):
     app = multi_instance_app
     _give_radarr_ids(app)

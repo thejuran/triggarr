@@ -237,3 +237,33 @@ class Settings(BaseSettings):
             init_settings,
             TomlConfigSettingsSource(settings_cls),
         )
+
+    @classmethod
+    def from_values(cls, data: dict) -> Settings:
+        """Validate settings built in memory, without merging the TOML file in.
+
+        ``Settings(**data)`` also reads the config file and deep-merges it, so an
+        instance the caller left out but the file still lists comes back (Phase 90
+        UAT finding F2: Save Settings could not drop an instance). Use this for any
+        settings assembled from a form or edited dict; ``Settings(**parsed)`` stays
+        right only when ``parsed`` is that file's own contents.
+        """
+        validated = _InMemorySettings(**data)
+        return cls.model_construct(_fields_set=validated.model_fields_set, **dict(validated))
+
+
+class _InMemorySettings(Settings):
+    """Settings validated from the given values only (no config-file source)."""
+
+    model_config = {"toml_file": None}
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return (init_settings,)
