@@ -143,7 +143,7 @@ class GeneralConfig(BaseModel):
     log_level: str = "info"
     hard_max_per_cycle: int = 0  # 0 = unlimited; caps total items per app per cycle
     # v2.0 additions
-    max_history_rows: int = 1000  # DEBT-03: max resolved rows kept in search_history
+    max_history_rows: int = 1000  # DEBT-03: max resolved rows kept; 'instance_removed' rows get a separate budget
     request_timeout: float = 30.0  # DEBT-07: outbound HTTP timeout in seconds
     page_size: int = 50  # DEBT-08: *arr API pagination size
     tracking_window_minutes: int = 60  # TRACK-07: how long to wait for grabs after search
