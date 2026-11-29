@@ -48,8 +48,9 @@ WORKDIR /app
 # The os-scan gate blocks HIGH findings that have a fix (docs/os-scan-policy.md).
 # The version checks fail the build if a fixed package was not installed
 # (--only-upgrade exits 0 when the mirror has nothing newer), so the image
-# never silently keeps a vulnerable library. Remove each package once the
-# base image carries its fixed version.
+# never silently keeps a vulnerable library. Once the base image carries a
+# package's fixed version, remove that package from the install list AND its
+# dpkg --compare-versions line; when no package is left, remove the whole step.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade zlib1g libzstd1 \
     && rm -rf /var/lib/apt/lists/* \
