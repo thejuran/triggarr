@@ -61,6 +61,16 @@ _CRASH_CONFIRM_TIMEOUT = 15.0
 _RECOVERY_WARNING = re.compile(r"State file \S+ held .+ where a JSON object was expected")
 _CRASH_MARKERS: tuple[str, ...] = ("Traceback (most recent call last)", "AttributeError", "TypeError")
 
+_STAGE_SCRIPT_PATH = _HARNESS_DIR / "fixtures" / "stage_v9_blocked_db.py"
+_UPGRADE_ATTEMPTS = 6
+_UPGRADE_EXIT_TIMEOUT = 60.0
+_DB_FILE = "triggarr.db"
+_ORIGINAL_BACKUP = "triggarr.v9-backup"
+_BACKUP_NAME = re.compile(r"triggarr\.v9-backup(?:-[0-9]{8}T[0-9]{12}Z)?")
+_MIGRATION_ROLLED_BACK = re.compile(r"Migration v10\b.*rolled back")
+_BLOCKER_TABLE = "lifetime_stats_v10"
+_RETAINED_RETRY_BACKUPS = 3
+
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="image_smoke", description="Shipped-image startup smoke driver.")
@@ -365,6 +375,32 @@ def _step_f_state_recovery(
         logger.info("[smoke] step F: value {label}", label=label)
         _recover_one_state_value(session, image, username, disposable_password, collected_logs, label, injected)
         logger.info("[smoke] step F: value {label} recovered", label=label)
+
+
+def _backup_names(listing: list[str]) -> set[str]:
+    """The file names in a volume listing that are v9 upgrade backups (original or timestamped retry)."""
+    return {name for name in listing if _BACKUP_NAME.fullmatch(name)}
+
+
+def _expected_final_backups(created_in_order: list[str]) -> set[str]:
+    """The original backup plus the three most recently created retry backups.
+
+    The expectation comes from the order in which the harness saw the names
+    appear, independent of how the product sorts them (D-13).
+    """
+    retries = [name for name in created_in_order if name != _ORIGINAL_BACKUP]
+    return {_ORIGINAL_BACKUP, *retries[-_RETAINED_RETRY_BACKUPS:]}
+
+
+def _is_blocked_upgrade_failure(logs: str) -> bool:
+    """True when the logs show migration v10 rolled back and name the leftover table.
+
+    Matched by meaning, so an unrelated startup failure cannot count as a
+    failed upgrade (D-14).
+    """
+    if _BLOCKER_TABLE not in logs:
+        return False
+    return any(_MIGRATION_ROLLED_BACK.search(line) for line in logs.splitlines())
 
 
 def _step_e_log_hygiene(
