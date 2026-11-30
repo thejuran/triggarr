@@ -288,18 +288,20 @@ def make_search_job(
                         + tracking_result["partial"]
                         + tracking_result.get("partial_expired", 0)
                         + tracking_result["unresolved"]
+                        + tracking_result.get("unconfirmed_expired", 0)
                     )
                     identity_skipped = tracking_result.get("identity_skipped", 0)
                     if resolved > 0 or tracking_result["errors"] > 0 or identity_skipped > 0:
                         logger.info(
                             "Tracking: {grabbed} grabbed, {partial} partial, "
                             "{partial_expired} partial_expired, "
-                            "{unresolved} unresolved, {errors} errors, "
+                            "{unresolved} unresolved, {unconfirmed_expired} unconfirmed_expired, {errors} errors, "
                             "identity_skipped={identity_skipped}",
                             grabbed=tracking_result["grabbed"],
                             partial=tracking_result["partial"],
                             partial_expired=tracking_result.get("partial_expired", 0),
                             unresolved=tracking_result["unresolved"],
+                            unconfirmed_expired=tracking_result.get("unconfirmed_expired", 0),
                             errors=tracking_result["errors"],
                             identity_skipped=identity_skipped,
                         )
