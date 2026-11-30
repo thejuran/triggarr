@@ -3217,9 +3217,8 @@ async def _null_outcomes(db, row_ids) -> None:
 
 def test_pending_predicate_constants():
     """The pending rule is defined once: the tuple, the removed-instance outcome and both SQL twins."""
-    from triggarr.db import _NOT_PENDING_SQL, _PENDING_SQL, OUTCOME_INSTANCE_REMOVED, PENDING_OUTCOMES
-
     import triggarr.db as db_module
+    from triggarr.db import _NOT_PENDING_SQL, _PENDING_SQL, OUTCOME_INSTANCE_REMOVED, PENDING_OUTCOMES
 
     assert PENDING_OUTCOMES == ("searched", "partial", "unconfirmed")
     assert OUTCOME_INSTANCE_REMOVED == "instance_removed"
@@ -4267,7 +4266,9 @@ async def test_unconfirmed_rows_are_never_pruned(tmp_path):
         )
     watch_ids = await _ids(db)
     for i in range(6):
-        await insert_search_entry(db, "Radarr", "missing", f"Done {i}", outcome="failed", instance_id="Main", max_rows=2)
+        await insert_search_entry(
+            db, "Radarr", "missing", f"Done {i}", outcome="failed", instance_id="Main", max_rows=2,
+        )
     remaining = await _ids(db)
     assert all(w in remaining for w in watch_ids)
     await db.close()
