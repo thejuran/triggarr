@@ -32,7 +32,8 @@ result: Remove action passed, with an issue:
 Save Settings omission FAILED on production, 2026-11-29 (finding F2). Two tries:
 - Spare (enabled, 1 pending search): tab 1's form was loaded before Spare existed; Spare was added and saved in tab 2; then tab 1 was saved.
 - Spare2 (disabled, no key): the same sequence, with request capture.
-In both, tab 1's submitted fields did not include the instance (checked just before saving), the POST to /settings went through, and triggarr.toml was rewritten (16:19:27 and 16:25:03), yet the instance stayed configured. Nothing was logged: no removal, no close-out, no warning. Root cause not yet found.
+In both, tab 1's submitted fields did not include the instance (checked just before saving), the POST to /settings went through, and triggarr.toml was rewritten (16:19:27 and 16:25:03), yet the instance stayed configured. Nothing was logged: no removal, no close-out, no warning.
+Root cause (found 2026-11-29): building the new settings re-read triggarr.toml and merged the omitted instance back in. Fixed on branch `fix-stale-settings-form-omission`. Owner decision 2026-11-29 changed what this step expects: a Save Settings form loaded before the instance list changed is refused whole. Re-test (pending, after merge and redeploy): repeat the Spare sequence; expected tab 1's save shows "Settings not saved" (an instance was added or removed since that page was loaded), Spare stays configured with its pending search, nothing is closed out, and a reload then saves normally.
 Remove action re-checked live on production: removing Spare logged "Closed out 1 pending search(es) of removed Radarr/Spare", and removing Spare2 closed out 0.
 Production upgrade confirmed: the first start of the new build logged "Startup: closing 5 pending search(es) of Lidarr as Instance removed", matching the 2026-11-19 run on the production copy.
 
@@ -55,4 +56,4 @@ blocked: 0
 ## Gaps
 
 - F1: fixed in PR #65 (d4719c63): "Instance removed" rows have their own `max_history_rows` budget. Verified on production 2026-11-29.
-- F2, open: removal by a stale Save Settings form does not remove the instance it leaves out (production, 2026-11-29). Recorded in `.planning/backlog/MAINTENANCE.md` for a local reproduction and fix. RMINST-01's Save Settings path stays unconfirmed in a real browser until then.
+- F2, fix in review: a stale Save Settings form did not remove the instance it left out (production, 2026-11-29). Root cause found and fixed on branch `fix-stale-settings-form-omission`; by owner decision a stale form is now refused instead (see test 2). The production re-test of test 2's Save Settings step is pending merge and redeploy.

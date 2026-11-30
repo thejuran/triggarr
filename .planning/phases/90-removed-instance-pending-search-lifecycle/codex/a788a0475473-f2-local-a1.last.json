@@ -1,0 +1,102 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "a788a0475473202efa47cc38c0779765b88ec8f5",
+  "inspected_base_sha": "b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf",
+  "pr_url": "none",
+  "scope": "Phase 90 UAT F2 fix; all six in-scope changed files and relevant surrounding code. The requested phase-plan diff was empty.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. Settings construction excludes the TOML source, preserves live authentication settings, and refuses stale or unknown-instance submissions before mutation. Harness evidence for the exact head reports 3540 passed, 1 skipped.",
+  "coverage": [
+    "Inspected the full filtered diff, including all changed tests; reread portions truncated in initial output.",
+    "Traced Settings.from_values through settings saves, instance addition, configuration loading, and ID backfill.",
+    "Checked stale forms after addition/removal, missing and malformed tokens, unknown names, unusual instance names, and serialized mutations.",
+    "Reviewed validation, authentication preservation, TOML serialization, scheduler/client cleanup, and pending-search close-out.",
+    "Checked regression assertions for meaningful mutation and refusal outcomes, including the on-disk TOML merge regression.",
+    "Checked security implications and policy changes; no CI, acceptance, audit, or publication policy changes were present in scope.",
+    "Confirmed no changed phase-plan files and no additional non-Markdown planning files in scope."
+  ],
+  "exclusions": [
+    "Planning Markdown other than phase plans, .planning/**/*.jsonl, and artifacts under .planning/**/codex/**, as requested.",
+    "Unrelated pre-existing behavior outside the fix."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Confirm inspected head."
+    },
+    {
+      "command": "git cat-file -e b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..a788a0475473202efa47cc38c0779765b88ec8f5 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inspect in-scope diff."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..a788a0475473202efa47cc38c0779765b88ec8f5 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Check changed phase plans; none."
+    },
+    {
+      "command": "git diff --stat b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..HEAD; cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Inventory changes and read harness test evidence."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..HEAD -- tests/test_web.py",
+      "exit_code": 0,
+      "purpose": "Review web regression tests."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..HEAD -- tests/test_web.py | sed -n '270,440p'",
+      "exit_code": 0,
+      "purpose": "Recover truncated test changes."
+    },
+    {
+      "command": "cat triggarr/models/config.py; sed -n '510,575p' triggarr/web/routes.py; sed -n '760,960p' triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Inspect models, rendering, and save execution."
+    },
+    {
+      "command": "rg -n 'Settings\\(|SettingsModel\\(|from_values|search_lock|_settings_to_dict' triggarr/config.py triggarr/web/auth_routes.py triggarr/web/routes.py; sed -n '270,370p' triggarr/config.py; sed -n '980,1100p' triggarr/web/routes.py; sed -n '1210,1295p' triggarr/web/routes.py; sed -n '170,290p' triggarr/templates/settings.html",
+      "exit_code": 0,
+      "purpose": "Trace construction and mutation callers and form structure. The rg subcommand reported a nonexistent auth_routes.py; authentication routes were subsequently inspected in routes.py."
+    },
+    {
+      "command": "rg -n 'def _settings_to_dict|def _sync_auth_state' triggarr/web/routes.py; rg --files -g '*python*' -g 'pyvenv.cfg' -g 'AGENTS.md' -g '*SKILL.md' -g 'pyproject.toml'; git status --short; sed -n '1,150p' pyproject.toml; sed -n '1,145p' tests/test_web.py",
+      "exit_code": 0,
+      "purpose": "Inspect test setup, project configuration, and working-copy status."
+    },
+    {
+      "command": "sed -n '63,117p' triggarr/config.py; sed -n '650,760p' triggarr/web/routes.py; sed -n '2160,2235p' triggarr/web/routes.py; rg -n 'Settings\\(|SettingsModel\\(' triggarr; ls -d .venv .venv/bin/python 2>/dev/null; git diff --name-only b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..HEAD -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Review serialization, parsing, auth concurrency, remaining constructors, and scope inventory."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..HEAD -- tests/test_web.py | sed -n '1,270p'",
+      "exit_code": 0,
+      "purpose": "Inspect initial test changes without truncation."
+    },
+    {
+      "command": "sed -n '1,160p' tests/conftest.py; rg -n 'csrf|CSRF|/settings|needs_setup' triggarr/auth.py triggarr/middleware.py; git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..HEAD -- tests/test_web.py | sed -n '440,550p'",
+      "exit_code": 0,
+      "purpose": "Inspect shared fixtures and remaining test changes. The rg subcommand reported a nonexistent middleware.py; the correct path was checked next."
+    },
+    {
+      "command": "rg -n 'csrf|CSRF|needs_setup|request.method|PUBLIC|public' triggarr/web/middleware.py; sed -n '190,340p' triggarr/web/middleware.py; git diff --check b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..HEAD -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Check authentication context and diff whitespace."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Did not independently rerun pytest in the read-only sandbox; relied on the supplied exact-head harness result as execution evidence.",
+    "No browser-driven verification was performed. The default pytest suite excludes browser E2E tests unless TRIGGARR_E2E_IMAGE is set.",
+    "Adversarial sequences were assessed through code and regression-test inspection, without additional runtime reproduction."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}
