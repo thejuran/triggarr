@@ -379,3 +379,9 @@ fix pass.
 - **Round 3 IN-02: plan 92-03 files the different-lines case under the reworded-tail test**,
   while the code has two separate tests for it, and the plan omits the real trigger case
   (a leftover-table warning followed by an unrelated rollback). Plan text only.
+- **Round 4 IN-01 (`92-REVIEW-4.md`): plan 92-02's docker-run test entry omits that the
+  test also checks the detail names the value label and exit code**, and mentions a
+  "health wait" assertion the test does not make. Plan text only.
+- **Round 4 IN-02: plan 92-02 step 2 (first start) does not say to record the container in
+  `live` before starting**, though the code does; only steps 4 and 8 say so. Worst case a
+  container from a failed first `docker run` is removed at session teardown instead.
