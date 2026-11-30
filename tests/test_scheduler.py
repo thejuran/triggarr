@@ -3918,7 +3918,9 @@ async def test_failure_counter_stays_zero_after_all_unconfirmed_cycle(tmp_path):
     assert app.state.search_failures.get("radarr_Default_search", 0) == 0
 
 
-def _tally_cycle(*, accepted: int = 0, failed: int = 0, unconfirmed: int = 0, http_5xx: int = 0, malformed: int = 0):
+def _tally_cycle(*, accepted: int = 0, failed: int = 0, unconfirmed: int = 0, http_5xx: int = 0, malformed: int = 0,
+    tag_missing: int = 0, tag_fetch_failed: int = 0, malformed_data: int = 0,
+):
     """Fake cycle whose last_cycle record is built by a real CycleTally with the given command outcomes."""
     from triggarr.search.outcome import CycleTally
 
@@ -3934,6 +3936,12 @@ def _tally_cycle(*, accepted: int = 0, failed: int = 0, unconfirmed: int = 0, ht
             tally.record_unconfirmed("HTTP 503", http_5xx=True)
         if malformed:
             tally.record_malformed("missing", malformed)
+        if tag_missing:
+            tally.mark_unevaluated("missing", "tag 'x' not found", confirmed=True)
+        if tag_fetch_failed:
+            tally.mark_unevaluated("missing", "couldn't load tags")
+        if malformed_data:
+            tally.mark_unevaluated("missing", "malformed data (TypeError)", confirmed=True)
         ist = state["radarr"][instance_name]
         ist["connected"] = True
         ist["last_cycle"] = tally.to_record(active_queues=["missing"], finished_at="2026-01-01T00:00:00Z")
@@ -4056,18 +4064,84 @@ async def test_all_timeout_cycles_leave_counter_unchanged(tmp_path):
     assert not any("search cycle failed" in text and "(3/" in text for _, text in messages)
 
 
-async def test_malformed_plus_unconfirmed_without_failure_or_5xx_leaves_counter_unchanged(tmp_path):
+async def test_malformed_records_plus_unconfirmed_advance_counter_naming_malformed_data(tmp_path):
+    """D-18 amendment: malformed records are a confirmed data failure, so timeouts beside them do not hide it."""
     app, job = _build_fake_cycle_app(tmp_path)
     grade, messages = await _run_jobs_logged(
-        app, job, [_fake_cycle("failed"), _tally_cycle(unconfirmed=1, malformed=2)]
+        app, job, [_fake_cycle("failed"), _tally_cycle(unconfirmed=1, malformed=2)], level="WARNING"
     )
 
     assert grade == "partial"
+    assert app.state.search_failures["radarr_Default_search"] == 2
+    [text] = [t for _, t in messages if "(2/" in t]
+    assert "2 malformed" in text
+    assert "failed" not in text.replace("search cycle failed", "")
+
+
+async def test_missing_tag_plus_timeouts_advances_and_escalates_naming_the_tag_problem(tmp_path):
+    app, job = _build_fake_cycle_app(tmp_path, max_consecutive_failures=3)
+    grade, messages = await _run_jobs_logged(
+        app, job, [_tally_cycle(unconfirmed=2, tag_missing=1)] * 3, level="WARNING"
+    )
+
+    assert grade == "partial"
+    assert app.state.search_failures["radarr_Default_search"] == 3
+    errors = [text for level, text in messages if level == "ERROR"]
+    assert len(errors) == 1
+    assert "(3/3)" in errors[0]
+    assert "tag not found" in errors[0]
+    assert "2 other unconfirmed" in errors[0]
+    assert "searches failed" not in errors[0]
+
+
+async def test_malformed_queue_data_plus_timeouts_advances(tmp_path):
+    app, job = _build_fake_cycle_app(tmp_path)
+    await _run_jobs(app, job, [_tally_cycle(unconfirmed=1, malformed_data=1)] * 2)
+    assert app.state.search_failures["radarr_Default_search"] == 2
+
+
+async def test_timeouts_alone_leave_counter_unchanged_after_failures(tmp_path):
+    app, job = _build_fake_cycle_app(tmp_path)
+    await _run_jobs(app, job, [_fake_cycle("failed"), _tally_cycle(unconfirmed=3)])
     assert app.state.search_failures["radarr_Default_search"] == 1
-    unchanged = [text for _, text in messages if "left unchanged" in text]
-    assert len(unchanged) == 1
-    assert "2 malformed" in unchanged[0]
-    assert "1 unconfirmed" in unchanged[0]
+
+
+async def test_tag_fetch_failure_plus_timeouts_leaves_counter_unchanged(tmp_path):
+    app, job = _build_fake_cycle_app(tmp_path)
+    _, messages = await _run_jobs_logged(
+        app, job, [_fake_cycle("failed"), _tally_cycle(unconfirmed=2, tag_fetch_failed=1)]
+    )
+    assert app.state.search_failures["radarr_Default_search"] == 1
+    assert [t for _, t in messages if "left unchanged" in t]
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{"tag_missing": 1}, {"tag_fetch_failed": 1}, {"malformed_data": 1}, {"malformed": 2}]
+)
+async def test_unevaluated_or_malformed_without_unconfirmed_keeps_failed_behavior(tmp_path, kwargs):
+    """Cycles with no unconfirmed commands grade Failed and advance, exactly as before Phase 91."""
+    app, job = _build_fake_cycle_app(tmp_path)
+    grade = await _run_jobs(app, job, [_tally_cycle(**kwargs)] * 2)
+    assert grade == "failed"
+    assert app.state.search_failures["radarr_Default_search"] == 2
+
+
+async def test_old_record_without_confirmed_field_leaves_counter_unchanged(tmp_path):
+    app, job = _build_fake_cycle_app(tmp_path)
+
+    async def _old_cycle(client, state, instance_name, instance_config, settings, db, *, get_tags_fn=None):
+        ist = state["radarr"][instance_name]
+        ist["connected"] = True
+        ist["last_cycle"] = {
+            "grade": "partial", "accepted": 0, "failed": 0, "malformed_skipped": 0, "persistence_failed": 0,
+            "failure_reasons": [], "unevaluated": [{"queue": "missing", "reason": "tag 'x' not found"}],
+            "eligible": {}, "fetch_error": None, "finished_at": "2026-01-01T00:00:00Z", "unconfirmed": 2,
+            "unconfirmed_reasons": [{"reason": "request timeout", "count": 2}], "unconfirmed_http_5xx": 0,
+        }
+        return state
+
+    await _run_jobs(app, job, [_fake_cycle("failed"), _old_cycle])
+    assert app.state.search_failures["radarr_Default_search"] == 1
 
 
 async def test_old_record_without_5xx_field_leaves_counter_unchanged(tmp_path):

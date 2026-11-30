@@ -1900,6 +1900,7 @@ async def test_run_sonarr_cycle_missing_fault_backstop_marks_unevaluated(tmp_pat
         assert ist["last_cycle"]["unevaluated"] == [
             {"queue": "missing", "reason": "malformed data (TypeError)"}
         ]
+        assert ist["last_cycle"]["unevaluated_confirmed"] == 1
         assert ist["last_cycle"]["grade"] == "partial"
     finally:
         await db.close()
@@ -7609,6 +7610,27 @@ async def test_resolve_tag_scope_missing_not_found_active():
     assert "Missing queue skipped" in log_output
     assert "not found" in log_output
     assert ist["unresolved_tag_scopes"] == {"missing": "gone"}
+
+
+async def test_resolve_tag_scope_classifies_not_found_as_confirmed_and_fetch_failure_as_not():
+    """A tag missing from a loaded tag list is a confirmed config problem; a failed tag load is not."""
+    from triggarr.search.engine import _resolve_tag_scope
+    from triggarr.search.outcome import CycleTally
+
+    instance_config = _tag_scope_instance_config(missing_tag="gone", missing_count=5, cutoff_count=0)
+    not_found = CycleTally()
+    await _resolve_tag_scope(
+        instance_config=instance_config, fetch_tags=AsyncMock(return_value=[Tag(id=1, label="other")]),
+        ist=_make_test_state()["radarr"]["Default"], app_label="Radarr", tally=not_found,
+    )
+    fetch_failed = CycleTally()
+    await _resolve_tag_scope(
+        instance_config=instance_config, fetch_tags=AsyncMock(side_effect=httpx.ConnectError("boom")),
+        ist=_make_test_state()["radarr"]["Default"], app_label="Radarr", tally=fetch_failed,
+    )
+
+    assert not_found.to_record(active_queues=["missing"], finished_at="t")["unevaluated_confirmed"] == 1
+    assert fetch_failed.to_record(active_queues=["missing"], finished_at="t")["unevaluated_confirmed"] == 0
 
 
 async def test_resolve_tag_scope_fetch_failure_active_both_queues():

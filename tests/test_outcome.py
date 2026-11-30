@@ -387,6 +387,7 @@ def test_cycle_tally_to_record_exact_keys_and_json_serializable() -> None:
         "unconfirmed",
         "unconfirmed_reasons",
         "unconfirmed_http_5xx",
+        "unevaluated_confirmed",
     }
     assert record["unconfirmed"] == 0
     assert record["unconfirmed_reasons"] == []
@@ -1017,7 +1018,11 @@ def _alert_record(**tally_calls) -> dict:
     if tally_calls.get("malformed"):
         tally.record_malformed("missing", tally_calls["malformed"])
     if tally_calls.get("unevaluated"):
-        tally.mark_unevaluated("missing", "tag lookup failed")
+        tally.mark_unevaluated("missing", "couldn't load tags")
+    if tally_calls.get("tag_missing"):
+        tally.mark_unevaluated("missing", "tag 'x' not found", confirmed=True)
+    if tally_calls.get("malformed_data"):
+        tally.mark_unevaluated("missing", "malformed data (TypeError)", confirmed=True)
     return dict(tally.to_record(active_queues=["missing"], finished_at="2026-01-01T00:00:00Z"))
 
 
@@ -1039,8 +1044,17 @@ def test_tally_http_5xx_defaults_to_zero() -> None:
         ({"failed": 1, "timeouts": 1}, CounterAction.ADVANCE),  # confirmed failure + unconfirmed
         ({"http_5xx": 2}, CounterAction.ADVANCE),  # all 5xx replies
         ({"timeouts": 3}, CounterAction.UNCHANGED),  # timeouts / dropped connections only
-        ({"timeouts": 1, "malformed": 2}, CounterAction.UNCHANGED),  # malformed + unconfirmed, no failure/5xx
-        ({"timeouts": 1, "unevaluated": 1}, CounterAction.UNCHANGED),  # unevaluated + unconfirmed
+        ({"timeouts": 1, "malformed": 2}, CounterAction.ADVANCE),  # malformed records are a confirmed data failure
+        ({"timeouts": 1, "unevaluated": 1}, CounterAction.UNCHANGED),  # couldn't load tags + unconfirmed
+        ({"timeouts": 2, "tag_missing": 1}, CounterAction.ADVANCE),  # configured tag not found + timeouts
+        ({"timeouts": 2, "malformed_data": 1}, CounterAction.ADVANCE),  # malformed queue data + timeouts
+        ({"timeouts": 1, "unevaluated": 1, "malformed": 0}, CounterAction.UNCHANGED),
+        ({"accepted": 1, "timeouts": 1, "tag_missing": 1}, CounterAction.RESET),  # accepted recovers
+        # Cycles without unconfirmed commands keep their pre-Phase-91 behavior: Failed grade advances.
+        ({"malformed": 2}, CounterAction.ADVANCE),
+        ({"unevaluated": 1}, CounterAction.ADVANCE),
+        ({"tag_missing": 1}, CounterAction.ADVANCE),
+        ({"malformed_data": 1}, CounterAction.ADVANCE),
         ({"accepted": 1, "failed": 1, "http_5xx": 1}, CounterAction.RESET),  # an accepted command recovers
         ({"accepted": 1}, CounterAction.RESET),
         ({"failed": 2}, CounterAction.ADVANCE),  # plain Failed, unchanged behavior
@@ -1049,6 +1063,35 @@ def test_tally_http_5xx_defaults_to_zero() -> None:
 )
 def test_cycle_alert_verdict_actions(calls: dict, action: CounterAction) -> None:
     assert cycle_alert_verdict(_alert_record(**calls)).action is action
+
+
+def test_tally_records_confirmed_unevaluated_count_for_active_queues_only() -> None:
+    tally = CycleTally()
+    tally.mark_unevaluated("missing", "tag 'x' not found", confirmed=True)
+    tally.mark_unevaluated("cutoff", "tag 'y' not found", confirmed=True)
+    record = tally.to_record(active_queues=["missing"], finished_at="2026-01-01T00:00:00Z")
+    assert record["unevaluated_confirmed"] == 1
+    assert record["unevaluated"] == [{"queue": "missing", "reason": "tag 'x' not found"}]
+
+
+def test_tally_unevaluated_defaults_to_unconfirmed() -> None:
+    assert _alert_record(unevaluated=1)["unevaluated_confirmed"] == 0
+    assert _alert_record(tag_missing=1)["unevaluated_confirmed"] == 1
+    assert _alert_record(malformed_data=1)["unevaluated_confirmed"] == 1
+
+
+def test_cycle_alert_verdict_old_record_without_confirmed_field_leaves_counter_unchanged() -> None:
+    record = _alert_record(timeouts=2, tag_missing=1)
+    del record["unevaluated_confirmed"]
+    verdict = cycle_alert_verdict(record)
+    assert verdict.action is CounterAction.UNCHANGED
+    assert verdict.unevaluated_confirmed == 0
+
+
+def test_cycle_alert_verdict_tampered_confirmed_count_reads_as_zero() -> None:
+    record = _alert_record(timeouts=2, tag_missing=1)
+    record["unevaluated_confirmed"] = -3
+    assert cycle_alert_verdict(record).action is CounterAction.UNCHANGED
 
 
 def test_cycle_alert_verdict_failed_grade_with_fetch_error_advances() -> None:
