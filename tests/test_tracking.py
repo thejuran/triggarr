@@ -203,6 +203,7 @@ async def test_radarr_still_within_window_no_grabs(tmp_path):
     assert await _get_outcome(db, row_id) == "searched"
     assert counts == {
         "grabbed": 0, "partial": 0, "partial_expired": 0, "unresolved": 0, "errors": 0, "identity_skipped": 0,
+        "unconfirmed_expired": 0,
     }
     await db.close()
 
@@ -453,6 +454,7 @@ async def test_no_trackable_entries(tmp_path):
 
     assert counts == {
         "grabbed": 0, "partial": 0, "partial_expired": 0, "unresolved": 0, "errors": 0, "identity_skipped": 0,
+        "unconfirmed_expired": 0,
     }
     radarr.get_grab_history.assert_not_called()
     await db.close()
@@ -1741,15 +1743,15 @@ async def test_sonarr_unconfirmed_partial_keeps_grab_ownership(tmp_path):
 
     assert await _get_outcome(db, row_id) == "partial"
     assert counts["partial"] == 1
-    owned = await get_owned_grabs(db, [row_id])
-    assert [o.grab_id for o in owned] == [10]
+    owned = await get_owned_grabs(db, app="Sonarr", instance_stable_id="sid-test", series_id=100)
+    assert [(o.grab_id, o.history_id) for o in owned] == [(10, row_id)]
 
     # A second check sees the same grab; it stays owned by this row only.
     await run_tracking_check(
         db, sonarr, "Sonarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
     )
-    owned = await get_owned_grabs(db, [row_id])
-    assert [o.grab_id for o in owned] == [10]
+    owned = await get_owned_grabs(db, app="Sonarr", instance_stable_id="sid-test", series_id=100)
+    assert [(o.grab_id, o.history_id) for o in owned] == [(10, row_id)]
     assert await _get_outcome(db, row_id) == "partial"
     assert await _get_stat(db, "Sonarr", "episodes_found") == 0
     await db.close()
