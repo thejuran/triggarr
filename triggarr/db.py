@@ -820,8 +820,14 @@ async def init_db(
 # The single definition of "pending": a search still being tracked. A NULL
 # outcome counts as pending (matches the prune, the legacy rule and the display
 # layer's ``outcome or 'searched'``). Any outcome outside PENDING_OUTCOMES,
-# including OUTCOME_INSTANCE_REMOVED, is finished.
-PENDING_OUTCOMES: tuple[str, ...] = ("searched", "partial")
+# including OUTCOME_INSTANCE_REMOVED, is finished. ``unconfirmed`` is a search
+# whose command delivery is unknown and which is still watched for a download;
+# ``unconfirmed_expired`` is its finished state (as ``partial`` / ``partial_expired``).
+OUTCOME_UNCONFIRMED = "unconfirmed"
+OUTCOME_UNCONFIRMED_EXPIRED = "unconfirmed_expired"
+PENDING_OUTCOMES: tuple[str, ...] = ("searched", "partial", OUTCOME_UNCONFIRMED)
+UNCONFIRMED_OUTCOMES: tuple[str, ...] = (OUTCOME_UNCONFIRMED, OUTCOME_UNCONFIRMED_EXPIRED)
+_UNCONFIRMED_OUTCOMES_SQL = ", ".join(f"'{o}'" for o in UNCONFIRMED_OUTCOMES)
 OUTCOME_INSTANCE_REMOVED = "instance_removed"
 INSTANCE_REMOVED_DETAIL = "instance removed"
 _PENDING_OUTCOMES_SQL = ", ".join(f"'{o}'" for o in PENDING_OUTCOMES)
@@ -881,7 +887,8 @@ async def insert_search_entry(
           resolution timeout). Closes SAFETY-01b.
 
     Raises:
-        PendingCapExceeded: when ``outcome == 'searched'`` and the
+        PendingCapExceeded: when ``outcome`` is a pending outcome (searched, partial,
+            unconfirmed) and the
             pending row count is already >= PENDING_CAP_MULTIPLIER *
             max_rows. The insert is rejected; existing pending rows are
             NOT evicted (eviction would lose tracking semantics).
@@ -911,13 +918,14 @@ async def insert_search_entry(
             'instance_removed' rows and to every other resolved row. The
             pending cap is derived as ``PENDING_CAP_MULTIPLIER * max_rows``.
     """
-    # SAFETY-01b: bound pending rows so a stalled tracker cannot grow
+    # SAFETY-01b: bound pending rows (any pending outcome: searched, partial,
+    # unconfirmed) so a stalled tracker cannot grow
     # the table unboundedly. Resolved inserts bypass this guard -- they
     # are bounded by the resolved-row trim further below. Pre-cutover
     # legacy Sonarr pending rows are excluded from the count: they are
     # frozen and can never be resolved, so they must not count against a
     # cap meant to catch a *currently* stalled tracker.
-    if outcome == "searched":
+    if outcome in PENDING_OUTCOMES:
         cap = PENDING_CAP_MULTIPLIER * max_rows
         if instance_stable_id:
             cap_query = (
