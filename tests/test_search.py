@@ -3291,12 +3291,12 @@ async def test_tag_scope_malformed_tag_json_value_error_sonarr(tmp_path):
             logger.remove(handler_id)
 
         log_output = sink.getvalue()
-        assert "Failed to fetch tags" in log_output
+        assert "App returned malformed tag data" in log_output
         assert "ValueError" in log_output
         assert "Expected JSON array" not in log_output
-        assert "Missing queue skipped -- couldn't load tags" in log_output
+        assert "Missing queue skipped -- App returned malformed tag data" in log_output
         assert client.search_season.call_count == 0
-        assert result["sonarr"]["Default"]["tag_warnings"][0]["reason"] == "fetch_failed"
+        assert result["sonarr"]["Default"]["tag_warnings"][0]["reason"] == "malformed"
     finally:
         await db.close()
 
@@ -3335,11 +3335,11 @@ async def test_tag_scope_malformed_tag_json_decode_error_radarr(tmp_path):
             logger.remove(handler_id)
 
         log_output = sink.getvalue()
-        assert "Failed to fetch tags" in log_output
+        assert "App returned malformed tag data" in log_output
         assert "JSONDecodeError" in log_output
         assert "Expecting value" not in log_output
         assert client.search_movies.call_count == 0
-        assert result["radarr"]["Default"]["tag_warnings"][0]["reason"] == "fetch_failed"
+        assert result["radarr"]["Default"]["tag_warnings"][0]["reason"] == "malformed"
     finally:
         await db.close()
 

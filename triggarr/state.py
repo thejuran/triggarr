@@ -99,7 +99,7 @@ class AppState(TypedDict, total=False):
     cutoff_count: int | None  # Total cutoff-unmet items (before filtering)
     cutoff_searchable: int | None  # Searchable units for cutoff (Sonarr: seasons; None for Radarr)
     total_items: int | None  # Total library items (Radarr: movies, Sonarr: episodes)
-    # [{"tag": name, "field": "missing"|"cutoff", "reason": "not_found"|"fetch_failed"}] --
+    # [{"tag": name, "field": "missing"|"cutoff", "reason": "not_found"|"fetch_failed"|"malformed"}] --
     # active tag-scoped queues skipped this cycle
     tag_warnings: list[dict]
     # Phase 79: {field: configured tag} for queues whose tag is unresolved this

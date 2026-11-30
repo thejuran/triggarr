@@ -850,6 +850,9 @@ async def _fetch_wanted_queues(
     return missing, cutoff
 
 
+_MALFORMED_TAG_REASON = "App returned malformed tag data"
+
+
 @dataclass(frozen=True)
 class _TagScope:
     """Per-queue tag-resolution result for one cycle (TAGSCOPE-01..03, D-01..05, OQ1).
@@ -892,8 +895,11 @@ async def _resolve_tag_scope(
     -- widened by ``ValueError`` only, for ``get_json_list``'s malformed-
     response raise (Phase 80, same bug class as ``tag_autocomplete``); the
     tuple is never widened to a bare catch-all, per spec Sec7 (D-03/T-79-03).
-    A fetch failure unresolves every configured queue with the fixed reason
-    "couldn't load tags"; a successful fetch that simply lacks the
+    A fetch failure with no usable reply (transport error, timeout, HTTP
+    error status) unresolves every configured queue with the fixed reason
+    "couldn't load tags" (inconclusive); a reply whose tag list is corrupt
+    (``pydantic.ValidationError`` / ``ValueError``) unresolves them with
+    "App returned malformed tag data" (a confirmed data failure); a successful fetch that simply lacks the
     configured tag name unresolves it with ``f"tag '{name}' not found"``
     (D-02/D-03). Both reasons are
     derived from ``tag_fetch_ok``, never from the caught exception's text
@@ -922,13 +928,25 @@ async def _resolve_tag_scope(
         )
 
     tag_fetch_ok = False
+    tag_data_malformed = False
     try:
         tags = await fetch_tags()
         tag_fetch_ok = True
-    except (httpx.HTTPError, pydantic.ValidationError, ValueError) as exc:
+    except httpx.HTTPError as exc:
+        # No usable reply (transport error, timeout, HTTP error status): inconclusive.
         logger.warning(
             "{app}: Failed to fetch tags -- tag-scoped queues skipped this cycle: {exc}",
             app=app_label,
+            exc=_sanitize_exc(exc),
+        )
+        tags = []
+    except (pydantic.ValidationError, ValueError) as exc:
+        # A reply arrived but its tag list is corrupt: a confirmed data failure.
+        tag_data_malformed = True
+        logger.warning(
+            "{app}: {reason} -- tag-scoped queues skipped this cycle: {exc}",
+            app=app_label,
+            reason=_MALFORMED_TAG_REASON,
             exc=_sanitize_exc(exc),
         )
         tags = []
@@ -946,7 +964,12 @@ async def _resolve_tag_scope(
             continue
         tag_id = resolve_tag_id(tag_name, tags)
         if tag_id is None:
-            reason = f"tag '{tag_name}' not found" if tag_fetch_ok else "couldn't load tags"
+            if tag_fetch_ok:
+                reason, warning_kind = f"tag '{tag_name}' not found", "not_found"
+            elif tag_data_malformed:
+                reason, warning_kind = _MALFORMED_TAG_REASON, "malformed"
+            else:
+                reason, warning_kind = "couldn't load tags", "fetch_failed"
             ist["unresolved_tag_scopes"][field] = tag_name
             active = getattr(instance_config, f"search_{field}_count") > 0
             if active:
@@ -959,10 +982,10 @@ async def _resolve_tag_scope(
                 ist["tag_warnings"].append({
                     "tag": tag_name,
                     "field": field,
-                    "reason": "not_found" if tag_fetch_ok else "fetch_failed",
+                    "reason": warning_kind,
                 })
                 if tally is not None:
-                    tally.mark_unevaluated(field, reason, confirmed=tag_fetch_ok)
+                    tally.mark_unevaluated(field, reason, confirmed=tag_fetch_ok or tag_data_malformed)
             else:
                 logger.debug(
                     "{app}: {queue} queue tag unresolved but inactive -- counts frozen, no warning",
