@@ -254,7 +254,8 @@ def cycle_view(record: object, app_label: str) -> dict | None:
     a malformed persisted record renders as "Not run yet", never crashes.
 
     Reasons are grouped sanitized strings (D-09/D-10): fetch failure, then one
-    row per failure reason, then one row per unevaluated queue, then
+    row per failure reason, then one row per unconfirmed reason (worded
+    "Search command to {App} unconfirmed ({reason})"), then one row per unevaluated queue, then
     malformed-record row(s), then (only for a clean Failed-by-amended-R-01
     cycle) a row explaining eligible work that was never dispatched. Inputs
     are already-sanitized strings; Jinja autoescape handles HTML, and media
@@ -269,7 +270,7 @@ def cycle_view(record: object, app_label: str) -> dict | None:
     "N malformed record(s) skipped" row, so pre-Phase-80 state still renders.
 
     Each reason also carries a structured ``kind`` (one of ``fetch_failed``,
-    ``failure``, ``unevaluated``, ``malformed``, ``eligible_not_searched``),
+    ``failure``, ``unconfirmed``, ``unevaluated``, ``malformed``, ``eligible_not_searched``),
     set once here at the row's construction, and a numeric ``skip_count`` on
     malformed rows -- so the card groups and counts rows without matching
     display text (Phase 86, D-03).
@@ -284,6 +285,7 @@ def cycle_view(record: object, app_label: str) -> dict | None:
     failed = _as_count(record.get("failed"))
     malformed_skipped = _as_count(record.get("malformed_skipped"))
     persistence_failed = _as_count(record.get("persistence_failed"))
+    unconfirmed = _as_count(record.get("unconfirmed"))
 
     raw_finished_at = record.get("finished_at")
     finished_at = raw_finished_at if isinstance(raw_finished_at, str) else None
@@ -311,6 +313,20 @@ def cycle_view(record: object, app_label: str) -> dict | None:
             else:
                 text = f"Search command to {app_label} failed ({reason})"
             reasons.append({"text": _truncate(text), "count": count, "kind": "failure"})
+
+    raw_unconfirmed_reasons = record.get("unconfirmed_reasons")
+    unconfirmed_rows = 0
+    if isinstance(raw_unconfirmed_reasons, list):
+        for entry in raw_unconfirmed_reasons:
+            if not isinstance(entry, dict):
+                continue
+            reason = entry.get("reason")
+            if not isinstance(reason, str):
+                continue
+            count = _as_count(entry.get("count"))
+            text = f"Search command to {app_label} unconfirmed ({reason})"
+            reasons.append({"text": _truncate(text), "count": count, "kind": "unconfirmed"})
+            unconfirmed_rows += 1
 
     raw_unevaluated = record.get("unevaluated")
     unevaluated_rows = 0
@@ -359,6 +375,7 @@ def cycle_view(record: object, app_label: str) -> dict | None:
         grade == GRADE_FAILED
         and accepted == 0
         and failed == 0
+        and unconfirmed == 0
         and not fetch_failed
         and unevaluated_rows == 0
         and malformed_skipped == 0
@@ -374,13 +391,16 @@ def cycle_view(record: object, app_label: str) -> dict | None:
             )
             reasons.append({"text": _truncate(text), "count": 1, "kind": "eligible_not_searched"})
 
-    has_detail = (grade in (GRADE_PARTIAL, GRADE_FAILED) or unevaluated_rows > 0) and len(reasons) > 0
+    has_detail = (
+        grade in (GRADE_PARTIAL, GRADE_FAILED) or unevaluated_rows > 0 or unconfirmed_rows > 0
+    ) and len(reasons) > 0
 
     return {
         "grade": grade,
         "grade_label": GRADE_LABELS[grade],
         "accepted": accepted,
         "failed": failed,
+        "unconfirmed": unconfirmed,
         "persistence_failed": persistence_failed,
         "malformed_skipped": malformed_skipped,
         "finished_at": finished_at,
