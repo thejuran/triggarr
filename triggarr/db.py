@@ -1122,6 +1122,8 @@ async def get_search_history(
         expanded = list(outcome_filter)
         if "partial" in expanded and "partial_expired" not in expanded:
             expanded.append("partial_expired")
+        if OUTCOME_UNCONFIRMED in expanded and OUTCOME_UNCONFIRMED_EXPIRED not in expanded:
+            expanded.append(OUTCOME_UNCONFIRMED_EXPIRED)
         placeholders = ", ".join("?" for _ in expanded)
         conditions.append(f"COALESCE(outcome, 'searched') IN ({placeholders})")
         params.extend(expanded)
@@ -1823,7 +1825,10 @@ async def get_dashboard_stats(
     # they are untracked outcomes, not confirmed misses. Resolved
     # historical rows stay in, covered by the disclosure. Searches of a removed
     # instance have an unknown real outcome, so like Legacy rows they leave both
-    # the numerator and the denominator.
+    # the numerator and the denominator. The same goes for an unconfirmed search
+    # that has not resolved to a grab: its result is unknown. One that resolved
+    # to grabbed/partial/partial_expired already carries that outcome and counts
+    # normally.
     async with db.execute(
         "SELECT app, "
         "SUM(CASE WHEN outcome IN ('grabbed', 'partial', 'partial_expired') THEN 1 ELSE 0 END) AS grabbed_count, "
@@ -1831,6 +1836,7 @@ async def get_dashboard_stats(
         "FROM search_history "
         f"WHERE outcome IS NOT NULL{inst_clause} AND NOT {_LEGACY_PENDING_SQL} "
         f"AND outcome != '{OUTCOME_INSTANCE_REMOVED}' "
+        f"AND outcome NOT IN ({_UNCONFIRMED_OUTCOMES_SQL}) "
         "GROUP BY app",
         inst_params,
     ) as cursor:
@@ -1912,6 +1918,7 @@ async def get_dashboard_stats(
         "SELECT 1 FROM search_history "
         f"WHERE outcome IS NOT NULL{inst_clause} AND NOT {_LEGACY_PENDING_SQL} "
         f"AND outcome != '{OUTCOME_INSTANCE_REMOVED}' "
+        f"AND outcome NOT IN ({_UNCONFIRMED_OUTCOMES_SQL}) "
         f"AND app = 'Sonarr' AND outcome != 'failed' AND id <= {_LEGACY_MAX_ID_SQL}"
         ")",
         inst_params,
