@@ -16,14 +16,25 @@ All driver output goes through loguru to stderr -- never the print builtin or
 the stdlib logging module (CLAUDE.md). The one exception is a short Python
 snippet that runs *inside* the container under test (reading
 triggarr.web.routes.STATIC_DIR), not in this driver process.
+
+The driver also proves that a state file holding valid JSON that is not an
+object recovers on the shipped image (SMOKE-01), using its own volumes and
+containers for each injected value.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
+import re
 import secrets
+import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
+from typing import NoReturn
 
 from loguru import logger
 
@@ -41,6 +52,14 @@ _DOCKER_HEALTH_TIMEOUT = 120.0
 _RESTART_HEALTH_TIMEOUT = 90.0
 _LOG_TAIL_LINES = 200
 _REDACTED = "***"
+
+# Values that are valid JSON but not an object. Truncated JSON is deliberately absent.
+_STATE_RECOVERY_CASES: tuple[tuple[str, bytes], ...] = (("list", b"[]"), ("number", b"42"), ("null", b"null"))
+_RECOVERY_HEALTH_TIMEOUT = 90.0
+_STATE_REWRITE_TIMEOUT = 30.0
+_CRASH_CONFIRM_TIMEOUT = 15.0
+_RECOVERY_WARNING = re.compile(r"State file \S+ held .+ where a JSON object was expected")
+_CRASH_MARKERS: tuple[str, ...] = ("Traceback (most recent call last)", "AttributeError", "TypeError")
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -181,6 +200,171 @@ def _step_d_missing_static_asset(app2_name: str, base: str) -> None:
     stack.exec_in(app2_name, ["rm", f"{static_dir}/css/output.css"], user="0")
     checks.expect_failure("static-asset-missing", checks.check_static_assets, base)
     logger.info("[smoke] negative static-asset-missing: rejected as expected")
+
+
+def _count_recovery_warnings(logs: str) -> int:
+    """Count log lines that report a non-object state file being set aside.
+
+    Matched by meaning: the kind word and the rest of the sentence are not
+    pinned, so rewording the message does not break the check (D-10).
+    """
+    return sum(1 for line in logs.splitlines() if _RECOVERY_WARNING.search(line))
+
+
+def _has_crash_markers(logs: str) -> bool:
+    """True when the logs show a Python crash (traceback or an attribute/type error)."""
+    return any(marker in logs for marker in _CRASH_MARKERS)
+
+
+def _start_recovered(
+    session: stack.HarnessSession, image: str, role: str, volume: str, label: str, phase_word: str
+) -> tuple[str, str]:
+    """Start the app on the injected volume; report a crash as ``state-recovery-crash``, never as a timeout."""
+    name = session.name(role)
+    try:
+        _name, port = stack.start_triggarr(session, role=role, image=image, volume=volume, network=None)
+    except (subprocess.CalledProcessError, IndexError):
+        # The container already exited, so Docker has no published port to read.
+        _raise_recovery_crash(name, label, phase_word)
+    base = f"http://127.0.0.1:{port}"
+    try:
+        stack.wait_for_health_or_exit(name, base, _RECOVERY_HEALTH_TIMEOUT)
+    except checks.SmokeCheckError as exc:
+        if exc.reason != "container-exited":
+            raise
+        _raise_recovery_crash(name, label, phase_word)
+    return name, base
+
+
+def _raise_recovery_crash(name: str, label: str, phase_word: str) -> NoReturn:
+    exit_code = stack.wait_for_exit(name, _CRASH_CONFIRM_TIMEOUT)
+    markers = _has_crash_markers(stack.container_logs(name))
+    raise checks.SmokeCheckError(
+        "state-recovery-crash",
+        f"value {label}: container exited {phase_word} with exit code {exit_code}; crash markers in log: {markers}",
+    )
+
+
+def _check_set_aside(name: str, label: str, injected: bytes) -> None:
+    result = stack.exec_in(name, ["sha256sum", "/config/state.json.corrupt"], user="0", check=False)
+    if result.returncode != 0:
+        raise checks.SmokeCheckError("state-recovery-setaside", f"value {label}: set-aside copy is missing")
+    tokens = result.stdout.split()
+    if not tokens or tokens[0] != hashlib.sha256(injected).hexdigest():
+        raise checks.SmokeCheckError("state-recovery-setaside", f"value {label}: set-aside copy differs from injection")
+
+
+def _wait_for_state_object(name: str, label: str) -> None:
+    deadline = time.monotonic() + _STATE_REWRITE_TIMEOUT
+    found = "unreadable"
+    while True:
+        result = stack.exec_in(name, ["cat", "/config/state.json"], check=False)
+        if result.returncode == 0:
+            try:
+                value = json.loads(result.stdout)
+            except ValueError:
+                found = "unparseable"
+            else:
+                if isinstance(value, dict):
+                    return
+                found = type(value).__name__
+        if time.monotonic() >= deadline:
+            raise checks.SmokeCheckError("state-recovery-not-object", f"value {label}: state.json stayed {found}")
+        time.sleep(1.0)
+
+
+def _recover_one_state_value(
+    session: stack.HarnessSession,
+    image: str,
+    username: str,
+    disposable_password: str,
+    collected_logs: dict[str, str],
+    label: str,
+    injected: bytes,
+) -> None:
+    """Run one injected value on its own volume and containers, then clean them up on every path."""
+    live: dict[str, str] = {}
+    volume = stack.create_volume(session, f"staterec-{label}-config")
+    try:
+        stack.seed_volume(session, f"staterec-{label}-seed", image=image, volume=volume, config_file=_FIXTURE_PATH)
+
+        first_role = f"staterec-{label}-first"
+        live[first_role] = session.name(first_role)
+        name, port = stack.start_triggarr(session, role=first_role, image=image, volume=volume, network=None)
+        stack.wait_for_http_health(f"http://127.0.0.1:{port}", _RECOVERY_HEALTH_TIMEOUT)
+        checks.complete_setup(f"http://127.0.0.1:{port}", username, disposable_password)
+        collected_logs[first_role] = stack.container_logs(name)
+        stack.stop_and_remove(name)
+        del live[first_role]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            injected_file = Path(tmp) / "state.json"
+            injected_file.write_bytes(injected)
+            stack.seed_volume(
+                session,
+                f"staterec-{label}-inject",
+                image=image,
+                volume=volume,
+                config_file=injected_file,
+                dest_name="state.json",
+            )
+
+        recovered_role = f"staterec-{label}-recovered"
+        live[recovered_role] = session.name(recovered_role)
+        name, base = _start_recovered(session, image, recovered_role, volume, label, "after injection")
+        checks.check_setup_closed(base)
+        cookie = checks.login(base, username, disposable_password)
+        checks.check_dashboard(base, cookie)
+
+        _wait_for_state_object(name, label)
+        _check_set_aside(name, label, injected)
+
+        logs = stack.container_logs(name)
+        collected_logs[recovered_role] = logs
+        warnings = _count_recovery_warnings(logs)
+        if warnings != 1:
+            raise checks.SmokeCheckError("state-recovery-warning", f"value {label}: expected 1 warning, saw {warnings}")
+        if _has_crash_markers(logs):
+            raise checks.SmokeCheckError("state-recovery-traceback", f"value {label}: crash markers in recovered log")
+        stack.stop_and_remove(name)
+        del live[recovered_role]
+
+        again_role = f"staterec-{label}-again"
+        live[again_role] = session.name(again_role)
+        name, _base = _start_recovered(session, image, again_role, volume, label, "on the next restart")
+        logs = stack.container_logs(name)
+        collected_logs[again_role] = logs
+        if _count_recovery_warnings(logs) != 0:
+            raise checks.SmokeCheckError("state-recovery-repeat", f"value {label}: warning repeated on next restart")
+        if _has_crash_markers(logs):
+            raise checks.SmokeCheckError("state-recovery-traceback", f"value {label}: crash markers on next restart")
+        _check_set_aside(name, label, injected)
+        stack.stop_and_remove(name)
+        del live[again_role]
+    finally:
+        for role, live_name in live.items():
+            collected_logs[role] = stack.container_logs(live_name)
+            stack.run_docker(["docker", "rm", "-f", live_name], check=False)
+        stack.run_docker(["docker", "volume", "rm", "-f", volume], check=False)
+
+
+def _step_f_state_recovery(
+    session: stack.HarnessSession,
+    image: str,
+    username: str,
+    disposable_password: str,
+    collected_logs: dict[str, str],
+) -> None:
+    """SMOKE-01: a state file holding ``[]``, ``42`` or ``null`` recovers on the shipped image.
+
+    Each value gets its own volume and containers (D-07). When this check
+    changes, re-demonstrate it per ``docs/ci-negative-demonstrations.md`` (D-03).
+    """
+    logger.info("[smoke] step F: non-object state file recovery")
+    for label, injected in _STATE_RECOVERY_CASES:
+        logger.info("[smoke] step F: value {label}", label=label)
+        _recover_one_state_value(session, image, username, disposable_password, collected_logs, label, injected)
+        logger.info("[smoke] step F: value {label} recovered", label=label)
 
 
 def _step_e_log_hygiene(
