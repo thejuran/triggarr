@@ -1,0 +1,173 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "03a0246bfa05f7c06c895620fd1c6c55b097bbd8",
+  "inspected_base_sha": "80665224a03eb288083bb317669fd15b94abf3c0",
+  "pr_url": "https://github.com/thejuran/triggarr/pull/68",
+  "scope": "Full specified PR diff, including all 24 non-planning files and seven changed Phase 91 PLAN.md files.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. The retry timestamp fix starts tracking at the second attempt and its regression asserts that a grab during the retry gap remains attributed to the older search for all three apps. Local client/outcome tests: 336 passed. Exact-head harness evidence: 3974 passed, 1 skipped.",
+  "coverage": [
+    "Inspected the complete in-scope production, test, README, and phase-plan changes; recovered truncated output with narrower reads.",
+    "Reviewed transport-error classification, bounded retries, all-5xx unconfirmed handling, unchanged GET behavior, and sanitized exceptions.",
+    "Traced per-attempt timestamp capture, ContextVar reset, accepted/unconfirmed persistence, queue progression, and all three real client callers.",
+    "Reviewed pending limits, pruning, filtering, expiry, instance removal, stable identity, grab correlation, Sonarr partial ownership, and statistics.",
+    "Reviewed grading, alert advance/reset/unchanged rules, malformed tag handling, legacy records, and defensive rendering.",
+    "Checked regression assertions, security boundaries, SQL parameterization, HTML escaping, and plan acceptance/publication instructions. No CI or publication configuration changes were present.",
+    "Confirmed HEAD remained unchanged and the only untracked content was the supplied evidence directory."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed *-PLAN.md files.",
+    "Raw review transcripts, generated review artifacts under .planning/**/codex/**, and planning JSONL files."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e 80665224a03eb288083bb317669fd15b94abf3c0",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff --stat 80665224a03eb288083bb317669fd15b94abf3c0..03a0246bfa05f7c06c895620fd1c6c55b097bbd8 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory scope."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..03a0246bfa05f7c06c895620fd1c6c55b097bbd8 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect changed plans; output required subsequent narrower reads."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read exact-head harness test evidence."
+    },
+    {
+      "command": "git diff 80665224..03a0246 -- triggarr/clients/base.py triggarr/db.py triggarr/search/engine.py",
+      "exit_code": 0,
+      "purpose": "Review delivery, persistence, and engine changes."
+    },
+    {
+      "command": "git diff 80665224..03a0246 -- triggarr/search/outcome.py triggarr/search/scheduler.py triggarr/tracking.py triggarr/state.py triggarr/templates README.md",
+      "exit_code": 0,
+      "purpose": "Review remaining production and documentation changes."
+    },
+    {
+      "command": "git diff 80665224..03a0246 -- triggarr/search/scheduler.py; git diff 80665224..03a0246 -- triggarr/search/outcome.py | tail -85; git diff 80665224..03a0246 -- triggarr/search/engine.py | head -30; git diff --name-only 80665224..03a0246 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Recover truncated sections and enumerate plans."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review database plan."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review tracking plan."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review engine plan."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review client retry plan."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review rendering plan."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review integration and documentation plan."
+    },
+    {
+      "command": "sed -n '155,260p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md; git diff 0df7c270..03a0246 -- triggarr tests",
+      "exit_code": 0,
+      "purpose": "Complete outcome-plan reading and isolate checkpoint fix."
+    },
+    {
+      "command": "git diff 80665224..03a0246 -- tests/test_clients.py",
+      "exit_code": 0,
+      "purpose": "Review classification and retry tests."
+    },
+    {
+      "command": "cat tests/test_delivery_client_path.py",
+      "exit_code": 0,
+      "purpose": "Review all real-client integration and timestamp regression tests."
+    },
+    {
+      "command": "git diff 80665224..03a0246 -- tests/test_db.py tests/test_tracking.py",
+      "exit_code": 0,
+      "purpose": "Review persistence and tracking regressions."
+    },
+    {
+      "command": "git diff 80665224..03a0246 -- tests/test_search.py",
+      "exit_code": 0,
+      "purpose": "Review engine and queue tests."
+    },
+    {
+      "command": "git diff 80665224..03a0246 -- tests/test_scheduler.py tests/test_outcome.py tests/test_queue_malformed_matrix.py",
+      "exit_code": 0,
+      "purpose": "Review alert, grading, and malformed-data tests."
+    },
+    {
+      "command": "git diff 80665224..03a0246 -- tests/test_activity_rail.py tests/test_app_cards.py tests/test_web.py tests/test_docs_accuracy.py",
+      "exit_code": 0,
+      "purpose": "Review UI and documentation assertions."
+    },
+    {
+      "command": "git status --short; rg -n 'def (get_trackable_entries|prioritize_batch|_run_one_cycle)|async def (search_movies|search_season|search_albums)|search_lock|window_expired|current_outcome|SearchRecord|def correlate_grabs' triggarr/clients triggarr/search/engine.py triggarr/search/scheduler.py triggarr/tracking.py triggarr/correlation.py triggarr/db.py; ls -d .venv .venv/bin/python",
+      "exit_code": 0,
+      "purpose": "Locate surrounding execution paths and local test interpreter."
+    },
+    {
+      "command": "sed -n '1,240p' triggarr/tracking.py; sed -n '640,815p' triggarr/tracking.py; sed -n '1,240p' triggarr/correlation.py",
+      "exit_code": 0,
+      "purpose": "Trace correlation, ownership, and expiry."
+    },
+    {
+      "command": "sed -n '1,190p' tests/conftest.py; sed -n '1198,1285p' triggarr/db.py; sed -n '302,385p' triggarr/search/engine.py; sed -n '462,558p' triggarr/search/scheduler.py; sed -n '130,158p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect fixtures, tracking selection, queue ordering, scheduler caller, and remaining plan text."
+    },
+    {
+      "command": "sed -n '1,180p' triggarr/clients/base.py; sed -n '55,75p' triggarr/clients/radarr.py; sed -n '165,190p' triggarr/clients/sonarr.py; sed -n '85,105p' triggarr/clients/lidarr.py; sed -n '1275,1340p' triggarr/search/engine.py; sed -n '1590,1668p' triggarr/search/engine.py; sed -n '1890,1955p' triggarr/search/engine.py",
+      "exit_code": 0,
+      "purpose": "Trace all command callers and dispatch loops."
+    },
+    {
+      "command": ".venv/bin/python -B -m pytest tests/test_clients.py tests/test_outcome.py -q -p no:cacheprovider --capture=sys",
+      "exit_code": 0,
+      "purpose": "Run focused tests without bytecode or pytest cache writes: 336 passed."
+    },
+    {
+      "command": "git diff --name-only 80665224a03eb288083bb317669fd15b94abf3c0..03a0246bfa05f7c06c895620fd1c6c55b097bbd8 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'; sed -n '985,1028p' triggarr/db.py; sed -n '875,945p' triggarr/tracking.py; rg -n 'close_out_removed_instance_searches|search_lock|_run_one_cycle' triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Reconcile file coverage and inspect pruning, partial outcomes, and route locking."
+    },
+    {
+      "command": "git diff --check 80665224a03eb288083bb317669fd15b94abf3c0..03a0246bfa05f7c06c895620fd1c6c55b097bbd8 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'; git rev-parse HEAD; git status --short",
+      "exit_code": 0,
+      "purpose": "Check whitespace and confirm final checkout integrity."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "The full suite was not rerun locally; its result comes from the supplied exact-head harness evidence. Local execution covered the client and outcome suites.",
+    "No live *arr server, proxy, or browser testing was performed.",
+    "The timestamp regression was inspected and covered by the harness run; no mutation test was performed during this read-only review.",
+    "Harness evidence reports one skipped test; browser E2E tests are excluded from ordinary pytest collection unless their required environment is configured."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}
