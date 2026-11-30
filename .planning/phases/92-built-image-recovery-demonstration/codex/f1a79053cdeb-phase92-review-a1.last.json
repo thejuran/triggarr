@@ -1,0 +1,235 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "f1a79053cdeb6d946417454d7155343e8ba7e7d3",
+  "inspected_base_sha": "80665224a03eb288083bb317669fd15b94abf3c0",
+  "pr_url": "none (local checkpoint, not pushed)",
+  "scope": "Full requested base-to-head diff, including Phase 92 SMOKE-01..03, carried Phase 91 changes, tests, non-Markdown planning evidence, and all eleven changed phase plans.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. Inspected the complete in-scope diff and relevant callers. Harness evidence reports 4074 passed, 1 skipped at the requested head; tests and Docker demonstrations were not independently rerun.",
+  "coverage": [
+    "Command delivery classification, safe retries, sanitized errors, dispatch timestamps, and context-hook cleanup across Radarr, Sonarr, and Lidarr.",
+    "Unconfirmed-search persistence, pending retention, attribution, expiry, instance removal, statistics, cycle grades, failure counters, and UI rendering.",
+    "Built-image recovery checks for array, numeric, and null state; corrupt-byte preservation; authenticated recovery; and subsequent clean restart.",
+    "Failed-upgrade fixture, repeated migration failures, rollback checks, canonical backup preservation, retry-backup retention, and resource cleanup.",
+    "Regression tests and negative demonstrations, including whether assertions distinguish broken behavior from successful recovery.",
+    "Docker argument construction, resource isolation, image identity, log hygiene, mandatory CI dependencies, and acceptance/publication boundaries.",
+    "All changed Phase 91 and Phase 92 plan instructions, including explicit superseding amendments.",
+    "README, demonstration documentation, committed logs, manifest comparisons, and regression patches."
+  ],
+  "exclusions": [
+    "Planning Markdown other than changed *-PLAN.md files.",
+    "Raw review transcripts and generated review artifacts under the specified .planning exclusions.",
+    "Files outside the working copy."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Confirm inspected head."
+    },
+    {
+      "command": "git cat-file -e 80665224a03eb288083bb317669fd15b94abf3c0",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff --stat 80665224a03eb288083bb317669fd15b94abf3c0..f1a79053cdeb6d946417454d7155343e8ba7e7d3 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory in-scope changes."
+    },
+    {
+      "command": "git diff --name-only 80665224a03eb288083bb317669fd15b94abf3c0..f1a79053cdeb6d946417454d7155343e8ba7e7d3 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inventory changed plans."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..f1a79053cdeb6d946417454d7155343e8ba7e7d3 -- triggarr/clients/base.py triggarr/db.py triggarr/state.py triggarr/tracking.py",
+      "exit_code": 0,
+      "purpose": "Review delivery, storage, state, and tracking changes."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- triggarr/search triggarr/templates",
+      "exit_code": 0,
+      "purpose": "Review search and UI changes."
+    },
+    {
+      "command": "git diff 80665224..HEAD -- tests/harness/image_smoke.py",
+      "exit_code": 0,
+      "purpose": "Review built-image recovery scenarios."
+    },
+    {
+      "command": "git diff 80665224..HEAD -- tests/harness/stack.py tests/harness/fixtures/stage_v9_blocked_db.py",
+      "exit_code": 0,
+      "purpose": "Review Docker helpers and migration fixture."
+    },
+    {
+      "command": "git diff 80665224..HEAD -- triggarr/search/outcome.py",
+      "exit_code": 0,
+      "purpose": "Inspect outcome and alert rules completely."
+    },
+    {
+      "command": "git diff 80665224..HEAD -- tests/test_image_smoke_recovery.py",
+      "exit_code": 0,
+      "purpose": "Review smoke regression tests."
+    },
+    {
+      "command": "sed -n '1,430p' tests/test_image_smoke_recovery.py",
+      "exit_code": 0,
+      "purpose": "Read test content omitted by output truncation."
+    },
+    {
+      "command": "git diff 80665224..HEAD -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Review changed executor instructions."
+    },
+    {
+      "command": "git diff 80665224..HEAD -- tests/test_clients.py tests/test_delivery_client_path.py",
+      "exit_code": 0,
+      "purpose": "Review client classification and end-to-end delivery tests."
+    },
+    {
+      "command": "sed -n '520,660p' tests/harness/image_smoke.py; sed -n '1,155p' triggarr/clients/base.py; sed -n '1,120p' tests/test_delivery_client_path.py; git diff 80665224..HEAD -- README.md docs/ci-negative-demonstrations.md",
+      "exit_code": 0,
+      "purpose": "Inspect smoke wiring, client context, delivery fixtures, and documentation."
+    },
+    {
+      "command": "rg -n 'async def search_|await self.post|response.json' triggarr/clients/{radarr,sonarr,lidarr}.py; sed -n '125,310p' triggarr/search/scheduler.py; sed -n '120,300p' triggarr/tracking.py; sed -n '1260,1345p' triggarr/search/engine.py; sed -n '650,820p' triggarr/db.py",
+      "exit_code": 0,
+      "purpose": "Trace surrounding callers, alert behavior, tracking, and migrations."
+    },
+    {
+      "command": "git diff 80665224..HEAD -- tests/test_db.py tests/test_tracking.py",
+      "exit_code": 0,
+      "purpose": "Review persistence and attribution regressions."
+    },
+    {
+      "command": "git diff 80665224..HEAD -- tests/test_search.py",
+      "exit_code": 0,
+      "purpose": "Review dispatch and search-cycle regressions."
+    },
+    {
+      "command": "git diff 80665224..HEAD -- tests/test_scheduler.py tests/test_outcome.py",
+      "exit_code": 0,
+      "purpose": "Review grading and failure-counter tests."
+    },
+    {
+      "command": "git diff 80665224..HEAD -- tests/test_activity_rail.py tests/test_app_cards.py tests/test_web.py tests/test_docs_accuracy.py tests/test_queue_malformed_matrix.py tests/test_ci_harness_stack.py",
+      "exit_code": 0,
+      "purpose": "Review remaining UI, documentation, queue, and harness tests."
+    },
+    {
+      "command": "wc -l .planning/phases/91-search-command-delivery-confidence/*-PLAN.md .planning/phases/92-built-image-recovery-demonstration/*-PLAN.md; git status --short; git diff 80665224..HEAD -- triggarr/search/engine.py | tail -90; git diff 80665224..HEAD -- triggarr/search/scheduler.py | head -50",
+      "exit_code": 0,
+      "purpose": "Check plan coverage, working-copy status, and truncated diff sections."
+    },
+    {
+      "command": "sed -n '175,260p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md; cat .planning/phases/91-search-command-delivery-confidence/91-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Complete review of plans 91-01 and 91-02."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 91-03."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 91-04."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 91-05."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 91-06."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 91-07."
+    },
+    {
+      "command": "cat .planning/phases/92-built-image-recovery-demonstration/92-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 92-01."
+    },
+    {
+      "command": "cat .planning/phases/92-built-image-recovery-demonstration/92-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 92-02."
+    },
+    {
+      "command": "cat .planning/phases/92-built-image-recovery-demonstration/92-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 92-03."
+    },
+    {
+      "command": "sed -n '1,160p' .planning/phases/92-built-image-recovery-demonstration/92-04-PLAN.md; sed -n '155,176p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Complete remaining plan sections."
+    },
+    {
+      "command": "git diff 80665224..HEAD -- .planning/phases/92-built-image-recovery-demonstration/logs/fixed-control.log .planning/phases/92-built-image-recovery-demonstration/logs/manifest-diff-87.txt .planning/phases/92-built-image-recovery-demonstration/logs/manifest-diff-88.txt .planning/phases/92-built-image-recovery-demonstration/logs/prefix-87-values.log .planning/phases/92-built-image-recovery-demonstration/logs/prefix-87.log .planning/phases/92-built-image-recovery-demonstration/prefix-87-state.patch .planning/phases/92-built-image-recovery-demonstration/prefix-88-db.patch",
+      "exit_code": 0,
+      "purpose": "Review committed demonstration evidence and regression patches."
+    },
+    {
+      "command": "cat .planning/phases/92-built-image-recovery-demonstration/logs/prefix-88.log",
+      "exit_code": 0,
+      "purpose": "Review backup-retention negative demonstration."
+    },
+    {
+      "command": "sed -n '260,310p' .planning/phases/92-built-image-recovery-demonstration/logs/prefix-88.log; sed -n '120,180p' tests/test_delivery_client_path.py; sed -n '430,490p' tests/test_image_smoke_recovery.py; sed -n '270,360p' triggarr/state.py; sed -n '183,246p' triggarr/db.py; rg -n 'image-smoke|ci-ready|needs:|if:|image_smoke' .github/workflows/ci.yml",
+      "exit_code": 0,
+      "purpose": "Complete truncated sections and inspect recovery and CI context."
+    },
+    {
+      "command": "sed -n '235,285p' .planning/phases/92-built-image-recovery-demonstration/logs/prefix-88.log; sed -n '249,290p' .github/workflows/ci.yml; sed -n '423,460p' .github/workflows/ci.yml; sed -n '680,810p' triggarr/tracking.py",
+      "exit_code": 0,
+      "purpose": "Verify migration evidence, mandatory CI gates, and Sonarr ownership handling."
+    },
+    {
+      "command": "git diff --check 80665224a03eb288083bb317669fd15b94abf3c0..f1a79053cdeb6d946417454d7155343e8ba7e7d3; git diff --name-only 80665224a03eb288083bb317669fd15b94abf3c0..f1a79053cdeb6d946417454d7155343e8ba7e7d3 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Reconcile reviewed files with full scope; compound status reflects final inventory command."
+    },
+    {
+      "command": "git diff --check 80665224a03eb288083bb317669fd15b94abf3c0..f1a79053cdeb6d946417454d7155343e8ba7e7d3",
+      "exit_code": 2,
+      "purpose": "Capture independent whitespace-check status; diagnostics are confined to embedded demonstration patches."
+    },
+    {
+      "command": "sed -n '1250,1370p' triggarr/search/engine.py; sed -n '1,120p' tests/harness/stack.py; sed -n '300,410p' tests/harness/stack.py; sed -n '310,405p' triggarr/db.py",
+      "exit_code": 0,
+      "purpose": "Inspect dispatch callers, Docker execution and cleanup, and migration backup ordering."
+    },
+    {
+      "command": "rg -n '^async def _search_and_record' triggarr/search/engine.py; cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Locate dispatch boundary and read complete harness evidence."
+    },
+    {
+      "command": "sed -n '564,705p' triggarr/search/engine.py",
+      "exit_code": 0,
+      "purpose": "Verify command, persistence, and context-hook error boundaries."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Pytest was not independently run in the read-only sandbox. Harness evidence identifies the exact inspected head and reports exit 0: 4074 passed, 1 skipped, 38 warnings.",
+    "Docker smoke tests and negative demonstrations were inspected through implementation, regression tests, and committed evidence rather than independently executed.",
+    "GitHub enforcement and publication behavior were assessed from repository configuration; no live remote state was queried.",
+    "git diff --check returned 2 for whitespace in the two committed demonstration patch files; this did not prevent complete inspection."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}
