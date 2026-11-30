@@ -7633,6 +7633,94 @@ async def test_resolve_tag_scope_classifies_not_found_as_confirmed_and_fetch_fai
     assert fetch_failed.to_record(active_queues=["missing"], finished_at="t")["unevaluated_confirmed"] == 0
 
 
+def _validation_error() -> ValidationError:
+    with pytest.raises(ValidationError) as exc_info:
+        TypeAdapter(int).validate_python("not_int")
+    return exc_info.value
+
+
+@pytest.mark.parametrize("error", [_validation_error(), ValueError("tag list was not a JSON array")])
+async def test_resolve_tag_scope_malformed_tag_list_is_confirmed_with_distinct_reason(error):
+    """A received-but-corrupt tag list is a confirmed data failure with its own reason (D-18)."""
+    from triggarr.search.engine import _resolve_tag_scope
+    from triggarr.search.outcome import CycleTally
+
+    ist = _make_test_state()["radarr"]["Default"]
+    tally = CycleTally()
+    instance_config = _tag_scope_instance_config(missing_tag="gone", missing_count=5, cutoff_count=0)
+
+    sink = io.StringIO()
+    handler_id = logger.add(sink, format="{message}", level="WARNING")
+    try:
+        await _resolve_tag_scope(
+            instance_config=instance_config, fetch_tags=AsyncMock(side_effect=error), ist=ist,
+            app_label="Radarr", tally=tally,
+        )
+    finally:
+        logger.remove(handler_id)
+
+    assert ist["tag_warnings"] == [{"tag": "gone", "field": "missing", "reason": "malformed"}]
+    assert tally.unevaluated == [{"queue": "missing", "reason": "App returned malformed tag data"}]
+    assert "App returned malformed tag data" in sink.getvalue()
+    assert "couldn't load tags" not in sink.getvalue()
+    record = tally.to_record(active_queues=["missing"], finished_at="t")
+    assert record["unevaluated_confirmed"] == 1
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx.ConnectError("boom"),
+        httpx.ReadTimeout("slow"),
+        httpx.HTTPStatusError("503", request=httpx.Request("GET", "http://x"), response=httpx.Response(503)),
+    ],
+)
+async def test_resolve_tag_scope_inconclusive_tag_load_stays_unconfirmed(error):
+    """Transport errors, timeouts and HTTP error statuses give no usable reply: still 'couldn't load tags'."""
+    from triggarr.search.engine import _resolve_tag_scope
+    from triggarr.search.outcome import CycleTally
+
+    ist = _make_test_state()["radarr"]["Default"]
+    tally = CycleTally()
+    instance_config = _tag_scope_instance_config(missing_tag="gone", missing_count=5, cutoff_count=0)
+    await _resolve_tag_scope(
+        instance_config=instance_config, fetch_tags=AsyncMock(side_effect=error), ist=ist,
+        app_label="Radarr", tally=tally,
+    )
+
+    assert ist["tag_warnings"] == [{"tag": "gone", "field": "missing", "reason": "fetch_failed"}]
+    assert tally.unevaluated == [{"queue": "missing", "reason": "couldn't load tags"}]
+    assert tally.to_record(active_queues=["missing"], finished_at="t")["unevaluated_confirmed"] == 0
+
+
+@pytest.mark.parametrize(
+    ("error", "action"),
+    [
+        (_validation_error(), "advance"),
+        (httpx.ReadTimeout("slow"), "unchanged"),
+        (httpx.HTTPStatusError("503", request=httpx.Request("GET", "http://x"), response=httpx.Response(503)),
+         "unchanged"),
+    ],
+)
+async def test_tag_load_failure_with_timeouts_moves_alert_counter_by_kind(error, action):
+    """Corrupt tag list + timed-out commands advances the counter; inconclusive tag loads leave it unchanged."""
+    from triggarr.search.engine import _resolve_tag_scope
+    from triggarr.search.outcome import CounterAction, CycleTally, cycle_alert_verdict
+
+    tally = CycleTally()
+    await _resolve_tag_scope(
+        instance_config=_tag_scope_instance_config(missing_tag="gone", missing_count=5, cutoff_count=0),
+        fetch_tags=AsyncMock(side_effect=error), ist=_make_test_state()["radarr"]["Default"],
+        app_label="Radarr", tally=tally,
+    )
+    tally.record_unconfirmed("request timeout")
+    record = tally.to_record(active_queues=["missing"], finished_at="t")
+
+    verdict = cycle_alert_verdict(record)
+    expected = CounterAction.ADVANCE if action == "advance" else CounterAction.UNCHANGED
+    assert verdict.action is expected
+
+
 async def test_resolve_tag_scope_fetch_failure_active_both_queues():
     """Tag-list fetch itself fails -- both configured queues unresolved with fetch_failed reason."""
     from triggarr.search.engine import _resolve_tag_scope

@@ -1100,6 +1100,20 @@ def test_tag_skip_badge_single_fetch_failed(client, test_app):
     assert "tag 'upgrade' not found" not in response.text
 
 
+def test_tag_skip_badge_malformed_tag_list_has_distinct_wording(client, test_app):
+    """A corrupt tag list is named as malformed data, not as a failed load (D-18)."""
+    test_app.state.triggarr_state["radarr"]["Default"]["connected"] = True
+    test_app.state.triggarr_state["radarr"]["Default"]["tag_warnings"] = [
+        {"field": "missing", "tag": "4k", "reason": "malformed"},
+    ]
+    response = client.get("/partials/app-card/radarr/Default")
+    assert response.status_code == 200
+    assert "Missing queue skipped" in response.text
+    assert "malformed tag data from Radarr" in response.text
+    assert "couldn't load tags" not in response.text
+    assert "tag '4k' not found" not in response.text
+
+
 def test_tag_skip_badge_two_queues_names_both(client, test_app):
     """Two skipped queues are both named, each with its own reason, in one badge (D-01)."""
     test_app.state.triggarr_state["radarr"]["Default"]["connected"] = True
