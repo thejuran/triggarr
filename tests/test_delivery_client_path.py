@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import html
+import time
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -351,6 +352,39 @@ async def test_unconfirmed_row_resolves_to_grabbed_and_counts_in_grab_rate(app, 
     assert [r["outcome"] for r in rows] == ["grabbed"]
     assert found == 1
     assert stats[f"{app}_rate"] == 100.0
+
+
+class _GrabBeforeTimeoutArr(_FakeArr):
+    """The *arr grabs while handling the command, then the reply times out."""
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            self.grabs = [_grab_record(self.app, datetime.now(UTC))]
+            time.sleep(0.05)  # the reply is lost after the grab happened
+        return super().handler(request)
+
+
+@pytest.mark.parametrize("app", ALL_APPS)
+async def test_unconfirmed_row_window_starts_at_dispatch_so_grab_before_timeout_counts(app, tmp_path):
+    # No timestamp rewrite: the stored row must already cover a grab made
+    # after dispatch but before the response timed out.
+    fake = _GrabBeforeTimeoutArr(app, post_script=[_timeout()])
+    client = _client(app, fake)
+    db = await _db(tmp_path)
+    try:
+        await _run_cycle(app, client, db)
+        [row] = await _rows(db, app)
+        counts = await _track(app, client, db)
+        rows = await _rows(db, app)
+        found = await _lifetime(db, app)
+    finally:
+        await client.close()
+        await db.close()
+    assert row["outcome"] == "unconfirmed"
+    assert row["timestamp"] <= fake.grabs[0]["date"]
+    assert counts.get("grabbed", 0) == 1
+    assert [r["outcome"] for r in rows] == ["grabbed"]
+    assert found == 1
 
 
 @pytest.mark.parametrize("app", ALL_APPS)

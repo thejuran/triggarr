@@ -524,6 +524,7 @@ async def _record_pending_search_row(
     detail: str,
     saved_log: str,
     unsaved_log: str,
+    timestamp: datetime | None = None,
 ) -> None:
     """Insert a watched (pending) history row without ever aborting the cycle.
 
@@ -531,6 +532,7 @@ async def _record_pending_search_row(
     ``unsaved_log`` are loguru templates using ``{app}``, ``{name}``,
     ``{queue}`` and (unsaved only) ``{exc}``. A pending-limit refusal or a
     database/OS error counts as a persistence failure on ``tally``.
+    ``timestamp`` (default now) is the start of the row's tracking window.
     """
     try:
         await insert_search_entry(
@@ -542,6 +544,7 @@ async def _record_pending_search_row(
             instance_id=instance_name,
             instance_stable_id=instance_stable_id,
             max_rows=max_rows,
+            timestamp=timestamp,
         )
         logger.info(saved_log, app=app_label, name=item_name, queue=queue)
     except PendingCapExceeded as cap_exc:
@@ -590,6 +593,9 @@ async def _search_and_record(
     whether its history insert succeeded), False when it failed or its
     delivery was unconfirmed.
     """
+    # The *arr may act on the command (and grab) before its reply is lost, so
+    # an unconfirmed row's tracking window starts at dispatch, not at insert.
+    dispatched_at = datetime.now(UTC)
     try:
         await command()
     except CommandDeliveryUnconfirmed as unc:
@@ -609,6 +615,7 @@ async def _search_and_record(
             detail=f"search command unconfirmed ({unc.reason})",
             saved_log="{app}: Recorded unconfirmed search for {name} ({queue})",
             unsaved_log="{app}: Search command unconfirmed and history not saved for {name}: {exc}",
+            timestamp=dispatched_at,
         )
         return False
     except (httpx.HTTPError, pydantic.ValidationError, aiosqlite.Error, OSError) as exc:

@@ -865,6 +865,7 @@ async def insert_search_entry(
     instance_id: str = "Default",
     instance_stable_id: str | None = None,
     max_rows: int = 1000,
+    timestamp: datetime | None = None,
 ) -> None:
     """Insert a search log entry, enforcing bounded growth on both row classes.
 
@@ -917,6 +918,9 @@ async def insert_search_entry(
         max_rows: Maximum resolved rows to keep, applied separately to
             'instance_removed' rows and to every other resolved row. The
             pending cap is derived as ``PENDING_CAP_MULTIPLIER * max_rows``.
+        timestamp: When the row's tracking window starts (timezone-aware).
+            Defaults to now. An unconfirmed command passes its dispatch time
+            so a grab made before its response timed out still correlates.
     """
     # SAFETY-01b: bound pending rows (any pending outcome: searched, partial,
     # unconfirmed) so a stalled tracker cannot grow
@@ -963,7 +967,7 @@ async def insert_search_entry(
                 cap=cap,
             )
 
-    timestamp = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    stamp = (timestamp or datetime.now(UTC)).astimezone(UTC).isoformat().replace("+00:00", "Z")
     try:
         await db.execute(
             "INSERT INTO search_history "
@@ -971,7 +975,7 @@ async def insert_search_entry(
             "missing_count, instance_id, instance_stable_id) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                timestamp, app, queue_type, item_name, outcome, detail,
+                stamp, app, queue_type, item_name, outcome, detail,
                 item_id, season_number, missing_count, instance_id, instance_stable_id or None,
             ),
         )
