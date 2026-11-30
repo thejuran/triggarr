@@ -4,13 +4,13 @@ milestone: v2.14
 milestone_name: Reliability
 status: executing
 stopped_at: "Phase 90 complete; PR #67 merged and deployed, production UAT re-test passed"
-last_updated: "2026-11-30T04:32:48.910Z"
+last_updated: "2026-11-30T04:36:56.492Z"
 last_activity: 2026-11-30 -- Phase 91 execution started
 progress:
   total_phases: 7
   completed_phases: 4
   total_plans: 22
-  completed_plans: 19
+  completed_plans: 20
   percent: 57
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-15)
 ## Current Position
 
 Phase: 91 (search-command-delivery-confidence) — EXECUTING
-Plan: 5 of 7
+Plan: 6 of 7
 Status: Executing Phase 91
 Last activity: 2026-11-30 -- Phase 91 execution started
 
@@ -104,6 +104,7 @@ Full decision log in PROJECT.md Key Decisions table. v2.12 phasing decisions are
 
 - [Phase 88-01]: Followed CONTEXT.md D-01..D-09 exactly: no new dependency; canonical and just-written backups are structurally excluded from the prune candidate set, not merely filtered by a rule that could be bypassed.
 - [Phase 88-02]: No code change to `triggarr/` and no new dependency (D-01); the telemetry regression test drives FastAPI's real ASGI lifespan via `TestClient` (not `async with lifespan_fn(app):`, which never reaches FastAPI's own telemetry wrapper), with an uncommitted negative control proving it would catch a regression (Run 1 FAIL, Run 2 PASS, recorded in 88-02-SUMMARY.md).
+- [Phase 91-05]: Search-command POST retries only never-sent errors (fixed allowlist); may-have-reached errors and 502/504 raise CommandDeliveryUnconfirmed; GET retry unchanged
 
 ### Pending Todos
 
@@ -144,6 +145,7 @@ Routine maintenance and the after-v2.12 owner-confirmed review-workflow proposal
 | 2026-10-22 | 261022-l7h: Fix card reasons label for skip-only rows (Phase 83 quick-task review demo, `--full`) | Verified. Test `7da265f`, fix `e0e72ba`; skip-only → "Show N skipped record(s)", 0-failure with unevaluated queue → "Show N detail(s)", real failures unchanged. BM quick review: 0 blockers, 2 warnings. Paired Codex pass recorded in 83-REVIEW-EVIDENCE.md. [261022-l7h](./quick/261022-l7h-fix-card-reasons-label-for-skip-only-row/) |
 | 2026-10-30 | 261030-oaf: Stop Codex startup code-mode notice from failing the untrusted-path event audit (`--full`) | Not executed (owner decision). Research: disabling `code_mode` does not suppress the notice (default model is code-mode-only; `-m gpt-5.5` does). Owner kept the vibe-check fallback; no code change, no review. [261030-oaf](./quick/261030-oaf-stop-codex-startup-code-mode-notice-from/) |
 | 2026-10-26 | 261026-s2v: Activate the Codex-routed plan checker for Triggarr only (`--full`) | Needs Review (verifier human_needed item since fixed: README disable semantics). Plugin under `.claude/plugins/planchk-router` (router `agent.spawn` hook + fail-closed PreToolUse guard), switched on only in gitignored `settings.local.json`. Live smoke: checker → codex `gpt-6-astra`, orchestrator → anthropic; guard refusal proven from real registration. Final head `4d7e677`: BM quick 0 blockers, Codex complete 0 findings; records in 84-REVIEW-EVIDENCE.md. [261026-s2v](./quick/261026-s2v-activate-the-codex-routed-plan-checker-f/) |
+| Phase 91 P05 | 30min | 2 tasks | 2 files |
 
 ### Reference Artifacts
 
@@ -173,7 +175,7 @@ Items acknowledged and deferred at milestone close on 2026-11-14:
 
 ## Session Continuity
 
-Last session: 2026-11-30T04:32:48.906Z
+Last session: 2026-11-30T04:36:54.141Z
 Stopped at: Phase 90 complete; PR #67 merged and deployed, production UAT re-test passed
 Resume file: none
 

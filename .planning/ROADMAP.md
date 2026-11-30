@@ -355,7 +355,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
 - [x] 91-04-PLAN.md — the search engine counts an unconfirmed command, saves its History row and carries on; one warning per affected cycle, connection status and last successful search untouched; queue-ordering pin (DELIV-03, DELIV-04, DELIV-06)
 
 **Wave 5** *(blocked on Wave 4: 91-04)*
-- [ ] 91-05-PLAN.md — search commands are resent only when the request provably never left; lost replies and 502/504 become unconfirmed, 4xx fails at once, read requests keep their retry (DELIV-01, DELIV-02)
+- [x] 91-05-PLAN.md — search commands are resent only when the request provably never left; lost replies and 502/504 become unconfirmed, 4xx fails at once, read requests keep their retry (DELIV-01, DELIV-02)
 
 **Wave 6** *(blocked on Wave 5: 91-05)*
 - [ ] 91-06-PLAN.md — unconfirmed count on the instance card, amber "unconfirmed" badge, tooltips and filter option in History, and the activity rail (DELIV-05, DELIV-03)
@@ -397,7 +397,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
 | 88. Bounded Upgrade Backups & Telemetry Regression | 2/2 | Complete (merged PR #63) | 2026-11-17 |
 | 89. Startup & Shutdown Resource Cleanup | 2/2 | Executed; verifier 22/22; in review, PR #64 open | - |
 | 90. Removed-Instance Pending-Search Lifecycle | 7/8 | In Progress|  |
-| 91. Search-Command Delivery Confidence | 4/7 | In Progress|  |
+| 91. Search-Command Delivery Confidence | 5/7 | In Progress|  |
 | 92. Built-Image Recovery Demonstration | TBD | Not started | - |
 
 ## Next milestone: Authentication Safety & Responsiveness
