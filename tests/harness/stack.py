@@ -3,7 +3,7 @@
 Every helper that talks to the Docker CLI goes through :func:`run_docker`,
 a single ``subprocess.run`` wrapper invoked with list arguments and
 ``shell=False`` -- never a shell string. Argv builders
-(:func:`triggarr_run_args`, :func:`stub_run_args`) are pure functions with no
+(:func:`triggarr_run_args`, :func:`stub_run_args`, :func:`volume_helper_run_args`) are pure functions with no
 side effects, so Plan 04's unit tests exercise them without a Docker daemon.
 
 Naming and isolation (D-33 amendment B): every resource a :class:`HarnessSession`
@@ -18,6 +18,7 @@ broad selector.
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import time
@@ -37,6 +38,9 @@ APP_PORT = 8484
 CAP_ADD: tuple[str, ...] = ("CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID")
 STUB_API_KEY = "ci-stub-key-not-a-secret"  # Disposable, never a real credential (D-27).
 RUN_UID_GID = "1000:1000"
+VOLUME_HELPER_ENTRYPOINTS: tuple[str, ...] = ("python", "ls", "sha256sum")
+
+_PLAIN_FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 _DOCKER_BIN: str | None = None
 
@@ -133,11 +137,13 @@ def triggarr_run_args(
     volume: str,
     network: str | None,
     session_id: str,
+    publish_port: bool = True,
 ) -> list[str]:
     """Build the argv that starts the shipped image through its real entrypoint.
 
     No explicit entrypoint override, no privileged flag, and the only mount is
-    the named config volume -- never a filesystem path.
+    the named config volume -- never a filesystem path. The port-less form
+    (``publish_port=False``) is for starts that are expected to exit at once.
     """
     args: list[str] = [
         "docker",
@@ -153,9 +159,9 @@ def triggarr_run_args(
     for cap in CAP_ADD:
         args += ["--cap-add", cap]
     puid, pgid = RUN_UID_GID.split(":")
+    if publish_port:
+        args += ["-p", f"127.0.0.1::{APP_PORT}"]
     args += [
-        "-p",
-        f"127.0.0.1::{APP_PORT}",
         "-v",
         f"{volume}:/config",
         "-e",
@@ -213,6 +219,55 @@ def stub_run_args(
     ]
 
 
+def volume_helper_run_args(
+    *,
+    image: str,
+    name: str,
+    volume: str,
+    session_id: str,
+    entrypoint: str,
+    command: list[str],
+    read_only: bool,
+) -> list[str]:
+    """Build the argv for a short-lived helper container on the session's named volume.
+
+    A helper on the same named volume is the only way to stage or read a volume
+    whose app container has exited. It runs as root with no network, mounts
+    nothing but the named volume, and is a separate builder from
+    :func:`triggarr_run_args` because the app under test must never get an
+    entrypoint override.
+    """
+    if entrypoint not in VOLUME_HELPER_ENTRYPOINTS:
+        raise ValueError(f"volume helper entrypoint not allowed: {entrypoint!r}")
+    mount = f"{volume}:/config:ro" if read_only else f"{volume}:/config"
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--name",
+        name,
+        "--label",
+        f"{SESSION_LABEL}={session_id}",
+        "--user",
+        "0",
+        "--network",
+        "none",
+        "-v",
+        mount,
+        "--entrypoint",
+        entrypoint,
+        image,
+        *command,
+    ]
+
+
+def _require_plain_file_name(value: str) -> str:
+    """Return value when it is a plain file name; refuse anything that could form a path."""
+    if not _PLAIN_FILE_NAME.fullmatch(value):
+        raise ValueError(f"not a plain file name: {value!r}")
+    return value
+
+
 def create_network(session: HarnessSession, role: str) -> str:
     """Create a session-labelled Docker network and record it on success."""
     name = session.name(role)
@@ -243,13 +298,16 @@ def seed_volume(
     image: str,
     volume: str,
     config_file: Path,
+    dest_name: str = "triggarr.toml",
 ) -> None:
     """Seed an already-created, session-labelled volume via a throwaway, never-started container.
 
     docker container create (volume at /config) -> docker cp the file to
-    /config/triggarr.toml -> docker rm. No entrypoint override is needed
-    because the container is only created, never started.
+    /config/<dest_name> -> docker rm. No entrypoint override is needed
+    because the container is only created, never started. The default seeds
+    the config; other names inject a file exactly as found on disk.
     """
+    _require_plain_file_name(dest_name)
     name = session.name(role)
     run_docker(
         [
@@ -266,7 +324,7 @@ def seed_volume(
         ]
     )
     session.record("container", name)
-    run_docker(["docker", "cp", str(config_file), f"{name}:/config/triggarr.toml"])
+    run_docker(["docker", "cp", str(config_file), f"{name}:/config/{dest_name}"])
     run_docker(["docker", "rm", name])
 
 
@@ -285,6 +343,21 @@ def start_triggarr(
     session.record("container", name)
     port = published_port(name, APP_PORT)
     return name, port
+
+
+def start_triggarr_unpublished(session: HarnessSession, *, role: str, image: str, volume: str) -> str:
+    """Start the image under test with no published port; record the container and return its name.
+
+    For starts that are expected to exit within a second: ``docker port`` on an
+    already-exited container returns nothing, so the port is never read.
+    """
+    name = session.name(role)
+    args = triggarr_run_args(
+        image=image, name=name, volume=volume, network=None, session_id=session.session_id, publish_port=False
+    )
+    run_docker(args)
+    session.record("container", name)
+    return name
 
 
 def start_stub(
