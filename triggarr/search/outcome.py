@@ -7,7 +7,9 @@ last_success stamp. Phase 79 reports an unresolved tag by calling
 ``CycleTally.mark_unevaluated``; Phase 80 reports malformed *arr records by
 calling ``CycleTally.record_malformed(queue, count)`` -- the persisted
 record gains one additive field, ``malformed_by_queue``, breaking the
-existing ``malformed_skipped`` aggregate down per active queue.
+existing ``malformed_skipped`` aggregate down per active queue. Phase 91 adds
+the additive ``unconfirmed`` / ``unconfirmed_reasons`` fields for search
+commands whose delivery could not be confirmed.
 """
 
 from __future__ import annotations
@@ -46,6 +48,7 @@ def grade_cycle(
     *,
     accepted: int,
     failed: int,
+    unconfirmed: int,
     malformed_skipped: int,
     unevaluated_active: int,
     fetch_failed: bool,
@@ -72,10 +75,19 @@ def grade_cycle(
     requires >=1 accepted, and "the engine did no work while work existed"
     should count toward the SAFETY-03 alert. This supersedes RESEARCH Open
     Question 1's "Partial" recommendation.
+
+    Unconfirmed commands (delivery unknown) never grade a cycle Failed: any
+    cycle with ``unconfirmed >= 1`` grades Partial at worst, including one
+    where every dispatched command was unconfirmed. The scheduler's
+    consecutive-failure counter reads only GRADE_FAILED, so unconfirmed
+    commands never feed it. ``unconfirmed`` is deliberately not part of
+    ``incomplete`` -- that would route an all-unconfirmed cycle to Failed.
     """
     incomplete = fetch_failed or unevaluated_active > 0 or malformed_skipped > 0
     if accepted >= 1:
-        return GRADE_SUCCESS if failed == 0 and not incomplete else GRADE_PARTIAL
+        return GRADE_SUCCESS if failed == 0 and unconfirmed == 0 and not incomplete else GRADE_PARTIAL
+    if unconfirmed >= 1:
+        return GRADE_PARTIAL
     if failed > 0 or incomplete or eligible_active > 0:
         return GRADE_FAILED
     return GRADE_NOTHING_NEEDED
@@ -105,10 +117,21 @@ class CycleTally:
     eligible: dict[str, int] = field(default_factory=dict)
     malformed_by_queue: dict[str, int] = field(default_factory=dict)
     fetch_error: str | None = None
+    unconfirmed: int = 0
+    unconfirmed_reasons: dict[str, int] = field(default_factory=dict)
 
     def record_accepted(self) -> None:
         """Record one *arr search command the instance accepted."""
         self.accepted += 1
+
+    def record_unconfirmed(self, reason: str) -> None:
+        """Record one search command whose delivery could not be confirmed.
+
+        ``reason`` must already be sanitized. Never touches ``accepted``,
+        ``failed`` or ``failure_reasons``.
+        """
+        self.unconfirmed += 1
+        self.unconfirmed_reasons[reason] = self.unconfirmed_reasons.get(reason, 0) + 1
 
     def record_failed(self, reason: str) -> None:
         """Record one failed search command. ``reason`` must already be sanitized."""
@@ -178,6 +201,7 @@ class CycleTally:
         grade = grade_cycle(
             accepted=self.accepted,
             failed=self.failed,
+            unconfirmed=self.unconfirmed,
             malformed_skipped=malformed_skipped,
             unevaluated_active=len(filtered_unevaluated),
             fetch_failed=self.fetch_error is not None,
@@ -187,6 +211,10 @@ class CycleTally:
         failure_reasons = [
             {"reason": reason, "count": count}
             for reason, count in sorted(self.failure_reasons.items(), key=lambda item: (-item[1], item[0]))
+        ]
+        unconfirmed_reasons = [
+            {"reason": reason, "count": count}
+            for reason, count in sorted(self.unconfirmed_reasons.items(), key=lambda item: (-item[1], item[0]))
         ]
 
         return {
@@ -201,6 +229,8 @@ class CycleTally:
             "eligible": eligible,
             "fetch_error": self.fetch_error,
             "finished_at": finished_at,
+            "unconfirmed": self.unconfirmed,
+            "unconfirmed_reasons": unconfirmed_reasons,
         }
 
 

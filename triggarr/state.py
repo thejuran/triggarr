@@ -58,6 +58,12 @@ class LastCycleRecord(TypedDict, total=False):
     eligible: dict[str, int]  # per active, evaluated queue: the eligible item count the engine could draw from (R-01)
     fetch_error: str | None  # sanitized reason the whole-cycle fetch failed, else None
     finished_at: str  # ISO Z timestamp -- same value as last_run
+    # search commands whose delivery could not be confirmed; absent on records written before
+    # Phase 91 -- readers must treat absence as zero
+    unconfirmed: int
+    # [{"reason": sanitized str, "count": int}]; absent on records written before Phase 91 --
+    # readers must treat absence as an empty list
+    unconfirmed_reasons: list[dict]
 
 
 class AppState(TypedDict, total=False):

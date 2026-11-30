@@ -27,6 +27,7 @@ def test_grade_cycle_success() -> None:
         grade_cycle(
             accepted=3,
             failed=0,
+            unconfirmed=0,
             malformed_skipped=0,
             unevaluated_active=0,
             fetch_failed=False,
@@ -42,6 +43,7 @@ def test_grade_cycle_partial_with_failures() -> None:
         grade_cycle(
             accepted=3,
             failed=1,
+            unconfirmed=0,
             malformed_skipped=0,
             unevaluated_active=0,
             fetch_failed=False,
@@ -57,6 +59,7 @@ def test_grade_cycle_partial_unevaluated_active_queue() -> None:
         grade_cycle(
             accepted=2,
             failed=0,
+            unconfirmed=0,
             malformed_skipped=0,
             unevaluated_active=1,
             fetch_failed=False,
@@ -72,6 +75,7 @@ def test_grade_cycle_partial_malformed_skipped() -> None:
         grade_cycle(
             accepted=2,
             failed=0,
+            unconfirmed=0,
             malformed_skipped=1,
             unevaluated_active=0,
             fetch_failed=False,
@@ -87,6 +91,7 @@ def test_grade_cycle_failed_all_failed() -> None:
         grade_cycle(
             accepted=0,
             failed=2,
+            unconfirmed=0,
             malformed_skipped=0,
             unevaluated_active=0,
             fetch_failed=False,
@@ -102,6 +107,7 @@ def test_grade_cycle_failed_blocked_active_queue_and_empty_other() -> None:
         grade_cycle(
             accepted=0,
             failed=0,
+            unconfirmed=0,
             malformed_skipped=0,
             unevaluated_active=1,
             fetch_failed=False,
@@ -117,6 +123,7 @@ def test_grade_cycle_failed_malformed_skipped_with_nothing_accepted() -> None:
         grade_cycle(
             accepted=0,
             failed=0,
+            unconfirmed=0,
             malformed_skipped=1,
             unevaluated_active=0,
             fetch_failed=False,
@@ -132,6 +139,7 @@ def test_grade_cycle_failed_fetch_failure() -> None:
         grade_cycle(
             accepted=0,
             failed=0,
+            unconfirmed=0,
             malformed_skipped=0,
             unevaluated_active=0,
             fetch_failed=True,
@@ -147,6 +155,7 @@ def test_grade_cycle_nothing_needed() -> None:
         grade_cycle(
             accepted=0,
             failed=0,
+            unconfirmed=0,
             malformed_skipped=0,
             unevaluated_active=0,
             fetch_failed=False,
@@ -162,6 +171,7 @@ def test_grade_cycle_failed_eligible_work_never_dispatched() -> None:
         grade_cycle(
             accepted=0,
             failed=0,
+            unconfirmed=0,
             malformed_skipped=0,
             unevaluated_active=0,
             fetch_failed=False,
@@ -177,6 +187,7 @@ def test_grade_cycle_success_when_other_queue_starved_by_hard_max() -> None:
         grade_cycle(
             accepted=1,
             failed=0,
+            unconfirmed=0,
             malformed_skipped=0,
             unevaluated_active=0,
             fetch_failed=False,
