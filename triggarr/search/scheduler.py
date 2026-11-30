@@ -60,7 +60,7 @@ from triggarr.search.engine import (
     run_radarr_cycle,
     run_sonarr_cycle,
 )
-from triggarr.search.outcome import CounterAction, cycle_alert_verdict
+from triggarr.search.outcome import AdvanceReason, CounterAction, cycle_alert_verdict
 from triggarr.state import (
     TriggarrState,
     _default_instance_state,
@@ -390,9 +390,10 @@ def _evaluate_cycle_outcome(app: FastAPI, app_name: str, instance_name: str, job
     Which cycles move the counter is decided by
     ``triggarr.search.outcome.cycle_alert_verdict`` (D-18): a Failed cycle
     advances it, and so does a Partial cycle with nothing accepted that holds
-    a confirmed failure or an explicit HTTP 5xx reply to a search command.
-    Timeouts, dropped connections, malformed records and unevaluated queues
-    alone leave it unchanged, and are logged on their own line.
+    a confirmed failure, an explicit HTTP 5xx reply to a search command, or a
+    confirmed queue configuration/data failure. Timeouts, dropped connections
+    and a queue skipped only because tags could not be loaded leave it
+    unchanged, and are logged on their own line.
 
     Returns True on success (counter reset or left unchanged), False when the
     counter advanced (counter incremented + escalation logged). A missing or
@@ -407,25 +408,30 @@ def _evaluate_cycle_outcome(app: FastAPI, app_name: str, instance_name: str, job
     verdict = cycle_alert_verdict(ist.get("last_cycle"))
     if verdict.action is CounterAction.ADVANCE:
         label = "search cycle failed"
-        if verdict.grade == "failed":
-            if verdict.fetch_failed:
-                # Log-line continuity: operators already search logs/alerts for
-                # this exact phrase from the pre-78-05 connected-based path.
-                reason = "instance unreachable"
-            else:
-                reason = f"cycle graded Failed ({verdict.failed} failed, {verdict.unevaluated} queue(s) not evaluated)"
+        if verdict.reason is AdvanceReason.UNREACHABLE:
+            # Log-line continuity: operators already search logs/alerts for
+            # this exact phrase from the pre-78-05 connected-based path.
+            reason = "instance unreachable"
+        elif verdict.reason is AdvanceReason.GRADED_FAILED:
+            reason = f"cycle graded Failed ({verdict.failed} failed, {verdict.unevaluated} queue(s) not evaluated)"
         else:
-            errors = f"the app answered {_plural_commands(verdict.http_5xx)} with server errors"
-            if verdict.failed > 0 and verdict.http_5xx > 0:
-                reason = f"cycle graded Partial with no accepted command ({verdict.failed} failed, {errors})"
-            elif verdict.failed > 0:
-                reason = (
-                    f"cycle graded Partial with no accepted command ({verdict.failed} failed, "
-                    f"{verdict.unconfirmed} unconfirmed)"
-                )
-            else:
+            parts: list[str] = []
+            if verdict.failed > 0:
+                parts.append(f"{verdict.failed} failed")
+            if verdict.http_5xx > 0:
+                parts.append(f"the app answered {_plural_commands(verdict.http_5xx)} with server errors")
+            if verdict.unevaluated_confirmed > 0:
+                parts.append(f"{verdict.unevaluated_confirmed} queue(s) skipped (tag not found or malformed data)")
+            if verdict.malformed > 0:
+                parts.append(f"{verdict.malformed} malformed record(s) skipped")
+            if verdict.timed_out > 0:
+                parts.append(f"{verdict.timed_out} other unconfirmed not counted")
+            reason = f"cycle graded Partial with no accepted command ({', '.join(parts)})"
+            if verdict.reason is AdvanceReason.SERVER_ERRORS:
                 label = "search endpoint errors"
-                reason = f"{errors}; the searches may or may not have run"
+                reason = f"{', '.join(parts)}; the searches may or may not have run"
+            elif verdict.reason is AdvanceReason.QUEUE_PROBLEMS:
+                label = "search cycle problems"
         _record_cycle_failure(app, job_id, app_name, reason=reason, label=label)
         return False
     if verdict.action is CounterAction.UNCHANGED:

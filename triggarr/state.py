@@ -67,6 +67,10 @@ class LastCycleRecord(TypedDict, total=False):
     # how many of the unconfirmed commands were explicit HTTP 5xx replies; absent on older
     # records -- readers must treat absence as zero
     unconfirmed_http_5xx: int
+    # how many of the unevaluated entries are confirmed configuration/data failures (tag not found,
+    # malformed *arr data) rather than uncertainty (tag fetch failed); absent on older records --
+    # readers must treat absence as zero
+    unevaluated_confirmed: int
 
 
 class AppState(TypedDict, total=False):

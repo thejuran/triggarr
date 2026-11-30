@@ -928,7 +928,7 @@ async def insert_search_entry(
             Defaults to now. An unconfirmed command passes its dispatch time
             so a grab made before its response timed out still correlates.
     """
-    if timestamp is not None and timestamp.tzinfo is None:
+    if timestamp is not None and timestamp.utcoffset() is None:
         raise ValueError("timestamp must be timezone-aware")
     # SAFETY-01b: bound pending rows (any pending outcome: searched, partial,
     # unconfirmed) so a stalled tracker cannot grow

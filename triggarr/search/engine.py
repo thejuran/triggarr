@@ -676,10 +676,12 @@ def _finalize_cycle(
     field (R-05) -- it stays frozen at its pre-upgrade value for the
     "Last success (legacy)" label and the documented downgrade fallback.
 
-    When any command was unconfirmed this logs exactly one count warning. That
-    warning is the whole of the response: no connection-status write, no
-    failure counter and no escalation happens here or anywhere for
-    unconfirmed commands.
+    When any command was unconfirmed this logs exactly one count warning and
+    writes no connection-status change. Timeouts and dropped connections never
+    feed the failure counter; HTTP 5xx replies and confirmed queue
+    configuration/data failures (tag not found, malformed data) can, and
+    ``outcome.cycle_alert_verdict`` decides that when the scheduler evaluates
+    the record.
     """
     now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     ist["last_cycle"] = tally.to_record(
@@ -960,7 +962,7 @@ async def _resolve_tag_scope(
                     "reason": "not_found" if tag_fetch_ok else "fetch_failed",
                 })
                 if tally is not None:
-                    tally.mark_unevaluated(field, reason)
+                    tally.mark_unevaluated(field, reason, confirmed=tag_fetch_ok)
             else:
                 logger.debug(
                     "{app}: {queue} queue tag unresolved but inactive -- counts frozen, no warning",
@@ -1193,7 +1195,7 @@ async def run_radarr_cycle(
             )
             missing = None
             if missing_active:
-                tally.mark_unevaluated("missing", f"malformed data ({type(exc).__name__})")
+                tally.mark_unevaluated("missing", f"malformed data ({type(exc).__name__})", confirmed=True)
 
     # --- Cutoff queue: filter chain (moved up so both queues' eligible
     # counts are known before rebalancing hard-max slots, R-01 amended).
@@ -1223,7 +1225,7 @@ async def run_radarr_cycle(
             )
             cutoff = None
             if cutoff_active:
-                tally.mark_unevaluated("cutoff", f"malformed data ({type(exc).__name__})")
+                tally.mark_unevaluated("cutoff", f"malformed data ({type(exc).__name__})", confirmed=True)
 
     missing_eligible_count = len(missing) if missing is not None else 0
     cutoff_eligible_count = len(cutoff) if cutoff is not None else 0
@@ -1476,7 +1478,7 @@ async def run_sonarr_cycle(
             missing_seasons = []
             missing_episodes = None
             if missing_active:
-                tally.mark_unevaluated("missing", f"malformed data ({type(exc).__name__})")
+                tally.mark_unevaluated("missing", f"malformed data ({type(exc).__name__})", confirmed=True)
 
     # --- Cutoff queue: filter chain (moved up so both queues' eligible
     # counts are known before rebalancing hard-max slots, R-01 amended).
@@ -1522,7 +1524,7 @@ async def run_sonarr_cycle(
             cutoff_seasons = []
             cutoff_episodes = None
             if cutoff_active:
-                tally.mark_unevaluated("cutoff", f"malformed data ({type(exc).__name__})")
+                tally.mark_unevaluated("cutoff", f"malformed data ({type(exc).__name__})", confirmed=True)
 
     tally.record_eligible("missing", len(missing_seasons))
     tally.record_eligible("cutoff", len(cutoff_seasons))
@@ -1804,7 +1806,7 @@ async def run_lidarr_cycle(
             )
             missing = None
             if missing_active:
-                tally.mark_unevaluated("missing", f"malformed data ({type(exc).__name__})")
+                tally.mark_unevaluated("missing", f"malformed data ({type(exc).__name__})", confirmed=True)
 
     # --- Cutoff queue: filter chain (moved up so both queues' eligible
     # counts are known before rebalancing hard-max slots, R-01 amended).
@@ -1838,7 +1840,7 @@ async def run_lidarr_cycle(
             )
             cutoff = None
             if cutoff_active:
-                tally.mark_unevaluated("cutoff", f"malformed data ({type(exc).__name__})")
+                tally.mark_unevaluated("cutoff", f"malformed data ({type(exc).__name__})", confirmed=True)
 
     missing_eligible_count = len(missing) if missing is not None else 0
     cutoff_eligible_count = len(cutoff) if cutoff is not None else 0

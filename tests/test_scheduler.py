@@ -4039,6 +4039,15 @@ async def test_all_5xx_cycles_advance_counter_and_escalate_with_endpoint_error_w
     assert not any(level == "ERROR" and "(2/3)" in text for level, text in messages)
 
 
+async def test_5xx_with_timeouts_reports_the_timed_out_count(tmp_path):
+    app, job = _build_fake_cycle_app(tmp_path)
+    _, messages = await _run_jobs_logged(app, job, [_tally_cycle(http_5xx=1, unconfirmed=2)], level="WARNING")
+
+    [text] = [t for _, t in messages if "(1/" in t]
+    assert "1 search command with server errors" in text
+    assert "2 other unconfirmed not counted" in text
+
+
 async def test_mixed_failed_and_5xx_cycle_mentions_both(tmp_path):
     app, job = _build_fake_cycle_app(tmp_path)
     _, messages = await _run_jobs_logged(app, job, [_tally_cycle(failed=1, http_5xx=1)], level="WARNING")
