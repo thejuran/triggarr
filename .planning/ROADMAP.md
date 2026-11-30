@@ -358,7 +358,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
 - [x] 91-05-PLAN.md — search commands are resent only when the request provably never left; lost replies and 502/504 become unconfirmed, 4xx fails at once, read requests keep their retry (DELIV-01, DELIV-02)
 
 **Wave 6** *(blocked on Wave 5: 91-05)*
-- [ ] 91-06-PLAN.md — unconfirmed count on the instance card, amber "unconfirmed" badge, tooltips and filter option in History, and the activity rail (DELIV-05, DELIV-03)
+- [x] 91-06-PLAN.md — unconfirmed count on the instance card, amber "unconfirmed" badge, tooltips and filter option in History, and the activity rail (DELIV-05, DELIV-03)
 
 **Wave 7** *(blocked on Wave 6: 91-06)*
 - [ ] 91-07-PLAN.md — end-to-end delivery tests through the real Radarr, Sonarr and Lidarr clients, and the README's plain statement of delivery limits (DELIV-01, DELIV-02, DELIV-03, DELIV-07)
@@ -397,7 +397,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
 | 88. Bounded Upgrade Backups & Telemetry Regression | 2/2 | Complete (merged PR #63) | 2026-11-17 |
 | 89. Startup & Shutdown Resource Cleanup | 2/2 | Executed; verifier 22/22; in review, PR #64 open | - |
 | 90. Removed-Instance Pending-Search Lifecycle | 7/8 | In Progress|  |
-| 91. Search-Command Delivery Confidence | 5/7 | In Progress|  |
+| 91. Search-Command Delivery Confidence | 6/7 | In Progress|  |
 | 92. Built-Image Recovery Demonstration | TBD | Not started | - |
 
 ## Next milestone: Authentication Safety & Responsiveness
