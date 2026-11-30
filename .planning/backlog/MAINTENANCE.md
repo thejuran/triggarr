@@ -364,3 +364,12 @@ fix pass.
 - **IN-05: `tests/test_image_smoke_recovery.py`'s module docstring is out of date.**
 - **IN-06: step F's second restart checks health only**, not login or that `state.json`
   is still an object.
+- **IN-07 (round 2, `92-REVIEW-2.md`): the tightened WR-01 matcher relies on the product
+  keeping the error text on the migration rollback line.** Unit tests use a hand-copied
+  line, so a product logging change would only show up as the slow Docker smoke failing
+  on a correct build. Candidate fix: a fast unit test that runs the real migration and
+  feeds its log output to the matcher.
+- **IN-08 (round 2): the WR-02 setup-error check relies on `run` being the first argument
+  after `docker`.** Tests use a hand-made argv; switching to `docker container run` would
+  silently restore round-1 labelling (still a failure, never a pass). Candidate fix: a
+  one-line test on the real argv builder; fold the duplicated crash-fallback branch.
