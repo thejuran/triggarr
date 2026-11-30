@@ -860,3 +860,138 @@ def test_cycle_view_every_reason_has_kind() -> None:
         assert r["kind"] in _ALLOWED_REASON_KINDS
         if r["kind"] != "malformed":
             assert "skip_count" not in r
+
+
+# --- cycle_view: unconfirmed (D-09 data half, D-10) ---
+
+
+def test_cycle_view_unconfirmed_count_and_row() -> None:
+    record = {
+        "grade": "partial",
+        "accepted": 3,
+        "failed": 0,
+        "unconfirmed": 2,
+        "unconfirmed_reasons": [{"reason": "request timeout", "count": 2}],
+    }
+    view = cycle_view(record, "Radarr")
+    assert view is not None
+    assert view["unconfirmed"] == 2
+    assert view["reasons"] == [
+        {"text": "Search command to Radarr unconfirmed (request timeout)", "count": 2, "kind": "unconfirmed"}
+    ]
+    assert view["has_detail"] is True
+
+
+def test_cycle_view_unconfirmed_http_gateway_reason_wording() -> None:
+    record = {
+        "grade": "partial",
+        "accepted": 0,
+        "failed": 0,
+        "unconfirmed": 1,
+        "unconfirmed_reasons": [{"reason": "HTTP 502", "count": 1}],
+    }
+    view = cycle_view(record, "Sonarr")
+    assert view is not None
+    assert view["reasons"][0]["text"] == "Search command to Sonarr unconfirmed (HTTP 502)"
+
+
+def test_cycle_view_unconfirmed_rows_ordered_after_failures_before_unevaluated() -> None:
+    record = {
+        "grade": "partial",
+        "accepted": 1,
+        "failed": 1,
+        "unconfirmed": 1,
+        "failure_reasons": [{"reason": "HTTP 400", "count": 1}],
+        "unconfirmed_reasons": [{"reason": "request timeout", "count": 1}],
+        "unevaluated": [{"queue": "missing", "reason": "tag missing"}],
+    }
+    view = cycle_view(record, "Radarr")
+    assert view is not None
+    assert [r["kind"] for r in view["reasons"]] == ["failure", "unconfirmed", "unevaluated"]
+
+
+def test_cycle_view_legacy_record_without_unconfirmed_keys() -> None:
+    record = {
+        "grade": "partial",
+        "accepted": 4,
+        "failed": 1,
+        "failure_reasons": [{"reason": "HTTP 500", "count": 3}],
+        "finished_at": "2026-10-08T12:00:00Z",
+    }
+    view = cycle_view(record, "Radarr")
+    assert view is not None
+    assert view["unconfirmed"] == 0
+    assert all(r["kind"] != "unconfirmed" for r in view["reasons"])
+    assert view == {
+        "grade": "partial",
+        "grade_label": "Partial",
+        "accepted": 4,
+        "failed": 1,
+        "unconfirmed": 0,
+        "persistence_failed": 0,
+        "malformed_skipped": 0,
+        "finished_at": "2026-10-08T12:00:00Z",
+        "fetch_failed": False,
+        "reasons": [{"text": "Command rejected by Radarr (HTTP 500)", "count": 3, "kind": "failure"}],
+        "reason_count": 1,
+        "has_detail": True,
+    }
+
+
+@pytest.mark.parametrize("bad", [-1, True, "3", None, [1], 2.5])
+def test_cycle_view_tampered_unconfirmed_count(bad: object) -> None:
+    view = cycle_view({"grade": "partial", "accepted": 1, "unconfirmed": bad}, "Radarr")
+    assert view is not None
+    assert view["unconfirmed"] == 0
+
+
+@pytest.mark.parametrize(
+    "bad",
+    ["x", {"a": 1}, [1, "x", {"reason": 5, "count": 1}, {"reason": "ok", "count": -4}]],
+)
+def test_cycle_view_tampered_unconfirmed_reasons(bad: object) -> None:
+    view = cycle_view({"grade": "partial", "accepted": 1, "unconfirmed_reasons": bad}, "Radarr")
+    assert view is not None
+    rows = [r for r in view["reasons"] if r["kind"] == "unconfirmed"]
+    if isinstance(bad, list):
+        assert rows == [{"text": "Search command to Radarr unconfirmed (ok)", "count": 0, "kind": "unconfirmed"}]
+    else:
+        assert rows == []
+
+
+def test_cycle_view_unconfirmed_reason_truncated() -> None:
+    record = {
+        "grade": "partial",
+        "accepted": 1,
+        "unconfirmed": 1,
+        "unconfirmed_reasons": [{"reason": "x" * 500, "count": 1}],
+    }
+    view = cycle_view(record, "Radarr")
+    assert view is not None
+    assert len(view["reasons"][0]["text"]) <= 120
+
+
+def test_cycle_view_unconfirmed_only_has_detail_even_if_grade_tampered_to_success() -> None:
+    record = {
+        "grade": "success",
+        "accepted": 1,
+        "unconfirmed": 1,
+        "unconfirmed_reasons": [{"reason": "request timeout", "count": 1}],
+    }
+    view = cycle_view(record, "Radarr")
+    assert view is not None
+    assert view["has_detail"] is True
+
+
+def test_cycle_view_failed_grade_with_unconfirmed_has_no_eligible_backstop_row() -> None:
+    record = {
+        "grade": "failed",
+        "accepted": 0,
+        "failed": 0,
+        "unconfirmed": 1,
+        "unconfirmed_reasons": [{"reason": "request timeout", "count": 1}],
+        "eligible": {"missing": 3},
+    }
+    view = cycle_view(record, "Radarr")
+    assert view is not None
+    assert [r["kind"] for r in view["reasons"]] == ["unconfirmed"]
