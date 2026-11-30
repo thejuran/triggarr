@@ -1,0 +1,361 @@
+"""Unit tests for the non-object state file recovery step of tests/harness/image_smoke.py.
+
+These tests never touch a real Docker daemon: the matchers are pure functions and
+the step body runs against a scripted double installed in place of the
+``stack`` and ``checks`` helpers it calls.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.harness import checks, image_smoke, stack
+
+_KIND_WORDS = {b"[]": "a list", b"42": "a number", b"null": "null"}
+
+
+def _exited() -> checks.SmokeCheckError:
+    return checks.SmokeCheckError("container-exited", "x exited with code 3 before becoming healthy")
+
+
+def _warning_line(kind_word: str) -> str:
+    return (
+        f"2026-11-30 | WARNING | State file /config/state.json held {kind_word} where a JSON object was expected; "
+        "queue progress and last-run times were reset to defaults (search history is unaffected). "
+        "A copy was kept at /config/state.json.corrupt for diagnosis."
+    )
+
+
+# ---------------------------------------------------------------------------
+# matchers
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind_word", ["a list", "a number", "null"])
+def test_count_recovery_warnings_matches_each_kind_word(kind_word: str) -> None:
+    assert image_smoke._count_recovery_warnings(_warning_line(kind_word)) == 1
+
+
+def test_count_recovery_warnings_counts_lines() -> None:
+    logs = _warning_line("a list") + "\nsomething else\n" + _warning_line("null")
+    assert image_smoke._count_recovery_warnings(logs) == 2
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Radarr: Connection refused",
+        "Connection failed -- will retry",
+        "State saved",
+        "State file /config/state.json could not be parsed; starting from defaults",
+    ],
+)
+def test_count_recovery_warnings_ignores_unrelated_lines(line: str) -> None:
+    assert image_smoke._count_recovery_warnings(line) == 0
+
+
+def test_count_recovery_warnings_tolerates_reworded_tail() -> None:
+    line = "State file /config/state.json held a list where a JSON object was expected; set aside and reset."
+    assert image_smoke._count_recovery_warnings(line) == 1
+
+
+@pytest.mark.parametrize(
+    ("logs", "expected"),
+    [
+        ("Traceback (most recent call last):\n  File x", True),
+        ("AttributeError: 'list' object has no attribute 'get'", True),
+        ("TypeError: x", True),
+        ("Radarr: Connection refused", False),
+        ("Connection failed -- will retry", False),
+        (_warning_line("a list"), False),
+    ],
+)
+def test_has_crash_markers(logs: str, expected: bool) -> None:
+    assert image_smoke._has_crash_markers(logs) is expected
+
+
+# ---------------------------------------------------------------------------
+# scripted Docker double
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class _Script:
+    events: list[tuple[str, ...]] = field(default_factory=list)
+    volumes: list[str] = field(default_factory=list)
+    seeded: list[tuple[str, str, bytes]] = field(default_factory=list)  # (volume, dest_name, bytes)
+    start_roles: list[str] = field(default_factory=list)
+    docker_calls: list[list[str]] = field(default_factory=list)
+    # keyed by the role suffix: first / recovered / again
+    start_raises: dict[str, Exception] = field(default_factory=dict)
+    health_raises: dict[str, Exception] = field(default_factory=dict)
+    logs: dict[str, str] = field(default_factory=dict)
+    logs_fn: dict[str, Callable[[str], str]] = field(default_factory=dict)
+    first_health_raises: Exception | None = None
+    exit_code: int = 3
+    state_cat: Callable[[], str] | None = None
+    sha_override: Callable[[str], subprocess.CompletedProcess[str]] | None = None
+    current_injected: bytes = b""
+    current_volume: str = ""
+
+    def suffix(self, name: str) -> str:
+        return name.rsplit("-", 1)[-1]
+
+    def default_logs(self, suffix: str) -> str:
+        if suffix == "recovered":
+            return "started\n" + _warning_line(_KIND_WORDS[self.current_injected]) + "\nRadarr: Connection refused\n"
+        return "started\nRadarr: Connection refused\n"
+
+
+def _install_scripted_stack(monkeypatch: pytest.MonkeyPatch) -> _Script:
+    script = _Script()
+    ev = script.events
+
+    def create_volume(session: stack.HarnessSession, role: str) -> str:
+        name = session.name(role)
+        script.volumes.append(name)
+        ev.append(("create_volume", name))
+        return name
+
+    def seed_volume(
+        session: stack.HarnessSession,
+        role: str,
+        *,
+        image: str,
+        volume: str,
+        config_file: Path,
+        dest_name: str = "triggarr.toml",
+    ) -> None:
+        data = Path(config_file).read_bytes()
+        script.seeded.append((volume, dest_name, data))
+        if dest_name == "state.json":
+            script.current_injected = data
+            script.current_volume = volume
+            ev.append(("inject", dest_name))
+        else:
+            ev.append(("seed", dest_name))
+
+    def start_triggarr(
+        session: stack.HarnessSession, *, role: str, image: str, volume: str, network: str | None
+    ) -> tuple[str, int]:
+        script.start_roles.append(role)
+        ev.append(("start", role))
+        suffix = role.rsplit("-", 1)[-1]
+        if suffix in script.start_raises:
+            raise script.start_raises[suffix]
+        return session.name(role), 9999
+
+    def wait_for_http_health(base: str, timeout: float, *, poll_interval: float = 1.0) -> None:
+        ev.append(("wait_http_health",))
+        if script.first_health_raises is not None:
+            raise script.first_health_raises
+
+    def wait_for_health_or_exit(name: str, base: str, timeout: float, *, poll_interval: float = 1.0) -> None:
+        ev.append(("wait_health_or_exit", script.suffix(name)))
+        error = script.health_raises.get(script.suffix(name))
+        if error is not None:
+            raise error
+
+    def wait_for_exit(name: str, timeout: float, *, poll_interval: float = 0.5) -> int:
+        ev.append(("wait_for_exit", script.suffix(name)))
+        return script.exit_code
+
+    def exec_in(
+        name: str, args: list[str], *, user: str | None = None, check: bool = True
+    ) -> subprocess.CompletedProcess[str]:
+        if args[0] == "cat":
+            text = script.state_cat() if script.state_cat else "{}"
+            return subprocess.CompletedProcess(args, 0, text, "")
+        if args[0] == "sha256sum":
+            if script.sha_override is not None:
+                return script.sha_override(name)
+            digest = hashlib.sha256(script.current_injected).hexdigest()
+            return subprocess.CompletedProcess(args, 0, f"{digest}  {args[1]}\n", "")
+        raise AssertionError(f"unexpected exec {args}")
+
+    def container_logs(name: str) -> str:
+        suffix = script.suffix(name)
+        ev.append(("container_logs", name))
+        if suffix in script.logs_fn:
+            return script.logs_fn[suffix](name)
+        return script.logs.get(suffix, script.default_logs(suffix))
+
+    def stop_and_remove(name: str) -> None:
+        ev.append(("stop_and_remove", script.suffix(name)))
+
+    def run_docker(args: list[str], *, check: bool = True, timeout: float | None = None) -> Any:
+        script.docker_calls.append(list(args))
+        ev.append(("run_docker", *args))
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(image_smoke.stack, "create_volume", create_volume)
+    monkeypatch.setattr(image_smoke.stack, "seed_volume", seed_volume)
+    monkeypatch.setattr(image_smoke.stack, "start_triggarr", start_triggarr)
+    monkeypatch.setattr(image_smoke.stack, "wait_for_http_health", wait_for_http_health)
+    monkeypatch.setattr(image_smoke.stack, "wait_for_health_or_exit", wait_for_health_or_exit)
+    monkeypatch.setattr(image_smoke.stack, "wait_for_exit", wait_for_exit)
+    monkeypatch.setattr(image_smoke.stack, "exec_in", exec_in)
+    monkeypatch.setattr(image_smoke.stack, "container_logs", container_logs)
+    monkeypatch.setattr(image_smoke.stack, "stop_and_remove", stop_and_remove)
+    monkeypatch.setattr(image_smoke.stack, "run_docker", run_docker)
+    monkeypatch.setattr(
+        image_smoke.checks, "complete_setup", lambda base, user, pw: ev.append(("complete_setup",)) or "cookie"
+    )
+    monkeypatch.setattr(image_smoke.checks, "check_setup_closed", lambda base: ev.append(("check_setup_closed",)))
+    monkeypatch.setattr(image_smoke.checks, "login", lambda base, user, pw: ev.append(("login",)) or "cookie")
+    monkeypatch.setattr(image_smoke.checks, "check_dashboard", lambda base, cookie: ev.append(("check_dashboard",)))
+    monkeypatch.setattr(image_smoke.time, "sleep", lambda seconds: None)
+    return script
+
+
+def _run_step(script: _Script) -> dict[str, str]:
+    session = stack.new_session("smoke")
+    collected: dict[str, str] = {}
+    image_smoke._step_f_state_recovery(session, "img", "ci-admin", "pw-secret", collected)
+    return collected
+
+
+def _step_error(script: _Script) -> checks.SmokeCheckError:
+    session = stack.new_session("smoke")
+    collected: dict[str, str] = {}
+    with pytest.raises(checks.SmokeCheckError) as excinfo:
+        image_smoke._step_f_state_recovery(session, "img", "ci-admin", "pw-secret", collected)
+    script.collected = collected  # type: ignore[attr-defined]
+    return excinfo.value
+
+
+# ---------------------------------------------------------------------------
+# step body
+# ---------------------------------------------------------------------------
+
+
+def test_step_f_runs_three_isolated_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    script.state_cat = lambda: "{}"
+    collected = _run_step(script)
+
+    assert len(script.volumes) == 3
+    assert len(set(script.volumes)) == 3
+    injected = [(dest, data) for _vol, dest, data in script.seeded if dest == "state.json"]
+    assert injected == [("state.json", b"[]"), ("state.json", b"42"), ("state.json", b"null")]
+    assert len(script.start_roles) == 9
+    assert len(set(script.start_roles)) == 9
+    assert len(collected) == 9
+
+
+def test_step_f_sets_up_admin_before_injection_and_logs_in_after(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    _run_step(script)
+
+    names = [
+        event[0] if event[0] != "wait_health_or_exit" else f"wait_health_or_exit:{event[1]}"
+        for event in script.events
+    ]
+    first_value = names[: names.index("create_volume", 1)]
+    expected = [
+        "complete_setup",
+        "stop_and_remove",
+        "inject",
+        "wait_health_or_exit:recovered",
+        "check_setup_closed",
+        "login",
+        "check_dashboard",
+    ]
+    positions = [first_value.index(item) for item in expected]
+    assert positions == sorted(positions)
+
+
+def test_step_f_crash_after_injection_is_state_recovery_crash(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    script.health_raises["recovered"] = _exited()
+    error = _step_error(script)
+    assert error.reason == "state-recovery-crash"
+    assert "list" in error.detail
+    assert "3" in error.detail
+
+
+def test_step_f_port_lookup_failure_after_injection_is_state_recovery_crash(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    script.start_raises["recovered"] = IndexError("list index out of range")
+    error = _step_error(script)
+    assert error.reason == "state-recovery-crash"
+
+
+def test_step_f_collects_logs_then_removes_on_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    script.health_raises["recovered"] = _exited()
+    script.logs["recovered"] = "Traceback (most recent call last):\nAttributeError: boom\n"
+    error = _step_error(script)
+    assert error.reason == "state-recovery-crash"
+
+    collected: dict[str, str] = script.collected  # type: ignore[attr-defined]
+    crashed_role = next(role for role in collected if role.endswith("-recovered"))
+    assert "AttributeError" in collected[crashed_role]
+
+    crashed_name = next(e[1] for e in script.events if e[0] == "container_logs" and e[1].endswith("-recovered"))
+    log_index = script.events.index(("container_logs", crashed_name))
+    rm_index = script.events.index(("run_docker", "docker", "rm", "-f", crashed_name))
+    assert log_index < rm_index
+    assert ["docker", "volume", "rm", "-f", script.volumes[0]] in script.docker_calls
+
+
+def test_step_f_first_clean_start_failure_keeps_its_own_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    script.first_health_raises = checks.SmokeCheckError("health-timeout", "x")
+    error = _step_error(script)
+    assert error.reason == "health-timeout"
+
+
+@pytest.mark.parametrize("count", [0, 2])
+def test_step_f_warning_count_must_be_exactly_one(monkeypatch: pytest.MonkeyPatch, count: int) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    script.logs["recovered"] = "started\n" + (_warning_line("a list") + "\n") * count
+    error = _step_error(script)
+    assert error.reason == "state-recovery-warning"
+
+
+def test_step_f_traceback_in_recovered_log_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    script.logs["recovered"] = _warning_line("a list") + "\nTraceback (most recent call last):\n"
+    error = _step_error(script)
+    assert error.reason == "state-recovery-traceback"
+
+
+def test_step_f_state_never_becomes_object_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    monkeypatch.setattr(image_smoke, "_STATE_REWRITE_TIMEOUT", 0.05)
+    script.state_cat = lambda: "[]"
+    error = _step_error(script)
+    assert error.reason == "state-recovery-not-object"
+    assert "list" in error.detail
+
+
+def test_step_f_set_aside_copy_must_hold_injected_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    script.sha_override = lambda name: subprocess.CompletedProcess([], 0, "0" * 64 + "  x\n", "")
+    assert _step_error(script).reason == "state-recovery-setaside"
+
+
+def test_step_f_set_aside_copy_missing_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    script.sha_override = lambda name: subprocess.CompletedProcess([], 1, "", "No such file")
+    assert _step_error(script).reason == "state-recovery-setaside"
+
+
+def test_step_f_warning_on_next_restart_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    script.logs["again"] = _warning_line("a list") + "\n"
+    assert _step_error(script).reason == "state-recovery-repeat"
+
+
+def test_step_f_next_restart_crash_is_state_recovery_crash(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    script.health_raises["again"] = _exited()
+    assert _step_error(script).reason == "state-recovery-crash"
