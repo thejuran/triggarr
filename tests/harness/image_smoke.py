@@ -15,11 +15,13 @@ Usage::
 All driver output goes through loguru to stderr -- never the print builtin or
 the stdlib logging module (CLAUDE.md). The one exception is a short Python
 snippet that runs *inside* the container under test (reading
-triggarr.web.routes.STATIC_DIR), not in this driver process.
+triggarr.web.routes.STATIC_DIR) and the staging script passed to a helper
+container, not in this driver process.
 
 The driver also proves that a state file holding valid JSON that is not an
 object recovers on the shipped image (SMOKE-01), using its own volumes and
-containers for each injected value.
+containers for each injected value, and that six failed upgrade attempts keep
+the original backup plus the three newest retry backups (SMOKE-02).
 """
 
 from __future__ import annotations
@@ -403,6 +405,120 @@ def _is_blocked_upgrade_failure(logs: str) -> bool:
     return any(_MIGRATION_ROLLED_BACK.search(line) for line in logs.splitlines())
 
 
+def _step_g_failed_upgrade_backups(
+    session: stack.HarnessSession, image: str, collected_logs: dict[str, str]
+) -> None:
+    """SMOKE-02: six failed upgrades keep the original backup plus the three newest retries.
+
+    Stages a genuine schema-v9 database with a leftover ``lifetime_stats_v10``
+    table, which migration v10's own guard refuses, then starts the image six
+    times on the same volume. Attempts publish no port and use a new container
+    each, so every attempt's logs are separate. The step stops at the backup
+    assertions and never removes the obstacle. When this check changes,
+    re-demonstrate it per ``docs/ci-negative-demonstrations.md`` (D-03).
+    """
+    logger.info("[smoke] step G: bounded backups after repeated failed upgrades")
+    live: dict[str, str] = {}
+    volume = stack.create_volume(session, "upgrade-config")
+    try:
+        stack.seed_volume(session, "upgrade-seed", image=image, volume=volume, config_file=_FIXTURE_PATH)
+        script_text = _STAGE_SCRIPT_PATH.read_text(encoding="utf-8")
+        staged = stack.run_volume_helper(
+            session,
+            "upgrade-stage",
+            image=image,
+            volume=volume,
+            entrypoint="python",
+            command=["-c", script_text],
+            read_only=False,
+        )
+        if staged.returncode != 0:
+            raise checks.SmokeCheckError("upgrade-staging-failed", f"staging exited with code {staged.returncode}")
+
+        listing = stack.list_volume_files(session, "upgrade-ls-0", image=image, volume=volume)
+        if _DB_FILE not in listing or _backup_names(listing):
+            raise checks.SmokeCheckError(
+                "upgrade-staging-failed", "staged volume is missing the database or has backups"
+            )
+        source_sha = stack.sha256_volume_file(
+            session, "upgrade-sha-source", image=image, volume=volume, file_name=_DB_FILE
+        )
+
+        created_in_order: list[str] = []
+        original_sha = ""
+        for attempt in range(1, _UPGRADE_ATTEMPTS + 1):
+            before = _backup_names(listing)
+            role = f"upgrade-attempt-{attempt}"
+            name = stack.start_triggarr_unpublished(session, role=role, image=image, volume=volume)
+            live[role] = name
+            exit_code = stack.wait_for_exit(name, _UPGRADE_EXIT_TIMEOUT)
+            logs = stack.container_logs(name)
+            collected_logs[role] = logs
+            stack.run_docker(["docker", "rm", name])
+            del live[role]
+            listing = stack.list_volume_files(session, f"upgrade-ls-{attempt}", image=image, volume=volume)
+            after = _backup_names(listing)
+
+            if exit_code == 0:
+                raise checks.SmokeCheckError("upgrade-exit-zero", f"attempt {attempt} exited with code 0")
+            if not _is_blocked_upgrade_failure(logs):
+                raise checks.SmokeCheckError(
+                    "upgrade-wrong-failure", f"attempt {attempt} (exit {exit_code}) did not show the migration rollback"
+                )
+            new_names = after - before
+            if len(new_names) != 1:
+                raise checks.SmokeCheckError(
+                    "upgrade-backup-missing", f"attempt {attempt}: {len(new_names)} new backup names, expected 1"
+                )
+            (new_name,) = new_names
+            if attempt == 1:
+                if new_name != _ORIGINAL_BACKUP:
+                    raise checks.SmokeCheckError(
+                        "upgrade-original-missing", "attempt 1 did not create the original backup"
+                    )
+                original_sha = stack.sha256_volume_file(
+                    session, "upgrade-sha-original-1", image=image, volume=volume, file_name=_ORIGINAL_BACKUP
+                )
+                if original_sha != source_sha:
+                    raise checks.SmokeCheckError(
+                        "upgrade-original-mismatch", "original backup differs from the database"
+                    )
+            elif new_name == _ORIGINAL_BACKUP or _ORIGINAL_BACKUP not in after:
+                raise checks.SmokeCheckError(
+                    "upgrade-original-changed", f"attempt {attempt} touched the original backup"
+                )
+            created_in_order.append(new_name)
+            logger.info(
+                "[smoke] step G: attempt {attempt} exit {code} new backup {backup}",
+                attempt=attempt,
+                code=exit_code,
+                backup=new_name,
+            )
+
+        final = _backup_names(listing)
+        if _ORIGINAL_BACKUP not in final:
+            raise checks.SmokeCheckError("upgrade-original-changed", "original backup is gone after the last attempt")
+        if final != _expected_final_backups(created_in_order):
+            raise checks.SmokeCheckError(
+                "upgrade-backup-cap", f"expected 4 backups, found {len(final)}: {sorted(final)}"
+            )
+        original_last = stack.sha256_volume_file(
+            session, "upgrade-sha-original-6", image=image, volume=volume, file_name=_ORIGINAL_BACKUP
+        )
+        if original_last != original_sha:
+            raise checks.SmokeCheckError("upgrade-original-changed", "original backup changed during the attempts")
+        source_last = stack.sha256_volume_file(
+            session, "upgrade-sha-source-6", image=image, volume=volume, file_name=_DB_FILE
+        )
+        if source_last != source_sha:
+            raise checks.SmokeCheckError("upgrade-source-changed", "database changed during the failed upgrades")
+    finally:
+        for role, live_name in live.items():
+            collected_logs[role] = stack.container_logs(live_name)
+            stack.run_docker(["docker", "rm", "-f", live_name], check=False)
+        stack.run_docker(["docker", "volume", "rm", "-f", volume], check=False)
+
+
 def _step_e_log_hygiene(
     known_names: dict[str, str], collected_logs: dict[str, str], secret_values: list[str]
 ) -> None:
@@ -469,6 +585,8 @@ def _run(image: str, expected_image_id_file: Path) -> int:
         _step_d_missing_static_asset(app2_name, app2_base)
 
         _step_f_state_recovery(session, image, username, disposable_password, collected_logs)
+
+        _step_g_failed_upgrade_backups(session, image, collected_logs)
 
         _step_e_log_hygiene(known_names, collected_logs, secret_values)
 
