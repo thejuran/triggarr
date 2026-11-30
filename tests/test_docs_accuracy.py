@@ -107,3 +107,23 @@ def test_readme_toml_examples_parse_and_validate_as_settings() -> None:
             Settings.model_validate(data)
         except ValidationError as exc:
             pytest.fail(f"README TOML block #{index} does not validate as Triggarr Settings: {exc}")
+
+
+def test_readme_states_search_delivery_limits() -> None:
+    """README states the search-delivery limits plainly and never claims exactly-once delivery (DELIV-07)."""
+    readme = _normalized(_read(README)).lower()
+    assert "search delivery limits" in readme
+    assert "unlikely, not impossible" in readme
+    assert "may or may not have run" in readme
+    assert "does not resend" in readme
+    assert "keeps watching for a download" in readme
+    assert "unconfirmed" in readme
+    for forbidden in ("exactly once", "exactly-once", "guaranteed delivery", "never duplicated"):
+        assert forbidden not in readme
+
+
+def test_readme_delivery_limits_section_sits_after_how_it_works() -> None:
+    """The delivery-limits section lives inside How It Works, before Install (DELIV-07)."""
+    readme = _read(README)
+    assert "Search delivery limits" in readme
+    assert readme.index("## How It Works") < readme.index("Search delivery limits") < readme.index("## Install")
