@@ -7825,7 +7825,7 @@ async def _history_rows(db):
         "SELECT outcome, detail, item_id, season_number, missing_count, instance_id, instance_stable_id "
         "FROM search_history ORDER BY id"
     ) as cur:
-        return await cur.fetchall()
+        return [tuple(r) for r in await cur.fetchall()]
 
 
 async def _open_db(tmp_path):

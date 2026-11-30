@@ -20,11 +20,11 @@ import httpx
 import pydantic
 from loguru import logger
 
-from triggarr.clients.base import _sanitize_exc
+from triggarr.clients.base import CommandDeliveryUnconfirmed, _sanitize_exc
 from triggarr.clients.lidarr import LidarrClient
 from triggarr.clients.radarr import RadarrClient
 from triggarr.clients.sonarr import SonarrClient
-from triggarr.db import PendingCapExceeded, insert_search_entry
+from triggarr.db import OUTCOME_UNCONFIRMED, PendingCapExceeded, insert_search_entry
 from triggarr.models.arr import Tag
 from triggarr.models.config import InstanceConfig, Settings
 from triggarr.search.outcome import CycleTally, active_queues
@@ -507,6 +507,57 @@ def filter_unreleased_movies(movies: list[dict]) -> list[dict]:
     return result
 
 
+async def _record_pending_search_row(
+    *,
+    db: aiosqlite.Connection,
+    tally: CycleTally,
+    app_label: str,
+    queue: str,
+    item_name: str,
+    instance_name: str,
+    max_rows: int,
+    item_id: int | None,
+    season_number: int | None,
+    missing_count: int | None,
+    instance_stable_id: str | None,
+    outcome: str,
+    detail: str,
+    saved_log: str,
+    unsaved_log: str,
+) -> None:
+    """Insert a watched (pending) history row without ever aborting the cycle.
+
+    Shared by the accepted and unconfirmed paths. ``saved_log`` and
+    ``unsaved_log`` are loguru templates using ``{app}``, ``{name}``,
+    ``{queue}`` and (unsaved only) ``{exc}``. A pending-limit refusal or a
+    database/OS error counts as a persistence failure on ``tally``.
+    """
+    try:
+        await insert_search_entry(
+            db, app_label, queue, item_name,
+            outcome=outcome, detail=detail,
+            item_id=item_id,
+            season_number=season_number,
+            missing_count=missing_count,
+            instance_id=instance_name,
+            instance_stable_id=instance_stable_id,
+            max_rows=max_rows,
+        )
+        logger.info(saved_log, app=app_label, name=item_name, queue=queue)
+    except PendingCapExceeded as cap_exc:
+        logger.warning(
+            "Skipping search history insert -- pending-row cap reached "
+            "for {app}/{instance} {item!r}",
+            app=cap_exc.app,
+            instance=cap_exc.instance_id,
+            item=cap_exc.item_name,
+        )
+        tally.record_persistence_failure()
+    except (aiosqlite.Error, OSError) as insert_exc:
+        logger.warning(unsaved_log, app=app_label, name=item_name, exc=_sanitize_exc(insert_exc))
+        tally.record_persistence_failure()
+
+
 async def _search_and_record(
     *,
     command: Callable[[], Awaitable[object]],
@@ -530,11 +581,36 @@ async def _search_and_record(
     (OUTCOME-06). ``command`` is invoked at most once -- neither stage
     ever retries it.
 
-    Returns True when the *arr command was accepted (regardless of whether
-    its history insert succeeded), False when the command itself failed.
+    Three outcomes: accepted, failed, or unconfirmed (delivery unknown). An
+    unconfirmed command is tallied separately and saved as a watched
+    "unconfirmed" history row; only its sanitized ``reason`` is ever logged
+    or stored.
+
+    Returns True only when the *arr command was accepted (regardless of
+    whether its history insert succeeded), False when it failed or its
+    delivery was unconfirmed.
     """
     try:
         await command()
+    except CommandDeliveryUnconfirmed as unc:
+        tally.record_unconfirmed(unc.reason)
+        logger.warning(
+            "{app}: Search command for {name} unconfirmed: {reason}",
+            app=app_label,
+            name=item_name,
+            reason=unc.reason,
+        )
+        await _record_pending_search_row(
+            db=db, tally=tally, app_label=app_label, queue=queue, item_name=item_name,
+            instance_name=instance_name, max_rows=max_rows, item_id=item_id,
+            season_number=season_number, missing_count=missing_count,
+            instance_stable_id=instance_stable_id,
+            outcome=OUTCOME_UNCONFIRMED,
+            detail=f"search command unconfirmed ({unc.reason})",
+            saved_log="{app}: Recorded unconfirmed search for {name} ({queue})",
+            unsaved_log="{app}: Search command unconfirmed and history not saved for {name}: {exc}",
+        )
+        return False
     except (httpx.HTTPError, pydantic.ValidationError, aiosqlite.Error, OSError) as exc:
         reason = _sanitize_exc(exc)
         logger.warning(
@@ -567,35 +643,15 @@ async def _search_and_record(
     # Command accepted -- the *arr committed to the search regardless of what
     # happens next (OUTCOME-06). tally.accepted is unconditional from here.
     tally.record_accepted()
-    try:
-        await insert_search_entry(
-            db, app_label, queue, item_name,
-            outcome="searched", detail="search triggered",
-            item_id=item_id,
-            season_number=season_number,
-            missing_count=missing_count,
-            instance_id=instance_name,
-            instance_stable_id=instance_stable_id,
-            max_rows=max_rows,
-        )
-        logger.info("{app}: Searched {name} ({queue})", app=app_label, name=item_name, queue=queue)
-    except PendingCapExceeded as cap_exc:
-        logger.warning(
-            "Skipping search history insert -- pending-row cap reached "
-            "for {app}/{instance} {item!r}",
-            app=cap_exc.app,
-            instance=cap_exc.instance_id,
-            item=cap_exc.item_name,
-        )
-        tally.record_persistence_failure()
-    except (aiosqlite.Error, OSError) as insert_exc:
-        logger.warning(
-            "{app}: Search accepted but history not saved for {name}: {exc}",
-            app=app_label,
-            name=item_name,
-            exc=_sanitize_exc(insert_exc),
-        )
-        tally.record_persistence_failure()
+    await _record_pending_search_row(
+        db=db, tally=tally, app_label=app_label, queue=queue, item_name=item_name,
+        instance_name=instance_name, max_rows=max_rows, item_id=item_id,
+        season_number=season_number, missing_count=missing_count,
+        instance_stable_id=instance_stable_id,
+        outcome="searched", detail="search triggered",
+        saved_log="{app}: Searched {name} ({queue})",
+        unsaved_log="{app}: Search accepted but history not saved for {name}: {exc}",
+    )
     return True
 
 
