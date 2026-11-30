@@ -10,7 +10,9 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import contextlib
+import hashlib
 import html
+import json
 import os
 import re
 import secrets
@@ -193,7 +195,6 @@ RESET_MINT_VIEWER_MESSAGE = (
     "(Docker: docker logs) or reset-token.txt in the config directory."
 )
 
-# Regex for multi-instance form field names: {app}__{instance}__{field}
 
 
 def _sanitize_card_id(raw: str) -> str:
@@ -564,6 +565,9 @@ async def settings_page(request: Request) -> HTMLResponse:
             "auth_is_disabled": settings.auth.is_disabled,
             "auth_api_key_set": bool(settings.auth.api_key),
             "auth_username": settings.auth.username,
+            "instance_list_token": _instance_list_token(settings),
+            "stale_save_refused": request.query_params.get("stale") == "1",
+            "invalid_save_refused": request.query_params.get("rejected") == "1",
         },
     )
 
@@ -642,13 +646,34 @@ async def partial_history_results(request: Request) -> HTMLResponse:
     )
 
 
+INSTANCE_LIST_FIELD = "instance_list_token"
+
+
+def _instance_list_token(settings: SettingsModel) -> str:
+    """Fingerprint of which instances exist (app, name, stable id), not their settings.
+
+    The settings page embeds it; Save Settings refuses a form whose fingerprint
+    no longer matches, so a tab loaded before an instance was added or removed
+    elsewhere cannot silently delete or resurrect it (F2, owner decision
+    2026-11-29: reject stale saves).
+    """
+    listing = {app: sorted([name, cfg.id] for name, cfg in getattr(settings, app).items()) for app in APP_TYPES}
+    return hashlib.sha256(json.dumps(listing, sort_keys=True).encode()).hexdigest()
+
+
 def _settings_from_form(form, current_settings: SettingsModel) -> SettingsModel | None:
     """Build and validate the new settings from the settings form.
 
-    ``current_settings`` must be the live settings read under search_lock, so
-    instances preserved from it (general-only saves) reflect any removal or
-    addition that completed while this request waited for the lock.
-    Returns None when the submitted values are rejected (already logged).
+    ``current_settings`` must be the live settings read under search_lock (the
+    caller has already refused a form whose instance-list fingerprint no longer
+    matches them). Per app: when the form carries no instance fields for that
+    app, all of its instances are kept unchanged; otherwise the instances the
+    form names are the app's new instance list, so an existing instance the
+    form omits is removed.
+
+    Returns None, after logging why, when the save must be refused: the form
+    names an instance that does not exist, an instance URL is invalid, or the
+    assembled settings fail validation.
     """
     # Build new config dict from form data
     new_config: dict = {
@@ -664,14 +689,21 @@ def _settings_from_form(form, current_settings: SettingsModel) -> SettingsModel 
             "shutdown_drain_timeout": safe_float(form.get("shutdown_drain_timeout"), 60.0, 1.0, 3600.0),
             "skip_unreleased": form.get("skip_unreleased") == "on",
         },
+        # The settings form never submits [auth]; carry the live section over.
+        # (Settings.from_values does not merge the config file back in, so
+        # nothing else would fill it.)
+        "auth": current_settings.auth,
     }
 
-    # Parse multi-instance form fields using {app}__{instance}__{field} convention
+    # Parse multi-instance form fields using {app}__{instance}__{field} convention.
+    # The app comes off the left and the field off the right: neither contains
+    # "__", but an instance name may end in "_" (e.g. "Movies_" renders as
+    # "radarr__Movies___url"), which a left-to-right split would misread.
     parsed_instances: dict[str, dict[str, dict[str, str]]] = {app: {} for app in APP_TYPES}
     for key in form:
-        parts = key.split("__", 2)
-        if len(parts) == 3 and parts[0] in parsed_instances:
-            app_name, inst_name, field = parts
+        head, sep, field = key.rpartition("__")
+        app_name, sep2, inst_name = head.partition("__")
+        if sep and sep2 and app_name in parsed_instances:
             parsed_instances[app_name].setdefault(inst_name, {})[field] = form[key]
 
     for name in APP_TYPES:
@@ -682,6 +714,15 @@ def _settings_from_form(form, current_settings: SettingsModel) -> SettingsModel 
             # Multi-instance form data present -- parse all instances
             for inst_name, fields in parsed_instances[name].items():
                 current_cfg = current_instances.get(inst_name)
+                if current_cfg is None:
+                    # The settings page only shows existing instances; new ones
+                    # come from Add Instance and its name checks (owner decision
+                    # 2026-11-29). The name is not logged: it is request input.
+                    logger.warning(
+                        "{name}: settings save refused -- the form names an instance that does not exist",
+                        name=name.title(),
+                    )
+                    return None
 
                 url = fields.get("url", "").strip()
                 valid, err = validate_arr_url(url)
@@ -691,11 +732,11 @@ def _settings_from_form(form, current_settings: SettingsModel) -> SettingsModel 
 
                 submitted_key = fields.get("api_key", "").strip()
                 # Preserve API key when field is empty (keep SecretStr for validation)
-                if not submitted_key and current_cfg:
+                if not submitted_key:
                     submitted_key = current_cfg.api_key
 
                 new_config[name][inst_name] = {
-                    "id": current_cfg.id if current_cfg else new_instance_id(),
+                    "id": current_cfg.id,
                     "url": url,
                     "api_key": submitted_key,
                     "enabled": fields.get("enabled") == "on",
@@ -706,24 +747,13 @@ def _settings_from_form(form, current_settings: SettingsModel) -> SettingsModel 
                     "cutoff_tag": fields.get("cutoff_tag", "").strip(),
                 }
         else:
-            # No multi-instance form data -- preserve all existing instances unchanged
-            # Keep SecretStr objects; _settings_to_dict extracts for TOML write
-            for inst_name, existing_cfg in current_instances.items():
-                new_config[name][inst_name] = {
-                    "id": existing_cfg.id,
-                    "url": existing_cfg.url,
-                    "api_key": existing_cfg.api_key,
-                    "enabled": existing_cfg.enabled,
-                    "search_interval": existing_cfg.search_interval,
-                    "search_missing_count": existing_cfg.search_missing_count,
-                    "search_cutoff_count": existing_cfg.search_cutoff_count,
-                    "missing_tag": existing_cfg.missing_tag,
-                    "cutoff_tag": existing_cfg.cutoff_tag,
-                }
+            # No multi-instance form data -- preserve all existing instances unchanged.
+            # The validated objects themselves, so no field can be forgotten here.
+            new_config[name] = dict(current_instances)
 
     # Validate BEFORE writing to disk (QUAL-02)
     try:
-        return SettingsModel(**new_config)
+        return SettingsModel.from_values(new_config)
     except pydantic.ValidationError as exc:
         logger.warning("Invalid settings rejected: {exc}", exc=exc)
         return None
@@ -746,9 +776,22 @@ async def save_settings(request: Request) -> RedirectResponse:
     close_out_cancelled: asyncio.CancelledError | None = None
     async with request.app.state.search_lock:
         current_settings = request.app.state.settings
+        # Checked under the lock, against the settings this save would replace:
+        # a form rendered before an instance was added or removed elsewhere is
+        # refused whole (owner decision 2026-11-29). A form with no token -- for
+        # example a tab loaded before this check existed -- is stale too.
+        # Compared as bytes: a hand-edited token may hold any characters, and
+        # compare_digest refuses non-ASCII str arguments with a TypeError.
+        submitted_token = form.get(INSTANCE_LIST_FIELD)
+        if not isinstance(submitted_token, str):
+            logger.warning("Settings save refused: the form carries no instance-list fingerprint")
+            return RedirectResponse(url=str(request.url_for("settings_page")) + "?stale=1", status_code=303)
+        if not secrets.compare_digest(submitted_token.encode(), _instance_list_token(current_settings).encode()):
+            logger.warning("Settings save refused: the instance list changed since the settings page was loaded")
+            return RedirectResponse(url=str(request.url_for("settings_page")) + "?stale=1", status_code=303)
         new_settings = _settings_from_form(form, current_settings)
         if new_settings is None:
-            return RedirectResponse(url=request.url_for("settings_page"), status_code=303)
+            return RedirectResponse(url=str(request.url_for("settings_page")) + "?rejected=1", status_code=303)
 
         # Config is valid -- serialize from validated model (SecretStr extraction in _settings_to_dict)
         await asyncio.get_running_loop().run_in_executor(
@@ -1013,7 +1056,7 @@ async def add_instance(request: Request) -> HTMLResponse | RedirectResponse:
         config_dict[app_name][instance_name]["api_key"] = ""
         config_dict[app_name][instance_name]["id"] = new_instance_id()
         try:
-            new_settings = SettingsModel(**config_dict)
+            new_settings = SettingsModel.from_values(config_dict)
         except pydantic.ValidationError as exc:
             logger.warning("Invalid settings rejected on add_instance: {exc}", exc=exc)
             return HTMLResponse("Validation error: invalid configuration", status_code=400)
@@ -1199,7 +1242,7 @@ async def remove_instance(request: Request, app_name: str, instance_name: str) -
         removed_stable_id = instances[instance_name].id
 
         # Build the post-removal settings without touching live state yet.
-        # No re-validation via SettingsModel(**config_dict) is needed here
+        # No re-validation via SettingsModel.from_values is needed here
         # (unlike add_instance): removing a key cannot create invalid config.
         updated_instances = dict(instances)
         del updated_instances[instance_name]

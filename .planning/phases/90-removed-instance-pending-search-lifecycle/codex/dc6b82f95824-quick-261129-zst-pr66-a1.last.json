@@ -1,0 +1,64 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "dc6b82f958246b7fcad17ce38e74038b0f854611",
+  "inspected_base_sha": "efd1b12752f96ac66cc1c2120b883a3c81106c6e",
+  "pr_url": "https://github.com/thejuran/triggarr/pull/66",
+  "scope": "Full requested diff and changed phase plans for the targeted libzstd1 Dockerfile security upgrade.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. The production-stage upgrade retains the zlib guard and adds a minimum-version check for libzstd1. CI scanning and publication gates remain unchanged. Harness evidence at the inspected head reports 3522 passed, 1 skipped.",
+  "coverage": [
+    "Inspected the entire scoped diff: Dockerfile only.",
+    "Confirmed the requested phase-plan diff is empty.",
+    "Read the complete Dockerfile and checked upgrade failure, stale package mirrors, already-fixed packages, build cache invalidation, and final-stage contents.",
+    "Reviewed OS-scan policy, CI image build and scan wiring, and publication of the audited image.",
+    "Inspected relevant test coverage and harness evidence. Existing Python tests do not directly validate the libzstd1 package version."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed phase plans, raw review transcripts, and generated review artifacts under the specified excluded paths."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e efd1b12752f96ac66cc1c2120b883a3c81106c6e",
+      "exit_code": 0,
+      "purpose": "Confirm base commit exists."
+    },
+    {
+      "command": "git diff efd1b12752f96ac66cc1c2120b883a3c81106c6e..dc6b82f958246b7fcad17ce38e74038b0f854611 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Read full scoped implementation diff."
+    },
+    {
+      "command": "git diff efd1b12752f96ac66cc1c2120b883a3c81106c6e..dc6b82f958246b7fcad17ce38e74038b0f854611 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect changed phase plans; none present."
+    },
+    {
+      "command": "git status --short; rg --files -g 'AGENTS.md' -g '*Docker*' -g '*os*scan*' -g '*docker*' -g 'pyproject.toml' -g '.github/workflows/*' -g 'tests/*'; cat Dockerfile docs/os-scan-policy.md .codex-review-evidence/pytest.txt; ls .github/workflows",
+      "exit_code": 0,
+      "purpose": "Read surrounding build configuration, security policy, and harness evidence."
+    },
+    {
+      "command": "rg -n 'zlib|zstd|compare-versions|only-upgrade|os-scan|docker build|load:|push:|platforms:|cache-from|cache-to' tests/test_image_lock_consistency.py tests/test_artifact_scan.py .github/workflows/ci.yml .github/workflows/release.yml; cat tests/test_image_lock_consistency.py; rg -n '124851|libzstd1' --hidden -g '!.git/**' -g '!uv.lock' -g '!*.jsonl' -g '!**/codex/**' .; command -v docker; command -v uv; test -x .venv/bin/python",
+      "exit_code": 0,
+      "purpose": "Locate package-specific evidence, inspect image dependency tests, and check tool availability."
+    },
+    {
+      "command": "sed -n '110,175p' .github/workflows/ci.yml; sed -n '380,450p' .github/workflows/ci.yml; cat .github/workflows/release.yml; rg -n 'Dockerfile|zlib1g|compare-versions|only-upgrade|libzstd' tests .github/scripts; cat tests/test_artifact_scan.py; git diff --check efd1b12752f96ac66cc1c2120b883a3c81106c6e..dc6b82f958246b7fcad17ce38e74038b0f854611; git status --short",
+      "exit_code": 0,
+      "purpose": "Trace build, scan, and publication paths; inspect test assertions and check final workspace status."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Did not independently rerun pytest in the read-only sandbox; relied on the supplied harness evidence for the exact inspected head.",
+    "Did not build or scan a Docker image, so actual package installation and runtime behavior were not reproduced.",
+    "Restricted review to working-copy files as requested; the CVE-to-fixed-version mapping and current Debian mirror availability were not independently verified."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

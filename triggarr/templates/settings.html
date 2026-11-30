@@ -15,6 +15,26 @@
 </div>
 {% endif %}
 
+{% if stale_save_refused %}
+<div role="alert" class="bg-red-900/30 border border-red-900/80 rounded-lg p-4 mb-6 flex items-start gap-3">
+  <svg class="text-red-500 flex-shrink-0 mt-0.5" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15v-2h2v2h-2zm0-4V7h2v6h-2z"/></svg>
+  <div>
+    <p class="text-sm font-semibold text-red-200">Settings not saved</p>
+    <p class="text-sm text-red-200/90 mt-0.5">An instance was added or removed since that page was loaded (for example in another tab), so nothing was saved. This page now shows the current instances; make your changes again and save.</p>
+  </div>
+</div>
+{% endif %}
+
+{% if invalid_save_refused %}
+<div role="alert" class="bg-red-900/30 border border-red-900/80 rounded-lg p-4 mb-6 flex items-start gap-3">
+  <svg class="text-red-500 flex-shrink-0 mt-0.5" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15v-2h2v2h-2zm0-4V7h2v6h-2z"/></svg>
+  <div>
+    <p class="text-sm font-semibold text-red-200">Settings not saved</p>
+    <p class="text-sm text-red-200/90 mt-0.5">A submitted value was rejected (for example an instance URL that is not a valid http or https address), so nothing was saved. Check the values and save again.</p>
+  </div>
+</div>
+{% endif %}
+
 <!-- General section -->
 <!-- Fields use form="settings-form" to submit together with the instances form
      below. They cannot be in one literal <form> because the Security form
@@ -149,6 +169,7 @@
      form via form="settings-form" so one "Save Settings" submits General +
      instances together (the save_settings handler reads both). -->
 <form id="settings-form" method="post" action="{{ request.url_for('save_settings') }}" class="space-y-8 mt-8">
+    <input type="hidden" name="instance_list_token" value="{{ instance_list_token }}">
     {% for app_name, instances in apps.items() %}
     <section class="bg-triggarr-card rounded-lg border border-triggarr-border p-5">
         <h2 class="text-lg font-semibold capitalize mb-4">{{ app_name }}</h2>

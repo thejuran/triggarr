@@ -285,7 +285,7 @@ def backfill_instance_ids(config_path: Path, settings: Settings) -> Settings:
 
     Otherwise the file is re-parsed with tomlkit (comment-preserving) and
     each target's id is set in place. The result is validated BEFORE
-    writing: re-parsed with tomllib, re-validated with Settings(**parsed),
+    writing: re-parsed with tomllib, re-validated with Settings.from_values(parsed, partial=True),
     and checked that the only difference from the original parse is the
     planned id values -- tomlkit must never silently touch anything else.
     Only after all three checks pass does the write happen, via
@@ -343,7 +343,7 @@ def backfill_instance_ids(config_path: Path, settings: Settings) -> Settings:
 
     parsed = tomllib.loads(new_text)
     try:
-        validated = Settings(**parsed)
+        validated = Settings.from_values(parsed, partial=True)
     except ValidationError as exc:
         _log_invalid_config_and_exit(config_path, exc)
 
@@ -431,8 +431,9 @@ def detect_and_migrate_v22(config_path: Path) -> bool:
 def load_settings(config_path: Path) -> Settings:
     """Load and return Settings from a TOML config file.
 
-    Reads the TOML file directly and passes parsed data to Settings,
-    bypassing the class-level toml_file config so any path can be used.
+    Reads the TOML file directly and validates its contents alone
+    (Settings.from_values), so the class-level toml_file is never merged in
+    and any path can be used.
 
     Args:
         config_path: Path to the TOML configuration file.
@@ -442,7 +443,7 @@ def load_settings(config_path: Path) -> Settings:
     """
     with open(config_path, "rb") as f:
         data = tomllib.load(f)
-    return Settings(**data)
+    return Settings.from_values(data, partial=True)
 
 
 def generate_default_config(config_path: Path) -> None:

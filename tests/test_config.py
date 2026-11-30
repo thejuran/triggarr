@@ -1732,3 +1732,28 @@ def test_backfill_failure_after_temp_file_logs_one_error_and_leaves_no_temp(tmp_
     assert "PermissionError" in errors[0]
     assert config_file.read_bytes() == THREE_INSTANCES_TOML
     assert [p.name for p in tmp_path.iterdir()] == ["triggarr.toml"]
+
+
+def test_from_values_refuses_a_missing_section():
+    """In-memory settings must name every section; a missing one never becomes its default (F2 WR-01)."""
+    with pytest.raises(ValueError, match="missing section"):
+        Settings.from_values({"general": {}, "radarr": {}, "sonarr": {}, "lidarr": {}})
+
+
+def test_from_values_partial_defaults_absent_sections():
+    settings = Settings.from_values({"radarr": {}}, partial=True)
+    assert settings.auth.username == ""
+    assert type(settings) is Settings
+
+
+def test_load_settings_never_merges_the_class_level_config_file(tmp_path, monkeypatch):
+    """load_settings(path) reads that file alone, even when the class-level file differs (F2 WR-02)."""
+    other = tmp_path / "class-level.toml"
+    other.write_text('[radarr.Ghost]\nurl = "http://ghost:7878"\napi_key = "k"\nid = "sid-ghost"\n')
+    monkeypatch.setitem(Settings.model_config, "toml_file", other)
+    wanted = tmp_path / "triggarr.toml"
+    wanted.write_text('[radarr.Default]\nurl = "http://radarr:7878"\napi_key = "k"\nid = "sid-default"\n')
+
+    settings = load_settings(wanted)
+
+    assert list(settings.radarr) == ["Default"]

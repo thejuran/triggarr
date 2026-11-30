@@ -1,0 +1,96 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "a335996ce723e1e0f519b3894b711c9052fc5840",
+  "inspected_base_sha": "b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf",
+  "pr_url": "none",
+  "scope": "Phase 90 UAT F2 fix; full requested code/test diff and changed phase-plan diff.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. Settings.from_values preserves validation while avoiding TOML source merging, and settings saves carry live auth forward under the shared lock. Harness evidence reports 3525 passed and 1 skipped at the inspected head.",
+  "coverage": [
+    "Inspected all changes in tests/test_web.py, triggarr/models/config.py, and triggarr/web/routes.py.",
+    "Checked the requested phase-plan diff; no changes were present.",
+    "Traced form omission, general-only saves, instance addition, validation, secret serialization, atomic persistence, client cleanup, and pending-search close-out.",
+    "Checked serialization with concurrent auth changes: auth endpoints and settings mutations use the same search lock.",
+    "Reviewed regression-test setup: the removal test supplies an actual TOML source containing the omitted instance and would expose the original merge behavior.",
+    "Checked security validation inheritance and auth preservation; no CI, acceptance, audit, or publication-policy changes were present."
+  ],
+  "exclusions": [
+    "Planning markdown other than explicitly included phase plans.",
+    "Raw review transcripts, generated artifacts under .planning/**/codex/**, and .planning/**/*.jsonl."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..a335996ce723e1e0f519b3894b711c9052fc5840 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inspect full in-scope diff."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..a335996ce723e1e0f519b3894b711c9052fc5840 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect changed executor plans."
+    },
+    {
+      "command": "cat triggarr/models/config.py",
+      "exit_code": 0,
+      "purpose": "Inspect models, sources, and validation."
+    },
+    {
+      "command": "sed -n '480,1060p' triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Inspect surrounding settings routes."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt; rg -n 'Settings\\(|from_values|_post_settings|multi_instance_app|_form_without_4k|auth' tests/test_web.py triggarr/config.py triggarr/web/auth.py pyproject.toml",
+      "exit_code": 2,
+      "purpose": "Read harness evidence and locate related code; triggarr/web/auth.py does not exist."
+    },
+    {
+      "command": "sed -n '645,870p' triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Read form construction and save path without truncation."
+    },
+    {
+      "command": "sed -n '960,1060p' triggarr/web/routes.py; cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Inspect addition route and full harness evidence."
+    },
+    {
+      "command": "rg -n 'def _settings_to_dict|def _atomic_toml_write|settings.auth|search_lock' triggarr/web/auth.py triggarr/web/routes.py; sed -n '1000,1100p' tests/test_web.py; sed -n '4500,4547p' tests/test_web.py; rg --files -g '*python*' -g 'pyvenv.cfg' -g 'AGENTS.md' -g '*auth*'",
+      "exit_code": 0,
+      "purpose": "Locate auth locking and test helpers; initial rg reported the nonexistent auth path."
+    },
+    {
+      "command": "rg -n '_settings_to_dict|_atomic_toml_write' triggarr/web/routes.py triggarr/config.py; sed -n '870,935p' triggarr/web/routes.py; sed -n '2140,2265p' triggarr/web/routes.py; sed -n '1100,1165p' tests/test_web.py; ls -d .venv",
+      "exit_code": 0,
+      "purpose": "Trace cleanup, auth updates, and fixture configuration."
+    },
+    {
+      "command": "rg -n 'def _settings_to_dict|def _atomic_toml_write' triggarr; git status --short; git diff --check b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..a335996ce723e1e0f519b3894b711c9052fc5840",
+      "exit_code": 0,
+      "purpose": "Locate persistence helpers and check workspace/diff integrity."
+    },
+    {
+      "command": "sed -n '63,195p' triggarr/config.py; rg -n 'Settings\\(|def load_settings' triggarr/config.py; sed -n '4375,4420p' tests/test_web.py",
+      "exit_code": 0,
+      "purpose": "Inspect serialization, atomic writing, loader references, and submitted form values."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Did not independently run pytest because the sandbox is read-only and these tests write configuration and database files. Test results are attributed to the harness.",
+    "The added regression tests assert live state but do not explicitly reload persisted TOML. The auth test uses matching disk and live values, so it does not independently distinguish live-auth preservation from disk fallback.",
+    "The field-completeness test checks source-text keys rather than behavioral preservation and does not check the general-only instance-preservation branch."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

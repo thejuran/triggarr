@@ -35,6 +35,19 @@ from triggarr.models.config import APP_TYPES, GeneralConfig, InstanceConfig, Set
 from triggarr.web.routes import STATIC_DIR, router
 
 
+def _with_list_token(client, data: dict) -> dict:
+    """Add the instance-list fingerprint a freshly loaded settings page carries.
+
+    Save Settings refuses a form without it, or with one from before the
+    instance list changed (F2 stale-save check); tests that are not about that
+    check post as a current page would.
+    """
+    from triggarr.web.routes import INSTANCE_LIST_FIELD, _instance_list_token
+
+    app = client.app if hasattr(client, "app") else client._transport.app
+    return {**data, INSTANCE_LIST_FIELD: _instance_list_token(app.state.settings)}
+
+
 @pytest.fixture
 async def test_app(tmp_path):
     """Build a minimal FastAPI app with mocked state for route testing."""
@@ -198,7 +211,7 @@ def test_save_settings_writes_toml(client, test_app, tmp_path):
     """POST /settings writes TOML to config_path and redirects (303)."""
     response = client.post(
         "/settings",
-        data={
+        data=_with_list_token(client, {
             "log_level": "debug",
             "radarr__Default__url": "http://radarr:7878",
             "radarr__Default__api_key": "new-key",
@@ -215,7 +228,7 @@ def test_save_settings_writes_toml(client, test_app, tmp_path):
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303, f"Expected 303 redirect, got {response.status_code}"
@@ -233,7 +246,7 @@ def test_save_settings_preserves_existing_api_key(client, test_app, tmp_path):
     """POST /settings with empty api_key field preserves the existing key."""
     response = client.post(
         "/settings",
-        data={
+        data=_with_list_token(client, {
             "log_level": "info",
             "radarr__Default__url": "http://radarr:7878",
             "radarr__Default__api_key": "",  # Empty = keep existing
@@ -251,7 +264,7 @@ def test_save_settings_preserves_existing_api_key(client, test_app, tmp_path):
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -266,7 +279,7 @@ def test_save_settings_replaces_api_key_when_provided(client, test_app, tmp_path
     """POST /settings with new api_key value writes the new key to TOML."""
     response = client.post(
         "/settings",
-        data={
+        data=_with_list_token(client, {
             "log_level": "info",
             "radarr__Default__url": "http://radarr:7878",
             "radarr__Default__api_key": "brand-new-key",  # Explicit new key
@@ -284,7 +297,7 @@ def test_save_settings_replaces_api_key_when_provided(client, test_app, tmp_path
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -298,7 +311,7 @@ def test_save_settings_rejects_both_zero_counts(client, test_app, tmp_path):
     """POST /settings with both counts=0 for enabled app redirects without writing config."""
     response = client.post(
         "/settings",
-        data={
+        data=_with_list_token(client, {
             "log_level": "info",
             "hard_max_per_cycle": "0",
             "radarr__Default__url": "http://radarr:7878",
@@ -316,11 +329,11 @@ def test_save_settings_rejects_both_zero_counts(client, test_app, tmp_path):
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303, f"Expected 303 redirect, got {response.status_code}"
-    assert response.headers["location"].endswith("/settings")
+    assert response.headers["location"].endswith("/settings?rejected=1")
     # Config file should NOT have been written (validation rejected the request)
     assert not test_app.state.config_path.exists(), "Config should not be written when both counts are 0"
 
@@ -329,7 +342,7 @@ def test_save_settings_accepts_zero_missing_with_positive_cutoff(client, test_ap
     """POST /settings with missing=0, cutoff=5 for enabled app writes config successfully."""
     response = client.post(
         "/settings",
-        data={
+        data=_with_list_token(client, {
             "log_level": "info",
             "hard_max_per_cycle": "0",
             "radarr__Default__url": "http://radarr:7878",
@@ -347,7 +360,7 @@ def test_save_settings_accepts_zero_missing_with_positive_cutoff(client, test_ap
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303, f"Expected 303 redirect, got {response.status_code}"
@@ -706,7 +719,7 @@ def test_save_settings_with_new_fields(client, test_app):
     """POST /settings with new config fields saves them correctly (STATS-05)."""
     response = client.post(
         "/settings",
-        data={
+        data=_with_list_token(client, {
             "log_level": "info",
             "hard_max_per_cycle": "0",
             "max_history_rows": "5000",
@@ -729,7 +742,7 @@ def test_save_settings_with_new_fields(client, test_app):
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -746,7 +759,7 @@ def test_save_settings_drain_timeout_round_trip(client, test_app):
     """POST /settings with shutdown_drain_timeout persists the float value (75-02 D-03)."""
     response = client.post(
         "/settings",
-        data={
+        data=_with_list_token(client, {
             "log_level": "info",
             "hard_max_per_cycle": "0",
             "max_history_rows": "1000",
@@ -770,7 +783,7 @@ def test_save_settings_drain_timeout_round_trip(client, test_app):
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -782,7 +795,7 @@ def test_save_settings_drain_timeout_clamp_floor(client, test_app):
     """POST /settings with shutdown_drain_timeout below 1.0 clamps to 1.0 (75-02 D-03)."""
     response = client.post(
         "/settings",
-        data={
+        data=_with_list_token(client, {
             "log_level": "info",
             "hard_max_per_cycle": "0",
             "max_history_rows": "1000",
@@ -806,7 +819,7 @@ def test_save_settings_drain_timeout_clamp_floor(client, test_app):
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -868,7 +881,7 @@ def test_save_settings_propagates_write_failure(test_app, tmp_path):
          patch("triggarr.web.routes._atomic_toml_write", side_effect=OSError("disk full")):
         response = tc.post(
             "/settings",
-            data={
+            data=_with_list_token(tc, {
                 "log_level": "info",
                 "radarr__Default__url": "http://radarr:7878",
                 "radarr__Default__api_key": "test-key",
@@ -885,7 +898,7 @@ def test_save_settings_propagates_write_failure(test_app, tmp_path):
                 "sonarr__Default__search_cutoff_count": "5",
                 "sonarr__Default__missing_tag": "",
                 "sonarr__Default__cutoff_tag": "",
-            },
+            }),
             follow_redirects=False,
         )
     # The OSError should propagate (500 error)
@@ -979,7 +992,7 @@ def test_save_settings_skip_unreleased_on(client, test_app):
     """POST /settings with skip_unreleased=on saves True to config."""
     response = client.post(
         "/settings",
-        data={
+        data=_with_list_token(client, {
             "log_level": "info",
             "hard_max_per_cycle": "0",
             "max_history_rows": "1000",
@@ -1003,7 +1016,7 @@ def test_save_settings_skip_unreleased_on(client, test_app):
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -1184,7 +1197,7 @@ def test_save_settings_multi_instance(multi_client, multi_instance_app):
     """POST /settings with multi-instance form fields saves all instances to TOML."""
     response = multi_client.post(
         "/settings",
-        data={
+        data=_with_list_token(multi_client, {
             "log_level": "info",
             "hard_max_per_cycle": "0",
             "max_history_rows": "1000",
@@ -1215,7 +1228,7 @@ def test_save_settings_multi_instance(multi_client, multi_instance_app):
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -1229,7 +1242,7 @@ def test_save_settings_preserves_api_keys_multi(multi_client, multi_instance_app
     """POST /settings with empty api_key preserves existing keys for all instances."""
     response = multi_client.post(
         "/settings",
-        data={
+        data=_with_list_token(multi_client, {
             "log_level": "info",
             "hard_max_per_cycle": "0",
             "max_history_rows": "1000",
@@ -1260,7 +1273,7 @@ def test_save_settings_preserves_api_keys_multi(multi_client, multi_instance_app
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -1275,7 +1288,7 @@ def test_save_settings_tag_fields_preserved(multi_client, multi_instance_app):
     """POST /settings preserves tag field values for all instances."""
     response = multi_client.post(
         "/settings",
-        data={
+        data=_with_list_token(multi_client, {
             "log_level": "info",
             "hard_max_per_cycle": "0",
             "max_history_rows": "1000",
@@ -1305,7 +1318,7 @@ def test_save_settings_tag_fields_preserved(multi_client, multi_instance_app):
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -1320,7 +1333,7 @@ def test_save_settings_enable_disable_per_instance(multi_client, multi_instance_
     """POST /settings handles enable/disable per instance (checkbox on/off)."""
     response = multi_client.post(
         "/settings",
-        data={
+        data=_with_list_token(multi_client, {
             "log_level": "info",
             "hard_max_per_cycle": "0",
             "max_history_rows": "1000",
@@ -1351,7 +1364,7 @@ def test_save_settings_enable_disable_per_instance(multi_client, multi_instance_
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -1760,10 +1773,12 @@ async def test_general_settings_save_during_removal_write_does_not_resurrect_rem
     the settings file must not bring the removed instance back.
 
     Sequence: the removal holds search_lock with its writer paused; the
-    settings save (log_level only, so every instance is preserved from the
-    current settings) queues on the lock; the writer is released. Afterwards
-    the removed instance is absent from the settings file, live settings, the
-    client registry and the scheduler.
+    settings save (log_level only, rendered while 4K still existed) queues on
+    the lock; the writer is released. The save is refused as stale under the
+    lock (F2: its instance-list fingerprint predates the removal), so it never
+    rebuilds settings at all. Afterwards the removed instance is absent from
+    the settings file, live settings, the client registry and the scheduler,
+    and the save changed nothing.
     """
     import threading
     import tomllib
@@ -1803,7 +1818,7 @@ async def test_general_settings_save_during_removal_write_does_not_resurrect_rem
                 assert writer_started.is_set(), "the removal's settings write must be in progress"
                 assert "4K" in multi_instance_app.state.settings.radarr
 
-                save = asyncio.create_task(ac.post("/settings", data={"log_level": "info"}))
+                save = asyncio.create_task(ac.post("/settings", data=_with_list_token(ac, {"log_level": "debug"})))
                 for _ in range(2000):
                     if len(getattr(lock, "_waiters", None) or ()) == 1:
                         break
@@ -1820,10 +1835,13 @@ async def test_general_settings_save_during_removal_write_does_not_resurrect_rem
 
     assert removal_response.status_code == 303
     assert save_response.status_code == 303
+    assert save_response.headers["location"].endswith("/settings?stale=1")
+    assert write_count == 1, "the refused save must not write the settings file"
 
     on_disk = tomllib.loads(multi_instance_app.state.config_path.read_text())
     assert "4K" not in on_disk["radarr"]
     assert "Default" in on_disk["radarr"]
+    assert on_disk["general"]["log_level"] == "info"
 
     live = multi_instance_app.state.settings.radarr
     assert "4K" not in live
@@ -3311,7 +3329,7 @@ def test_save_settings_preserves_non_edited_instances(test_app, tmp_path):
     with TestClient(test_app) as tc:
         response = tc.post(
             "/settings",
-            data={
+            data=_with_list_token(tc, {
                 "log_level": "info",
                 "hard_max_per_cycle": "0",
                 "max_history_rows": "1000",
@@ -3343,7 +3361,7 @@ def test_save_settings_preserves_non_edited_instances(test_app, tmp_path):
                 "sonarr__Default__search_cutoff_count": "5",
                 "sonarr__Default__missing_tag": "",
                 "sonarr__Default__cutoff_tag": "",
-            },
+            }),
             follow_redirects=False,
         )
     assert response.status_code == 303
@@ -3388,7 +3406,7 @@ def test_save_settings_preserves_tag_fields(test_app, tmp_path):
     with TestClient(test_app) as tc:
         response = tc.post(
             "/settings",
-            data={
+            data=_with_list_token(tc, {
                 "log_level": "info",
                 "radarr__Default__url": "http://radarr:7878",
                 "radarr__Default__api_key": "",
@@ -3414,7 +3432,7 @@ def test_save_settings_preserves_tag_fields(test_app, tmp_path):
                 "sonarr__Default__search_cutoff_count": "5",
                 "sonarr__Default__missing_tag": "",
                 "sonarr__Default__cutoff_tag": "",
-            },
+            }),
             follow_redirects=False,
         )
     assert response.status_code == 303
@@ -3454,7 +3472,7 @@ def test_save_settings_preserves_id_with_instance_fields(test_app, tmp_path):
     with TestClient(test_app) as tc:
         response = tc.post(
             "/settings",
-            data={
+            data=_with_list_token(tc, {
                 "log_level": "info",
                 "radarr__Default__url": "http://radarr:7878",
                 "radarr__Default__api_key": "",
@@ -3472,7 +3490,7 @@ def test_save_settings_preserves_id_with_instance_fields(test_app, tmp_path):
                 "sonarr__Default__search_cutoff_count": "5",
                 "sonarr__Default__missing_tag": "",
                 "sonarr__Default__cutoff_tag": "",
-            },
+            }),
             follow_redirects=False,
         )
     assert response.status_code == 303
@@ -3511,7 +3529,7 @@ def test_save_settings_preserves_id_without_instance_fields(test_app, tmp_path):
     with TestClient(test_app) as tc:
         response = tc.post(
             "/settings",
-            data={"log_level": "info"},
+            data=_with_list_token(tc, {"log_level": "info"}),
             follow_redirects=False,
         )
     assert response.status_code == 303
@@ -3526,8 +3544,12 @@ def test_save_settings_preserves_id_without_instance_fields(test_app, tmp_path):
     assert test_app.state.settings.sonarr["Default"].id == sonarr_id
 
 
-def test_save_settings_new_form_instance_gets_id(test_app, tmp_path):
-    """A sonarr instance name submitted via form but absent from current settings gets a fresh id (ATTR-03)."""
+def test_save_settings_refuses_form_naming_unknown_instance(test_app, tmp_path):
+    """A form naming an instance absent from current settings is refused, never created.
+
+    New instances come only from Add Instance and its name checks (F2 review round 2,
+    owner decision 2026-11-29); the settings page never submits an unknown name.
+    """
     sonarr_id = "b" * 32
     test_app.state.settings = Settings(
         general=GeneralConfig(skip_unreleased=True, tracking_delay_seconds=90),
@@ -3543,7 +3565,7 @@ def test_save_settings_new_form_instance_gets_id(test_app, tmp_path):
     with TestClient(test_app) as tc:
         response = tc.post(
             "/settings",
-            data={
+            data=_with_list_token(tc, {
                 "log_level": "info",
                 "sonarr__Default__url": "http://sonarr:8989",
                 "sonarr__Default__api_key": "",
@@ -3561,20 +3583,14 @@ def test_save_settings_new_form_instance_gets_id(test_app, tmp_path):
                 "sonarr__NewOne__search_cutoff_count": "5",
                 "sonarr__NewOne__missing_tag": "",
                 "sonarr__NewOne__cutoff_tag": "",
-            },
+            }),
             follow_redirects=False,
         )
     assert response.status_code == 303
-
-    import tomllib
-    with open(test_app.state.config_path, "rb") as f:
-        written = tomllib.load(f)
-
-    assert written["sonarr"]["Default"]["id"] == sonarr_id
-    new_id = written["sonarr"]["NewOne"]["id"]
-    assert re.fullmatch(r"[0-9a-f]{32}", new_id)
-    assert new_id != sonarr_id
-    assert test_app.state.settings.sonarr["NewOne"].id == new_id
+    assert response.headers["location"].endswith("/settings?rejected=1")
+    assert "NewOne" not in test_app.state.settings.sonarr
+    assert test_app.state.settings.sonarr["Default"].id == sonarr_id
+    assert not test_app.state.config_path.exists()
 
 
 def test_save_settings_uses_atomic_toml_write(test_app, tmp_path):
@@ -3584,7 +3600,7 @@ def test_save_settings_uses_atomic_toml_write(test_app, tmp_path):
          patch("triggarr.web.routes.os.chmod"):
         tc.post(
             "/settings",
-            data={
+            data=_with_list_token(tc, {
                 "log_level": "info",
                 "radarr__Default__url": "http://radarr:7878",
                 "radarr__Default__api_key": "test-key",
@@ -3601,7 +3617,7 @@ def test_save_settings_uses_atomic_toml_write(test_app, tmp_path):
                 "sonarr__Default__search_cutoff_count": "5",
                 "sonarr__Default__missing_tag": "",
                 "sonarr__Default__cutoff_tag": "",
-            },
+            }),
             follow_redirects=False,
         )
     mock_write.assert_called_once()
@@ -3613,7 +3629,7 @@ def test_save_settings_skip_unreleased_off(client, test_app):
     """POST /settings WITHOUT skip_unreleased in form data saves False."""
     response = client.post(
         "/settings",
-        data={
+        data=_with_list_token(client, {
             "log_level": "info",
             "hard_max_per_cycle": "0",
             "max_history_rows": "1000",
@@ -3637,7 +3653,7 @@ def test_save_settings_skip_unreleased_off(client, test_app):
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -3658,7 +3674,7 @@ def test_save_settings_creates_state_for_new_instance(client, test_app, tmp_path
 
     response = client.post(
         "/settings",
-        data={
+        data=_with_list_token(client, {
             "log_level": "info",
             "hard_max_per_cycle": "0",
             "max_history_rows": "1000",
@@ -3681,7 +3697,7 @@ def test_save_settings_creates_state_for_new_instance(client, test_app, tmp_path
             "sonarr__Default__search_cutoff_count": "5",
             "sonarr__Default__missing_tag": "",
             "sonarr__Default__cutoff_tag": "",
-        },
+        }),
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -3701,7 +3717,7 @@ def test_save_settings_persists_state_to_disk(client, test_app, tmp_path):
     with patch("triggarr.web.routes.save_state") as mock_save:
         response = client.post(
             "/settings",
-            data={
+            data=_with_list_token(client, {
                 "log_level": "info",
                 "hard_max_per_cycle": "0",
                 "max_history_rows": "1000",
@@ -3724,7 +3740,7 @@ def test_save_settings_persists_state_to_disk(client, test_app, tmp_path):
                 "sonarr__Default__search_cutoff_count": "5",
                 "sonarr__Default__missing_tag": "",
                 "sonarr__Default__cutoff_tag": "",
-            },
+            }),
             follow_redirects=False,
         )
     assert response.status_code == 303
@@ -4059,8 +4075,8 @@ async def test_concurrent_settings_save_serialized(test_app, tmp_path):
             base_url="http://test",
         ) as ac:
             r1, r2 = await asyncio.gather(
-                ac.post("/settings", data=form_a, follow_redirects=False),
-                ac.post("/settings", data=form_b, follow_redirects=False),
+                ac.post("/settings", data=_with_list_token(ac, form_a), follow_redirects=False),
+                ac.post("/settings", data=_with_list_token(ac, form_b), follow_redirects=False),
             )
 
     assert r1.status_code == 303, f"First request status={r1.status_code} body={r1.text[:200]}"
@@ -4427,7 +4443,7 @@ def test_save_settings_invalidates_changed_instance_cache(multi_client, multi_in
     # Change the 4K instance's missing_tag -> only its entry should be popped.
     response = multi_client.post(
         "/settings",
-        data=_multi_form_data(radarr__4K__missing_tag="changed-tag"),
+        data=_with_list_token(multi_client, _multi_form_data(radarr__4K__missing_tag="changed-tag")),
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -4447,7 +4463,7 @@ def test_save_settings_preserves_unchanged_instance_cache(multi_client, multi_in
     # Change ONLY 4K's missing_tag; Default is submitted unchanged.
     response = multi_client.post(
         "/settings",
-        data=_multi_form_data(radarr__4K__missing_tag="changed-tag"),
+        data=_with_list_token(multi_client, _multi_form_data(radarr__4K__missing_tag="changed-tag")),
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -4489,7 +4505,7 @@ def test_save_settings_form_removal_invalidates_tag_cache(multi_client, multi_in
         if key.startswith("radarr__4K__"):
             del data[key]
 
-    response = multi_client.post("/settings", data=data, follow_redirects=False)
+    response = multi_client.post("/settings", data=_with_list_token(multi_client, data), follow_redirects=False)
     assert response.status_code == 303
 
     assert ("radarr", "4K") not in multi_instance_app.state.tag_cache, (
@@ -4520,7 +4536,7 @@ def _form_without_4k(**overrides) -> dict:
 
 async def _post_settings(app, data: dict):
     async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        return await ac.post("/settings", data=data)
+        return await ac.post("/settings", data=_with_list_token(ac, data))
 
 
 def _buffered(level: str) -> list[str]:
@@ -4542,6 +4558,292 @@ async def test_save_settings_form_removal_closes_out_pending_searches(multi_inst
         assert (outcome, detail) == ("instance_removed", "instance removed")
         assert resolved_at is not None
     assert await _still_pending(db, kept)
+
+
+async def test_save_settings_form_removal_survives_toml_source_merge(multi_instance_app, tmp_path, monkeypatch):
+    """A form-omitted instance is removed even when the config file on disk still lists it.
+
+    Regression for Phase 90 UAT finding F2 (production, 2026-11-29): Settings is a
+    pydantic-settings model whose sources include the TOML file, so building it from
+    the form's dict deep-merged the file's instance tables back in and the omitted
+    instance survived the save. The other tests miss this because Settings reads a
+    CONFIG_PATH that does not exist under test.
+    """
+    from triggarr.models.config import Settings
+    from triggarr.web.routes import _atomic_toml_write, _settings_to_dict
+
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    on_disk = tmp_path / "triggarr.toml"
+    _atomic_toml_write(on_disk, _settings_to_dict(app.state.settings))
+    monkeypatch.setitem(Settings.model_config, "toml_file", on_disk)
+    db = app.state.db
+    removed = await _seed_rows(db, "Radarr", "sid-4k", name="4K")
+
+    response = await _post_settings(app, _form_without_4k())
+
+    assert response.status_code == 303
+    assert "4K" not in app.state.settings.radarr
+    for outcome, _detail, _resolved_at in await _row_states(db, removed):
+        assert outcome == "instance_removed"
+
+
+async def test_save_settings_keeps_auth_section(multi_instance_app, tmp_path, monkeypatch):
+    """Save Settings never submits [auth]; the live auth settings must survive the save.
+
+    Before the F2 fix the config-file merge silently refilled [auth] from disk; building
+    settings from the form alone must carry the live auth section over explicitly.
+    """
+    from triggarr.models.config import AuthConfig, Settings
+    from triggarr.web.routes import _atomic_toml_write, _settings_to_dict
+
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    auth = AuthConfig(
+        method="Forms",
+        username="owner",
+        password_hash=SecretStr("hash-value"),
+        api_key=SecretStr("a" * 32),
+        session_secret=SecretStr("s" * 64),
+    )
+    app.state.settings.auth = auth
+    on_disk = tmp_path / "triggarr.toml"
+    _atomic_toml_write(on_disk, _settings_to_dict(app.state.settings))
+    monkeypatch.setitem(Settings.model_config, "toml_file", on_disk)
+
+    response = await _post_settings(app, _form_without_4k())
+
+    assert response.status_code == 303
+    saved = app.state.settings.auth
+    assert (saved.method, saved.username) == ("Forms", "owner")
+    assert saved.password_hash.get_secret_value() == "hash-value"
+    assert saved.api_key.get_secret_value() == "a" * 32
+    assert saved.session_secret.get_secret_value() == "s" * 64
+
+
+async def test_save_settings_builds_every_model_field(multi_instance_app, monkeypatch):
+    """A save hands from_values every section and field, on both instance branches.
+
+    Settings.from_values does not merge the config file back in (F2 fix), so a field
+    the form path forgets would silently reset to its default on every save. Radarr
+    goes through the submitted-fields branch; Sonarr has no fields in this form, so
+    it goes through the preserve-existing branch.
+    """
+    from triggarr.models.config import GeneralConfig, InstanceConfig, Settings
+
+    captured: list[dict] = []
+    real_from_values = Settings.from_values.__func__
+
+    def spy(cls, data, **kwargs):
+        captured.append(data)
+        return real_from_values(cls, data, **kwargs)
+
+    monkeypatch.setattr(Settings, "from_values", classmethod(spy))
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    sonarr_before = dict(app.state.settings.sonarr)
+    assert sonarr_before
+    form = {key: value for key, value in _multi_form_data().items() if not key.startswith("sonarr__")}
+
+    response = await _post_settings(app, form)
+
+    assert response.status_code == 303
+    (data,) = captured
+    assert set(data) == set(Settings.model_fields)
+    assert set(data["general"]) == set(GeneralConfig.model_fields)
+    assert data["radarr"]
+    for cfg in data["radarr"].values():
+        assert set(cfg) == set(InstanceConfig.model_fields)
+    assert data["sonarr"] == sonarr_before
+    assert app.state.settings.sonarr == sonarr_before
+
+
+async def test_save_settings_refuses_form_from_before_an_instance_was_added(multi_instance_app):
+    """F2 (owner decision 2026-11-29): a tab loaded before "Spare" was added cannot save.
+
+    Nothing is written, Spare stays, and the page is asked to reload.
+    """
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        stale_form = _with_list_token(ac, _multi_form_data(page_size="25"))
+        added = await ac.post(
+            "/api/instance/add", data={"app_name": "radarr", "instance_name": "Spare"}, follow_redirects=False
+        )
+        assert added.status_code == 303
+        config_before = app.state.config_path.read_bytes()
+
+        response = await ac.post("/settings", data=stale_form, follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"].endswith("/settings?stale=1")
+    assert "Spare" in app.state.settings.radarr
+    assert app.state.settings.general.page_size != 25
+    assert app.state.config_path.read_bytes() == config_before
+
+
+async def test_save_settings_refuses_form_from_before_an_instance_was_removed(multi_instance_app):
+    """A tab that still shows a removed instance cannot bring it back by saving."""
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        stale_form = _with_list_token(ac, _multi_form_data())
+        removed = await ac.post("/api/instance/remove/radarr/4K", follow_redirects=False)
+        assert removed.status_code == 303
+        config_before = app.state.config_path.read_bytes()
+
+        response = await ac.post("/settings", data=stale_form, follow_redirects=False)
+
+    assert response.headers["location"].endswith("/settings?stale=1")
+    assert "4K" not in app.state.settings.radarr
+    assert app.state.config_path.read_bytes() == config_before
+
+
+async def test_save_settings_refuses_form_without_instance_list_token(multi_instance_app):
+    """A form with no fingerprint (e.g. a page loaded before this check existed) is stale."""
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    assert not app.state.config_path.exists()
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        response = await ac.post("/settings", data=_multi_form_data(page_size="25"), follow_redirects=False)
+
+    assert response.headers["location"].endswith("/settings?stale=1")
+    assert app.state.settings.general.page_size != 25
+    assert not app.state.config_path.exists()
+
+
+@pytest.mark.parametrize("token", ["é" * 64, "0" * 64, ""], ids=["non-ascii", "wrong-hex", "empty"])
+async def test_save_settings_refuses_malformed_or_wrong_instance_list_token(multi_instance_app, token):
+    """Any token other than the current fingerprint is refused with the notice, never a 500."""
+    from triggarr.web.routes import INSTANCE_LIST_FIELD
+
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        response = await ac.post(
+            "/settings", data={**_multi_form_data(page_size="25"), INSTANCE_LIST_FIELD: token}, follow_redirects=False
+        )
+
+    assert response.status_code == 303
+    assert response.headers["location"].endswith("/settings?stale=1")
+    assert app.state.settings.general.page_size != 25
+    assert not app.state.config_path.exists()
+
+
+def _instance_fields(app_name: str, inst_name: str, url: str) -> dict:
+    prefix = f"{app_name}__{inst_name}__"
+    return {
+        f"{prefix}url": url,
+        f"{prefix}api_key": "",
+        f"{prefix}enabled": "on",
+        f"{prefix}search_interval": "30",
+        f"{prefix}search_missing_count": "5",
+        f"{prefix}search_cutoff_count": "5",
+        f"{prefix}missing_tag": "",
+        f"{prefix}cutoff_tag": "",
+    }
+
+
+@pytest.mark.parametrize("names", [("Movies_",), ("Movies", "Movies_")], ids=["trailing-underscore", "both"])
+async def test_save_settings_parses_instance_names_ending_in_underscore(multi_instance_app, names):
+    """F2 round 3 CR-01: "Movies_" renders as radarr__Movies___url; it must parse as Movies_, not Movies.
+
+    Alone, a left-to-right split refused every save (unknown "Movies"); next to "Movies" it
+    folded Movies_'s fields into Movies and silently deleted Movies_.
+    """
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        for name in names:
+            added = await ac.post(
+                "/api/instance/add", data={"app_name": "radarr", "instance_name": name}, follow_redirects=False
+            )
+            assert added.status_code == 303
+        form = _multi_form_data()
+        for name in names:
+            form.update(_instance_fields("radarr", name, f"http://{name.lower().rstrip('_')}-{len(name)}:7878"))
+        response = await ac.post("/settings", data=_with_list_token(ac, form), follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"].endswith("/settings")
+    for name in names:
+        assert app.state.settings.radarr[name].url == f"http://{name.lower().rstrip('_')}-{len(name)}:7878"
+
+
+async def test_save_settings_keeps_instance_with_empty_name(multi_instance_app):
+    """A hand-edited [radarr.""] instance renders as radarr____url and must survive a save.
+
+    F2 round 4 WR-01: dropping keys with an empty instance name silently deleted it.
+    """
+    from triggarr.models.config import InstanceConfig
+
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    app.state.settings.radarr[""] = InstanceConfig(url="http://blank:7878", api_key="k", enabled=False, id="sid-blank")
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        form = {**_multi_form_data(), **_instance_fields("radarr", "", "http://blank-edited:7878")}
+        response = await ac.post("/settings", data=_with_list_token(ac, form), follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"].endswith("/settings")
+    assert app.state.settings.radarr[""].url == "http://blank-edited:7878"
+    assert app.state.settings.radarr[""].id == "sid-blank"
+
+
+async def test_save_settings_rejected_value_shows_notice(multi_instance_app):
+    """A save whose values are rejected (here an invalid URL) redirects to the fixed rejected notice."""
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        response = await ac.post(
+            "/settings",
+            data=_with_list_token(ac, _multi_form_data(radarr__Default__url="ftp://radarr:7878")),
+            follow_redirects=False,
+        )
+        page = await ac.get("/settings?rejected=1")
+        plain = await ac.get("/settings")
+
+    assert response.headers["location"].endswith("/settings?rejected=1")
+    assert app.state.settings.radarr["Default"].url == "http://radarr:7878"
+    assert "A submitted value was rejected" in page.text
+    assert "A submitted value was rejected" not in plain.text
+
+
+def test_settings_page_carries_instance_list_token_and_stale_notice(multi_instance_app):
+    from triggarr.web.routes import _instance_list_token
+
+    with TestClient(multi_instance_app) as tc:
+        page = tc.get("/settings")
+        notice = tc.get("/settings?stale=1")
+
+    token = _instance_list_token(multi_instance_app.state.settings)
+    assert f'name="instance_list_token" value="{token}"' in page.text
+    assert "Settings not saved" not in page.text
+    assert "Settings not saved" in notice.text
+    assert f'value="{token}"' in notice.text
+
+
+async def test_add_instance_does_not_merge_config_file(multi_instance_app, tmp_path, monkeypatch):
+    """Add Instance builds from live settings only: an instance only the class-level file lists stays out."""
+    from triggarr.models.config import Settings
+    from triggarr.web.routes import _atomic_toml_write, _settings_to_dict
+
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    on_disk_data = _settings_to_dict(app.state.settings)
+    on_disk_data["radarr"]["Ghost"] = {**on_disk_data["radarr"]["Default"], "id": "sid-ghost"}
+    on_disk = tmp_path / "class-level.toml"
+    _atomic_toml_write(on_disk, on_disk_data)
+    monkeypatch.setitem(Settings.model_config, "toml_file", on_disk)
+
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        response = await ac.post(
+            "/api/instance/add", data={"app_name": "radarr", "instance_name": "Anime"}, follow_redirects=False
+        )
+
+    assert response.status_code == 303
+    assert "Anime" in app.state.settings.radarr
+    assert "Ghost" not in app.state.settings.radarr
 
 
 async def test_save_settings_form_removal_close_out_failure_still_saves(multi_instance_app):
@@ -4920,11 +5222,11 @@ def _omission_form() -> dict:
 
 
 def _save_omission_holder(ac):
-    return ac.post("/settings", data=_omission_form(), follow_redirects=False)
+    return ac.post("/settings", data=_with_list_token(ac, _omission_form()), follow_redirects=False)
 
 
 def _save_unchanged_holder(ac):
-    return ac.post("/settings", data=_multi_form_data(page_size="25"), follow_redirects=False)
+    return ac.post("/settings", data=_with_list_token(ac, _multi_form_data(page_size="25")), follow_redirects=False)
 
 
 _REMOVAL_HOLDERS = [

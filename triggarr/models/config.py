@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import parse_qsl, urlparse
 
 from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
@@ -237,3 +237,43 @@ class Settings(BaseSettings):
             init_settings,
             TomlConfigSettingsSource(settings_cls),
         )
+
+    @classmethod
+    def from_values(cls, data: dict[str, Any], *, partial: bool = False) -> Settings:
+        """Validate settings from the given values only, without merging the TOML file in.
+
+        ``Settings(**data)`` also reads the class-level config file and deep-merges
+        it, so an instance the caller left out but the file still lists comes back
+        (Phase 90 UAT finding F2: Save Settings could not drop an instance). Use
+        this, never ``Settings(**data)``, to build settings from any dict.
+
+        Settings assembled in memory (``partial=False``, the default) must name
+        every section: a missing one raises ``ValueError`` instead of silently
+        becoming its default -- a dropped ``auth`` would otherwise wipe the
+        login and reopen first-run setup. Pass ``partial=True`` only for a
+        parsed config file, where an absent section legitimately means its
+        default.
+        """
+        missing = set(cls.model_fields) - set(data)
+        if missing and not partial:
+            msg = f"Settings.from_values: missing section(s) {sorted(missing)}"
+            raise ValueError(msg)
+        validated = _InMemorySettings(**data)
+        return cls.model_construct(_fields_set=validated.model_fields_set, **dict(validated))
+
+
+class _InMemorySettings(Settings):
+    """Settings validated from the given values only (no config-file source)."""
+
+    model_config = {"toml_file": None}
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return (init_settings,)
