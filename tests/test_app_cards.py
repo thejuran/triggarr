@@ -1553,13 +1553,31 @@ def test_card_unconfirmed_legacy_record_without_keys_renders_as_before(client, t
     assert "unconfirmed" not in text
 
 
-def test_card_unconfirmed_plus_failure_keeps_failure_label(client, test_app):
+def test_card_unconfirmed_plus_failure_says_details(client, test_app):
     text = _render_unconfirmed_card(
         client, test_app, grade="partial", accepted=1, failed=1, unconfirmed=1,
         failure_reasons=[{"reason": "HTTP 500", "count": 1}],
         unconfirmed_reasons=[{"reason": "request timeout", "count": 1}],
     )
-    assert _summary_text(text) == "Show 2 failure reasons"
+    assert _summary_text(text) == "Show 2 details"
+    assert "HTTP 500" in text
+    assert "Search command to Radarr unconfirmed (request timeout)" in text
+
+
+def test_card_unconfirmed_plus_fetch_failure_says_details(client, test_app):
+    text = _render_unconfirmed_card(
+        client, test_app, grade="partial", accepted=0, failed=0, unconfirmed=1, fetch_error="HTTP 500",
+        unconfirmed_reasons=[{"reason": "request timeout", "count": 1}],
+    )
+    assert _summary_text(text) == "Show 2 details"
+
+
+def test_card_failure_only_cycle_keeps_failure_reasons_label(client, test_app):
+    text = _render_unconfirmed_card(
+        client, test_app, grade="failed", accepted=0, failed=2, unconfirmed=0,
+        failure_reasons=[{"reason": "HTTP 400", "count": 2}],
+    )
+    assert _summary_text(text) == "Show 1 failure reason"
 
 
 def test_card_unconfirmed_tampered_failed_grade_keeps_failure_label(client, test_app):
