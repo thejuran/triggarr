@@ -337,7 +337,11 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
 **Success Criteria** (what must be TRUE):
   1. A search command whose request may have reached the *arr app (the response timed out or the connection dropped after sending) is never automatically resent; a command that provably never left Triggarr is still retried, and read requests keep their existing retry.
   2. A search command with unknown delivery is recorded as "unconfirmed" — distinct from accepted and failed — in the cycle result and in search history.
-  3. Unconfirmed commands never grade a cycle Failed; a cycle containing any unconfirmed command grades Partial at worst. Unconfirmed delivery alone does not advance or reset the consecutive-failure counter. In cycles containing unconfirmed commands, when none were confirmed accepted, server-error responses (5xx) or confirmed queue configuration/data failures advance the counter; otherwise it remains unchanged. Timeouts and dropped connections alone remain neutral. Cycles without unconfirmed commands retain existing behavior.
+  3. Unconfirmed commands never grade a cycle Failed; a cycle containing any unconfirmed command grades Partial at worst. Unconfirmed delivery alone does not advance or reset the consecutive-failure counter. For cycles containing unconfirmed commands:
+     - If any command was confirmed accepted, reset the counter.
+     - If none was confirmed accepted, advance the counter if there were confirmed command failures (including explicit rejections such as HTTP 400), server-error responses (5xx), or confirmed queue configuration/data failures.
+     - Otherwise, leave the counter unchanged.
+     Timeouts and dropped connections alone remain neutral. Cycles without unconfirmed commands retain existing behavior.
   4. The instance card shows how many commands in the last cycle were unconfirmed.
   5. An item whose search command was unconfirmed counts as attempted for queue ordering, and the documentation states plainly that a duplicate search is made unlikely (not impossible) and that an unconfirmed command may or may not have run.
 **Plans**: 7 plans in 7 waves (one plan per wave, run strictly in order in a single working tree)

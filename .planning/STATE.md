@@ -4,14 +4,14 @@ milestone: v2.14
 milestone_name: Reliability
 status: "Phase 91 in review — PR being prepared"
 stopped_at: "Phase 91 executed (7/7 plans), reviewed (final round clean under the stopping rule), verified and UAT passed (2/2); DELIV-04 reworded to owner decision D-18 (2026-11-30); milestone audit gaps_found (Phase 92 not started); branch being pushed for the phase PR"
-last_updated: "2026-11-30T20:15:00.000Z"
+last_updated: "2026-11-30T21:00:00.000Z"
 last_activity: 2026-11-30 -- v2.14 milestone audit (gaps_found); DELIV-04 reworded; planning records corrected
 progress:
-  total_phases: 7
-  completed_phases: 5
+  total_phases: 6
+  completed_phases: 4
   total_plans: 22
   completed_plans: 22
-  percent: 71
+  percent: 67
 ---
 
 # Project State
@@ -87,7 +87,7 @@ Per-plan metrics through v2.12 are archived in [STATE history](milestones/STATE-
 
 ### Decisions
 
-- 2026-11-30 (milestone audit, owner): DELIV-04 and Phase 91 success criterion 3 reworded to decision D-18: unconfirmed delivery alone neither advances nor resets the consecutive-failure counter; in cycles with unconfirmed commands and none confirmed accepted, 5xx replies or confirmed queue configuration/data failures advance it, otherwise it is unchanged; timeouts and dropped connections alone stay neutral; cycles without unconfirmed commands keep existing behavior. Owner also directed: no new unrestricted /deep-review for the documentation-only follow-up; push Phase 91 and open its PR; complete Phase 90's validation; proceed with Phase 92; keep v2.14 open until the re-run audit passes.
+- 2026-11-30 (milestone audit, owner): DELIV-04 and Phase 91 success criterion 3 reworded to decision D-18 (amended the same day after the PR #68 BM review found two omitted cases): unconfirmed delivery alone neither advances nor resets the consecutive-failure counter; in cycles with unconfirmed commands, any confirmed-accepted command resets it; with none accepted, confirmed command failures (including explicit rejections such as HTTP 400), 5xx replies or confirmed queue configuration/data failures advance it, otherwise it is unchanged; timeouts and dropped connections alone stay neutral; cycles without unconfirmed commands keep existing behavior. Owner also directed: no new unrestricted /deep-review for the documentation-only follow-up; push Phase 91 and open its PR; complete Phase 90's validation; proceed with Phase 92; keep v2.14 open until the re-run audit passes.
 - 2026-11-15 (Phase 87 deep review close-out, owner): dismissed the record-keeping Warning (planning record corrected in `9648de06`); deferred the cancelled-removal Needs-verification item and the missing bad-instance-URL Save test to the maintenance backlog.
 - 2026-11-15 (Phase 87 deep review, owner): the general-only Save Settings case is fixed in Phase 87 after all (`7a92e735`), superseding "Save Settings stays in the backlog" for that case only. Reason: the deep review showed this phase introduced it (a general-only Save overlapping a removal kept the instance removed at `3cede400` and brought it back at `821c8922`); the earlier statement that the phase did not create or widen the Save Settings problem was true only for a Save carrying instance fields, the one case tested at the time. The full-form stale-page case stays in the maintenance backlog.
 - 2026-11-15 (Phase 87 review, owner): fix round 1 for the first review's warnings; Codex F001 at `f099c6a8` (Add Instance during a removal save) fixed in Phase 87; Save Settings' stale-snapshot behavior stays in the maintenance backlog (it predates the phase; proposed design recorded there); stopping rule after fix round 2: only critical or warning findings are fixed, minor items go to the backlog; Codex F001 at `0cb0f12e` (removal cancelled mid-save) goes to the backlog, to be fixed once for all settings routes. See 87-REVIEW.md, 87-REVIEW-FIX.md and `.planning/backlog/MAINTENANCE.md`.
