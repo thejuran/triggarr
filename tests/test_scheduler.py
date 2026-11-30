@@ -3918,18 +3918,85 @@ async def test_failure_counter_stays_zero_after_all_unconfirmed_cycle(tmp_path):
     assert app.state.search_failures["radarr_Default_search"] == 0
 
 
-async def test_failure_counter_resets_on_all_unconfirmed_cycle_after_failed(tmp_path):
-    app, job = _build_fake_cycle_app(tmp_path)
+def _tally_cycle(*, accepted: int = 0, failed: int = 0, unconfirmed: int = 0):
+    """Fake cycle whose last_cycle record is built by a real CycleTally with the given command outcomes."""
+    from triggarr.search.outcome import CycleTally
+
+    async def _cycle(client, state, instance_name, instance_config, settings, db, *, get_tags_fn=None):
+        tally = CycleTally()
+        for _ in range(accepted):
+            tally.record_accepted()
+        for _ in range(failed):
+            tally.record_failed("HTTP 400")
+        for _ in range(unconfirmed):
+            tally.record_unconfirmed("request timeout")
+        ist = state["radarr"][instance_name]
+        ist["connected"] = True
+        ist["last_cycle"] = tally.to_record(active_queues=["missing"], finished_at="2026-01-01T00:00:00Z")
+        return state
+
+    return _cycle
+
+
+async def _run_jobs(app, job, cycles):
     with (
         patch("triggarr.search.scheduler.run_tracking_check", new=AsyncMock(return_value=_NO_TRACKING_RESULT)),
         patch("triggarr.search.scheduler.save_state", new=MagicMock()),
     ):
-        with patch("triggarr.search.scheduler.run_radarr_cycle", new=_fake_cycle("failed")):
-            await job()
-        with patch("triggarr.search.scheduler.run_radarr_cycle", new=_fake_cycle("failed")):
-            await job()
-        assert app.state.search_failures["radarr_Default_search"] == 2
-        with patch("triggarr.search.scheduler.run_radarr_cycle", new=_unconfirmed_only_cycle()):
-            await job()
+        for cycle in cycles:
+            with patch("triggarr.search.scheduler.run_radarr_cycle", new=cycle):
+                await job()
+    return app.state.triggarr_state["radarr"]["Default"]["last_cycle"]["grade"]
 
+
+async def test_all_unconfirmed_cycle_leaves_failure_counter_unchanged(tmp_path):
+    """D-18(a): all unconfirmed, none accepted, no failures -> Partial; counter neither increments nor resets."""
+    app, job = _build_fake_cycle_app(tmp_path)
+    grade = await _run_jobs(app, job, [_fake_cycle("failed"), _fake_cycle("failed"), _unconfirmed_only_cycle()])
+
+    assert grade == "partial"
+    assert app.state.search_failures["radarr_Default_search"] == 2
+
+
+async def test_failed_plus_unconfirmed_cycle_advances_failure_counter(tmp_path):
+    """D-18(b): confirmed failures plus unconfirmed, none accepted -> Partial, counter advances like Failed."""
+    app, job = _build_fake_cycle_app(tmp_path)
+    grade = await _run_jobs(app, job, [_tally_cycle(failed=2, unconfirmed=1), _tally_cycle(failed=1, unconfirmed=3)])
+
+    assert grade == "partial"
+    assert app.state.search_failures["radarr_Default_search"] == 2
+
+
+async def test_failed_plus_unconfirmed_cycles_escalate_at_threshold(tmp_path):
+    """D-18(b): enough failed+unconfirmed cycles trip the max_consecutive_failures escalation."""
+    app, job = _build_fake_cycle_app(tmp_path, max_consecutive_failures=3)
+    messages: list[tuple[str, str]] = []
+    sink_id = logger.add(lambda m: messages.append((m.record["level"].name, m.record["message"])), level="WARNING")
+    try:
+        await _run_jobs(app, job, [_tally_cycle(failed=1, unconfirmed=1)] * 3)
+    finally:
+        logger.remove(sink_id)
+
+    assert app.state.search_failures["radarr_Default_search"] == 3
+    assert any(level == "ERROR" and "(3/3)" in text for level, text in messages)
+    assert not any(level == "ERROR" and "(2/3)" in text for level, text in messages)
+
+
+async def test_accepted_with_failed_and_unconfirmed_resets_failure_counter(tmp_path):
+    """D-18(c): at least one confirmed accepted -> the existing reset policy applies."""
+    app, job = _build_fake_cycle_app(tmp_path)
+    grade = await _run_jobs(
+        app, job, [_fake_cycle("failed"), _fake_cycle("failed"), _tally_cycle(accepted=1, failed=1, unconfirmed=1)]
+    )
+
+    assert grade == "partial"
     assert app.state.search_failures["radarr_Default_search"] == 0
+
+
+async def test_failed_cycle_without_unconfirmed_still_increments_counter(tmp_path):
+    """Control: a plain Failed cycle with no unconfirmed commands behaves exactly as before."""
+    app, job = _build_fake_cycle_app(tmp_path)
+    grade = await _run_jobs(app, job, [_tally_cycle(failed=2), _tally_cycle(failed=1)])
+
+    assert grade == "failed"
+    assert app.state.search_failures["radarr_Default_search"] == 2
