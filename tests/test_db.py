@@ -3219,11 +3219,18 @@ def test_pending_predicate_constants():
     """The pending rule is defined once: the tuple, the removed-instance outcome and both SQL twins."""
     from triggarr.db import _NOT_PENDING_SQL, _PENDING_SQL, OUTCOME_INSTANCE_REMOVED, PENDING_OUTCOMES
 
-    assert PENDING_OUTCOMES == ("searched", "partial")
+    import triggarr.db as db_module
+
+    assert PENDING_OUTCOMES == ("searched", "partial", "unconfirmed")
     assert OUTCOME_INSTANCE_REMOVED == "instance_removed"
     assert OUTCOME_INSTANCE_REMOVED not in PENDING_OUTCOMES
-    assert _PENDING_SQL == "COALESCE(outcome, 'searched') IN ('searched', 'partial')"
-    assert _NOT_PENDING_SQL == "COALESCE(outcome, 'searched') NOT IN ('searched', 'partial')"
+    assert _PENDING_SQL == "COALESCE(outcome, 'searched') IN ('searched', 'partial', 'unconfirmed')"
+    assert _NOT_PENDING_SQL == "COALESCE(outcome, 'searched') NOT IN ('searched', 'partial', 'unconfirmed')"
+    assert db_module.OUTCOME_UNCONFIRMED == "unconfirmed"
+    assert db_module.OUTCOME_UNCONFIRMED_EXPIRED == "unconfirmed_expired"
+    assert db_module.UNCONFIRMED_OUTCOMES == ("unconfirmed", "unconfirmed_expired")
+    assert db_module.OUTCOME_UNCONFIRMED in PENDING_OUTCOMES
+    assert db_module.OUTCOME_UNCONFIRMED_EXPIRED not in PENDING_OUTCOMES
 
 
 async def test_pending_predicate_null_outcome_counts_toward_cap(tmp_path):
@@ -4224,4 +4231,174 @@ async def test_orphan_sweep_without_recorded_cutover_still_spares_configured_row
     before = await _rows(db, kept)
     assert await close_out_orphaned_pending_searches(db, configured=_CONFIGURED) == 0
     assert await _rows(db, kept) == before
+    await db.close()
+
+
+# ---------------------------------------------------------------------------
+# Unconfirmed outcome states (Phase 91)
+# ---------------------------------------------------------------------------
+
+
+async def _fill_pending(db, n: int, outcome: str, *, app: str = "Radarr", stable_id: str | None = "sid-a") -> None:
+    for i in range(n):
+        await insert_search_entry(
+            db, app, "missing", f"{outcome} {i}", outcome=outcome, item_id=500 + i, instance_id="Main",
+            instance_stable_id=stable_id, max_rows=1,
+        )
+
+
+async def test_unconfirmed_row_is_trackable(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Radarr", "missing", "Maybe", outcome="unconfirmed", item_id=7, instance_id="Main",
+        instance_stable_id="sid-a",
+    )
+    entries = await get_trackable_entries(db, instance_stable_id="sid-a")
+    assert [(e["item_id"], e["outcome"]) for e in entries] == [(7, "unconfirmed")]
+    await db.close()
+
+
+async def test_unconfirmed_rows_are_never_pruned(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    for i in range(3):
+        await insert_search_entry(
+            db, "Radarr", "missing", f"Watch {i}", outcome="unconfirmed", item_id=i, instance_id="Main",
+            instance_stable_id="sid-a", max_rows=100,
+        )
+    watch_ids = await _ids(db)
+    for i in range(6):
+        await insert_search_entry(db, "Radarr", "missing", f"Done {i}", outcome="failed", instance_id="Main", max_rows=2)
+    remaining = await _ids(db)
+    assert all(w in remaining for w in watch_ids)
+    await db.close()
+
+
+async def test_unconfirmed_insert_rejected_when_pending_cap_reached(tmp_path):
+    from triggarr.db import PENDING_CAP_MULTIPLIER
+
+    db, _ = await _init_test_db(tmp_path)
+    cap = PENDING_CAP_MULTIPLIER * 1
+    await insert_search_entry(
+        db, "Radarr", "missing", "s", item_id=1, instance_id="Main", instance_stable_id="sid-a", max_rows=1,
+    )
+    await _fill_pending(db, cap - 1, "unconfirmed")
+    before = len(await _ids(db))
+    with pytest.raises(PendingCapExceeded):
+        await insert_search_entry(
+            db, "Radarr", "missing", "over", outcome="unconfirmed", item_id=99, instance_id="Main",
+            instance_stable_id="sid-a", max_rows=1,
+        )
+    assert len(await _ids(db)) == before
+    await insert_search_entry(
+        db, "Radarr", "missing", "fail", outcome="failed", instance_id="Main", instance_stable_id="sid-a", max_rows=1,
+    )
+    await db.close()
+
+
+async def test_unconfirmed_rows_count_toward_pending_cap_for_searched_inserts(tmp_path):
+    from triggarr.db import PENDING_CAP_MULTIPLIER
+
+    db, _ = await _init_test_db(tmp_path)
+    await _fill_pending(db, PENDING_CAP_MULTIPLIER, "unconfirmed")
+    with pytest.raises(PendingCapExceeded):
+        await insert_search_entry(
+            db, "Radarr", "missing", "over", item_id=99, instance_id="Main", instance_stable_id="sid-a", max_rows=1,
+        )
+    await db.close()
+
+
+@pytest.mark.parametrize("stable", ["sid-a", None])
+async def test_unconfirmed_cap_is_scoped_per_instance(tmp_path, stable):
+    from triggarr.db import PENDING_CAP_MULTIPLIER
+
+    db, _ = await _init_test_db(tmp_path)
+    for i in range(PENDING_CAP_MULTIPLIER):
+        await insert_search_entry(
+            db, "Radarr", "missing", f"A {i}", item_id=i, instance_id="A", instance_stable_id=stable, max_rows=1,
+        )
+    with pytest.raises(PendingCapExceeded):
+        await insert_search_entry(
+            db, "Radarr", "missing", "A over", outcome="unconfirmed", item_id=90, instance_id="A",
+            instance_stable_id=stable, max_rows=1,
+        )
+    other = "sid-b" if stable else None
+    await insert_search_entry(
+        db, "Radarr", "missing", "B", outcome="unconfirmed", item_id=91, instance_id="B",
+        instance_stable_id=other, max_rows=1,
+    )
+    await db.close()
+
+
+async def test_removed_instance_close_out_covers_unconfirmed_rows(tmp_path):
+    from triggarr.db import INSTANCE_REMOVED_DETAIL
+
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Radarr", "missing", "Watching", outcome="unconfirmed", item_id=1, instance_id="Main",
+        instance_stable_id="sid-old", max_rows=100,
+    )
+    await insert_search_entry(
+        db, "Radarr", "missing", "Expired", outcome="unconfirmed_expired", item_id=2, instance_id="Main",
+        instance_stable_id="sid-old", max_rows=100,
+    )
+    closed = await close_out_removed_instance_searches(db, **_REMOVED)
+    assert closed == 1
+    async with db.execute("SELECT item_name, outcome, detail FROM search_history ORDER BY id") as cur:
+        rows = {r[0]: (r[1], r[2]) for r in await cur.fetchall()}
+    assert rows["Watching"] == (OUTCOME_INSTANCE_REMOVED, INSTANCE_REMOVED_DETAIL)
+    assert rows["Expired"][0] == "unconfirmed_expired"
+    await db.close()
+
+
+async def test_unconfirmed_expired_row_is_not_trackable(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Radarr", "missing", "Maybe", outcome="unconfirmed", item_id=7, instance_id="Main",
+        instance_stable_id="sid-a",
+    )
+    row_id = (await _ids(db))[0]
+    await update_outcome_and_stats(
+        db, row_id, "unconfirmed_expired", "no download seen", app="Radarr", queue_type="missing",
+        instance_id="Main", instance_stable_id="sid-a",
+    )
+    assert await get_trackable_entries(db, instance_stable_id="sid-a") == []
+    assert await _ids(db, "outcome = 'unconfirmed_expired'") == [row_id]
+    await db.close()
+
+
+async def test_unconfirmed_expired_rows_are_pruned_with_resolved_budget(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    for i in range(5):
+        await insert_search_entry(
+            db, "Radarr", "missing", f"Exp {i}", outcome="unconfirmed_expired", item_id=i, instance_id="Main",
+            max_rows=2,
+        )
+    async with db.execute("SELECT item_name FROM search_history ORDER BY id") as cur:
+        names = [r[0] for r in await cur.fetchall()]
+    assert names == ["Exp 3", "Exp 4"]
+    await db.close()
+
+
+async def test_unconfirmed_expired_rows_do_not_count_toward_pending_cap(tmp_path):
+    from triggarr.db import PENDING_CAP_MULTIPLIER
+
+    db, _ = await _init_test_db(tmp_path)
+    await _fill_pending(db, PENDING_CAP_MULTIPLIER, "searched")
+    await _set_outcome(db, await _ids(db), "unconfirmed_expired")
+    await insert_search_entry(
+        db, "Radarr", "missing", "New", item_id=9, instance_id="Main", instance_stable_id="sid-a", max_rows=1,
+    )
+    assert "New" in [r["name"] for r in await get_recent_searches(db)]
+    await db.close()
+
+
+async def test_legacy_cutover_never_marks_new_unconfirmed_rows_legacy(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(db, "Sonarr", "missing", "Old", item_id=1, instance_id="Main", instance_stable_id="s")
+    await _insert_cutover(db, max(await _ids(db)))
+    await insert_search_entry(
+        db, "Sonarr", "missing", "New", outcome="unconfirmed", item_id=2, instance_id="Main", instance_stable_id="s",
+    )
+    history = {e["name"]: e["is_legacy"] for e in (await get_search_history(db))["entries"]}
+    assert history == {"Old": True, "New": False}
     await db.close()
