@@ -1621,8 +1621,7 @@ def test_classify_command_error_may_have_reached() -> None:
 
 @pytest.mark.parametrize(
     ("status", "expected"),
-    [(s, "unconfirmed") for s in (502, 504)]
-    + [(s, "retryable_5xx") for s in (500, 501, 503, 505, 520, 521, 522, 523, 524, 599)]
+    [(s, "unconfirmed") for s in (500, 501, 502, 503, 504, 505, 520, 521, 522, 523, 524, 599)]
     + [(s, "rejected") for s in (400, 401, 403, 404, 408, 409, 422, 429, 499, 301, 302, 307)],
 )
 def test_classify_command_error_status_codes(status: int, expected: str) -> None:
@@ -1743,7 +1742,7 @@ async def test_post_unconfirmed_transport_error_sent_once(err: Exception) -> Non
     assert ei.value.reason == _sanitize_exc(err)
 
 
-@pytest.mark.parametrize("status", [502, 504])
+@pytest.mark.parametrize("status", [500, 501, 502, 503, 504, 505, 520, 521, 522, 523, 524, 599])
 async def test_post_unconfirmed_gateway_status_sent_once(status: int) -> None:
     from triggarr.clients.base import CommandDeliveryUnconfirmed
 
@@ -1782,14 +1781,27 @@ async def test_post_retry_never_sent_then_gateway_is_unconfirmed() -> None:
     assert len(calls) == 2
 
 
-@pytest.mark.parametrize("steps", [[500, httpx.ReadTimeout("x")], [503, 502]], ids=["500-timeout", "503-502"])
-async def test_post_retry_5xx_then_may_have_reached_is_unconfirmed(steps: list) -> None:
+@pytest.mark.parametrize("status", [500, 503, 520, 524])
+async def test_post_never_sent_then_5xx_is_unconfirmed(status: int) -> None:
     from triggarr.clients.base import CommandDeliveryUnconfirmed
 
-    client, calls = _script_client(steps)
-    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(CommandDeliveryUnconfirmed):
+    client, calls = _script_client([httpx.ConnectError("x"), status])
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(CommandDeliveryUnconfirmed) as ei:
         await client.post("/api/v3/command", {})
     assert len(calls) == 2
+    assert ei.value.reason == f"HTTP {status}"
+
+
+async def test_post_unknown_classification_is_never_resent(monkeypatch: pytest.MonkeyPatch) -> None:
+    from triggarr.clients import base
+    from triggarr.clients.base import CommandDeliveryUnconfirmed
+
+    monkeypatch.setattr(base, "_classify_command_error", lambda exc: "typo_kind")
+    client, calls = _script_client([httpx.ReadTimeout("x"), 200])
+    with patch("asyncio.sleep", new_callable=AsyncMock) as sleep_mock, pytest.raises(CommandDeliveryUnconfirmed):
+        await client.post("/api/v3/command", {})
+    assert len(calls) == 1
+    sleep_mock.assert_not_awaited()
 
 
 async def test_post_unconfirmed_exception_has_no_cause_or_context_leak() -> None:

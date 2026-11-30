@@ -312,18 +312,21 @@ async def test_rejected_400_command_sent_once_and_recorded_failed(app, tmp_path)
 
 
 @pytest.mark.parametrize("app", ALL_APPS)
-async def test_500_command_retried_once_then_failed(app, tmp_path):
-    fake = _FakeArr(app, post_script=[500, 500])
+@pytest.mark.parametrize("status", [500, 503, 520, 524])
+async def test_5xx_command_sent_once_and_recorded_unconfirmed(app, status, tmp_path):
+    fake = _FakeArr(app, post_script=[status, status])
     client = _client(app, fake)
     db = await _db(tmp_path)
     try:
-        await _run_cycle(app, client, db)
+        state = await _run_cycle(app, client, db)
         rows = await _rows(db, app)
     finally:
         await client.close()
         await db.close()
-    assert len(fake.posts) == 2
-    assert [r["outcome"] for r in rows] == ["failed"]
+    assert len(fake.posts) == 1
+    _assert_unconfirmed_cycle(state, app)
+    assert [r["outcome"] for r in rows] == ["unconfirmed"]
+    assert rows[0]["detail"] == f"search command unconfirmed (HTTP {status})"
 
 
 # ---------------------------------------------------------------------------
