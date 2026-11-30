@@ -460,3 +460,91 @@ def test_run_returns_0_when_every_step_passes(monkeypatch: pytest.MonkeyPatch, t
     calls: list[str] = []
     _install_recorded_steps(monkeypatch, calls)
     assert image_smoke._run("img", _id_file(tmp_path)) == 0
+
+
+# ---------------------------------------------------------------------------
+# failed-upgrade helpers
+# ---------------------------------------------------------------------------
+
+T1, T2, T3, T4, T5 = (f"triggarr.v9-backup-20261130T12000000000{n}Z" for n in range(1, 6))
+_ORIGINAL = "triggarr.v9-backup"
+_BLOCKED_LINE = (
+    "2026-11-30 | ERROR | Migration v10 failed and was rolled back; schema remains at the previous version "
+    "(MigrationRecoveryError: lifetime_stats_v10 exists but lifetime_stats is missing or not in the expected "
+    "shape; ...)"
+)
+_STAGE_FIXTURE = Path(image_smoke.__file__).resolve().parent / "fixtures" / "stage_v9_blocked_db.py"
+
+
+def test_backup_names_keeps_original_and_timestamped_only() -> None:
+    listing = [
+        "triggarr.db",
+        "triggarr.toml",
+        _ORIGINAL,
+        T1,
+        "triggarr.v9-backup-20261130T120000000002Z.partial",
+        "triggarr.v0-backup",
+    ]
+    assert image_smoke._backup_names(listing) == {_ORIGINAL, T1}
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "triggarr.v9-backup-",
+        "triggarr.v9-backup-2026",
+        "triggarr.v9-backup-20261130T120000000001",
+        "triggarr.v10-backup",
+        "xtriggarr.v9-backup",
+        "triggarr.v9-backup.copy",
+    ],
+)
+def test_backup_names_rejects_near_misses(name: str) -> None:
+    assert image_smoke._backup_names([name]) == set()
+
+
+def test_expected_final_backups_is_original_plus_last_three_created() -> None:
+    assert image_smoke._expected_final_backups([_ORIGINAL, T1, T2, T3, T4, T5]) == {_ORIGINAL, T3, T4, T5}
+
+
+def test_expected_final_backups_uses_creation_order_not_name_order() -> None:
+    assert image_smoke._expected_final_backups([_ORIGINAL, T5, T1, T4, T2, T3]) == {_ORIGINAL, T4, T2, T3}
+
+
+def test_expected_final_backups_with_fewer_than_three_retries() -> None:
+    assert image_smoke._expected_final_backups([_ORIGINAL, T1]) == {_ORIGINAL, T1}
+    assert image_smoke._expected_final_backups([_ORIGINAL]) == {_ORIGINAL}
+
+
+def test_is_blocked_upgrade_failure_requires_rollback_line_and_named_table() -> None:
+    assert image_smoke._is_blocked_upgrade_failure(_BLOCKED_LINE) is True
+    assert image_smoke._is_blocked_upgrade_failure("Migration v10 failed and was rolled back; other reason") is False
+    assert image_smoke._is_blocked_upgrade_failure("lifetime_stats_v10") is False
+    assert image_smoke._is_blocked_upgrade_failure("Default config written to /config/triggarr.toml") is False
+    assert image_smoke._is_blocked_upgrade_failure("") is False
+
+
+def test_is_blocked_upgrade_failure_tolerates_reworded_tail() -> None:
+    logs = "Migration v10 aborted, everything rolled back\nlater: table lifetime_stats_v10 is in the way"
+    assert image_smoke._is_blocked_upgrade_failure(logs) is True
+
+
+def test_stage_script_is_valid_python_and_names_the_obstacle() -> None:
+    text = _STAGE_FIXTURE.read_text(encoding="utf-8")
+    compile(text, "stage_v9_blocked_db.py", "exec")
+    for required in ("lifetime_stats_v10", "journal_mode=WAL", "/config/triggarr.db"):
+        assert required in text
+    for forbidden in ("print(", "/Users/", "/home/", "TRIGGARR_"):
+        assert forbidden not in text
+
+
+def test_stage_script_stops_below_migration_ten_for_any_later_migration() -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("stage_v9_blocked_db_under_test", _STAGE_FIXTURE)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    migrations = {version: object() for version in range(1, 13)}
+    module.trim_migrations(migrations)
+    assert sorted(migrations) == list(range(1, 10))
