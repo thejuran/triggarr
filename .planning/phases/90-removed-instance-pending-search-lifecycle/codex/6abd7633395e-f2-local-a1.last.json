@@ -1,0 +1,112 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "6abd7633395ed044750cda9ebf6bd514163450bd",
+  "inspected_base_sha": "b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf",
+  "pr_url": "none",
+  "scope": "Phase 90 UAT F2 fix; full requested six-file diff and changed phase-plan query.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. Settings construction avoids TOML merging, preserves live authentication, and rejects stale instance lists under the mutation lock. Harness evidence reports 3539 passed and 1 skipped at the inspected head.",
+  "coverage": [
+    "Inspected all six changed files, including all test changes; recovered truncated diff sections with targeted reads.",
+    "Verified Settings.from_values validation, required sections, partial configuration loading, and instance-ID backfill.",
+    "Traced settings rendering, token generation, form parsing, rejection notices, persistence, authentication preservation, and instance cleanup.",
+    "Checked stale saves following additions/removals, queued saves, missing/malformed tokens, unknown instances, and trailing-underscore names.",
+    "Reviewed regression assertions against the original TOML-merge failure and stale-save behavior. The unknown-instance test lacks a specific notice assertion, but the implementation routes it through the separately tested rejection notice.",
+    "Checked authentication mutation locking and serialization. No CI, acceptance, audit, or publication policy files changed.",
+    "Changed phase-plan diff was empty."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed phase plans.",
+    "Raw review transcripts and generated review artifacts covered by the requested exclusions."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Confirm inspected checkout."
+    },
+    {
+      "command": "git cat-file -e b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..6abd7633395ed044750cda9ebf6bd514163450bd -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inspect full scoped diff."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..6abd7633395ed044750cda9ebf6bd514163450bd -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect changed phase plans."
+    },
+    {
+      "command": "git diff --stat b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..6abd7633395ed044750cda9ebf6bd514163450bd -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Confirm scope inventory."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..6abd7633395ed044750cda9ebf6bd514163450bd -- tests/test_web.py",
+      "exit_code": 0,
+      "purpose": "Inspect web regression changes."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "sed -n '3540,3615p' tests/test_web.py; sed -n '4680,4815p' tests/test_web.py",
+      "exit_code": 0,
+      "purpose": "Inspect rejection and stale-form tests."
+    },
+    {
+      "command": "cat triggarr/models/config.py",
+      "exit_code": 0,
+      "purpose": "Inspect model validation and sources."
+    },
+    {
+      "command": "sed -n '520,575p' triggarr/web/routes.py; sed -n '650,880p' triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Trace rendering and settings save."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..6abd7633395ed044750cda9ebf6bd514163450bd -- tests/test_web.py | sed -n '380,485p'",
+      "exit_code": 0,
+      "purpose": "Recover truncated test diff."
+    },
+    {
+      "command": "sed -n '880,1085p' triggarr/web/routes.py; sed -n '1210,1285p' triggarr/web/routes.py; rg -n 'Settings\\(|SettingsModel\\(|from_values|search_lock|_settings_to_dict' triggarr/auth.py triggarr/web/auth_routes.py triggarr/config.py triggarr/startup.py triggarr/web/routes.py",
+      "exit_code": 2,
+      "purpose": "Trace cleanup and mutation callers; one searched path did not exist."
+    },
+    {
+      "command": "sed -n '275,365p' triggarr/config.py; sed -n '160,290p' triggarr/templates/settings.html; rg --files -g '*python*' -g 'pyproject.toml' -g 'pytest*' -g 'AGENTS.md' -g '.venv/pyvenv.cfg'",
+      "exit_code": 0,
+      "purpose": "Inspect backfill, form structure, and test configuration locations."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..6abd7633395ed044750cda9ebf6bd514163450bd -- tests/test_web.py | sed -n '485,535p'; sed -n '63,110p' triggarr/config.py; sed -n '2170,2235p' triggarr/web/routes.py; cat pyproject.toml",
+      "exit_code": 0,
+      "purpose": "Complete test diff review and inspect serialization, password mutation, and test setup."
+    },
+    {
+      "command": "git status --short; test -x .venv/bin/python",
+      "exit_code": 0,
+      "purpose": "Check workspace status and interpreter presence."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..6abd7633395ed044750cda9ebf6bd514163450bd -- tests/test_web.py | sed -n '535,565p'",
+      "exit_code": 0,
+      "purpose": "Inspect final previously truncated diff segment."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Did not independently run pytest in the read-only review environment; test execution evidence comes from the harness file for the exact inspected commit.",
+    "No browser interaction or independent runtime reproduction was performed.",
+    "One surrounding-code search referenced nonexistent triggarr/web/auth_routes.py; the relevant authentication handlers were subsequently inspected in triggarr/web/routes.py."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}
