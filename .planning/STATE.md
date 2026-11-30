@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: "Phase 91 in review — PR #68 open, owner acceptance pending; Phase 92 planned (4 plans), not yet executed"
-stopped_at: "Phase 91 executed (7/7 plans), reviewed (final round clean under the stopping rule), verified and UAT passed (2/2); DELIV-04 reworded to owner decision D-18 (2026-11-30); milestone audit gaps_found (Phase 92 not started); PR #68 open (head 03a0246b, Greptile retry-gap fix; all reviews clean, owner acceptance pending); Phase 90 validation complete; Phase 92 context gathered and planned (4 plans, 4 waves; plan-checker: 0 blockers after 3 iterations, last warning fixed by orchestrator) on branch phase-92-built-image-recovery-demonstration"
-last_updated: "2026-11-30T23:59:00.000Z"
-last_activity: 2026-11-30 -- PR #68 retry-gap fix reviewed; Phase 90 validated; Phase 92 context gathered and planned
+status: "Phase 92 executing (0/4 plans); Phase 91 in review — PR #68 open, owner acceptance pending"
+stopped_at: "Phase 92 execution started on branch phase-92-built-image-recovery-demonstration (4 plans, 4 waves); Phase 91 PR #68 open (head 03a0246b), owner acceptance pending"
+last_updated: "2026-11-30T22:10:42.629Z"
+last_activity: 2026-11-30 -- Phase 92 execution started
 progress:
   total_phases: 6
   completed_phases: 4
-  total_plans: 22
+  total_plans: 26
   completed_plans: 22
   percent: 67
 ---
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-15)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** Phase 91: search-command-delivery-confidence
+**Current focus:** Phase 92: built-image-recovery-demonstration
 
 > **Releases:** latest release v2.12.1 (2026-11-15, tag on `3cede40`, PR #60): security updates, the Refresh-counts and card-label fixes, lockfile-installed image dependencies. Production runs `main` at `80665224` since 2026-11-30 (PR #67; Phases 87-90 included); the compose service tracks the `:main` tag. The latest tagged release is still v2.12.1. v2.13 closed as a milestone on 2026-11-14; its work shipped to users in v2.12.1, there is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-11-15)
 
 ## Current Position
 
-Phase: 91 (search-command-delivery-confidence) — IN REVIEW
-Plan: 7 of 7 executed
-Status: Phase 91 in review — PR #68 open, owner acceptance pending (head `03a0246b`: Greptile 4744348990 fixed; BM, Codex and the high-risk vibe-check on the fix all clean; CI green). All 7 plans executed; phase-end review ran BM + paired Codex + required vibe-check (high risk) over 5 checkpoints with 4 owner-directed fix rounds; final round (3d947ce0) clean under the owner's stopping rule. Verification `human_needed` (91-VERIFICATION.md): 7/7 DELIV requirements satisfied in code; both UI items passed in UAT (91-UAT.md, 2/2). DELIV-04 and roadmap criterion 3 reworded to owner decision D-18 on 2026-11-30. Milestone audit 2026-11-30 (`.planning/v2.14-MILESTONE-AUDIT.md`): gaps_found, because Phase 92 has not started; integration across Phases 87-91 connected. v2.14 stays open until Phase 92 is verified and a re-run audit passes.
-Last activity: 2026-11-30 -- PR #68 retry-gap fix reviewed; Phase 90 validated; Phase 92 context gathered and planned (4 plans: 92-01 harness helpers, 92-02 state-file check, 92-03 failed-upgrade backup check, 92-04 pre-fix demonstrations; not executed)
+Phase: 92 (built-image-recovery-demonstration) — EXECUTING
+Plan: 1 of 4
+Status: Executing Phase 92 (0/4 plans). Phase 91 remains in review — PR #68 open (head `03a0246b`), owner acceptance pending; milestone audit gaps_found until Phase 92 is verified.
+Last activity: 2026-11-30 -- Phase 92 execution started
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.
 
