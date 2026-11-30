@@ -341,3 +341,26 @@ publication gate and its self-test
   2026-11-14 decisions only ruled on who starts the vibe-check on *trusted* heads
   ("Claude runs it"); no separate owner confirmation of the untrusted-head fallback
   itself is on record.
+
+### Phase 92 code review info items (owner decision 2026-11-30: fix warnings only)
+
+BM review of `f1a79053` (`92-REVIEW.md`) raised 2 warnings, fixed in `97660056` and
+`bcca0f44`, and 6 info items the owner deferred here. All are in the CI image-smoke
+harness (`tests/harness/`), not in the app. None lets a build without the Phase 87 or 88
+fix pass.
+
+- **IN-01: crash markers match anywhere in the log.** `TypeError` / `AttributeError`
+  are matched across the whole container log, so an unrelated harmless log line could
+  fail the required job. Candidate fix: match only the traceback's final exception line.
+- **IN-02: steps F and G capture logs before their containers stop.** The step E secret
+  check therefore never sees their shutdown output. Candidate fix: capture after stop.
+- **IN-03: the volume helper's allowlist includes `python`, and the volume argument is
+  not validated.** `python` still allows any code as root on a writable mount, and a
+  volume value starting with `/` would mount a host path. Callers pass only harness-made
+  names today. Candidate fix: reject non-name volume values; drop `python` if unused.
+- **IN-04: Recipe 6 step 6 does not say how to run each value separately.** The
+  per-value script exists only in `92-DEMONSTRATIONS.md`. Candidate fix: copy it into
+  `docs/ci-negative-demonstrations.md`.
+- **IN-05: `tests/test_image_smoke_recovery.py`'s module docstring is out of date.**
+- **IN-06: step F's second restart checks health only**, not login or that `state.json`
+  is still an object.
