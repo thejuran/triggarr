@@ -830,6 +830,11 @@ UNCONFIRMED_OUTCOMES: tuple[str, ...] = (OUTCOME_UNCONFIRMED, OUTCOME_UNCONFIRME
 _UNCONFIRMED_OUTCOMES_SQL = ", ".join(f"'{o}'" for o in UNCONFIRMED_OUTCOMES)
 OUTCOME_INSTANCE_REMOVED = "instance_removed"
 INSTANCE_REMOVED_DETAIL = "instance removed"
+# A watched ``unconfirmed`` row of a removed instance closes as
+# ``unconfirmed_expired`` (never ``instance_removed``) with this exact detail.
+UNCONFIRMED_INSTANCE_REMOVED_DETAIL = (
+    "Watching stopped because the instance was removed; whether the search ran remains unknown."
+)
 _PENDING_OUTCOMES_SQL = ", ".join(f"'{o}'" for o in PENDING_OUTCOMES)
 _PENDING_SQL = f"COALESCE(outcome, 'searched') IN ({_PENDING_OUTCOMES_SQL})"
 _NOT_PENDING_SQL = f"COALESCE(outcome, 'searched') NOT IN ({_PENDING_OUTCOMES_SQL})"
@@ -1072,6 +1077,7 @@ async def get_recent_searches(
             "detail": row["detail"] or "",
             "instance_id": row["instance_id"] or "Default",
             "is_legacy": bool(row["is_legacy"]),
+            "watch_stopped": _is_watch_stopped(row["outcome"], row["detail"]),
         }
         for row in rows
     ]
@@ -1172,6 +1178,7 @@ async def get_search_history(
             "detail": row["detail"] or "",
             "instance_id": row["instance_id"] or "Default",
             "is_legacy": bool(row["is_legacy"]),
+            "watch_stopped": _is_watch_stopped(row["outcome"], row["detail"]),
         }
         for row in rows
     ]
@@ -1578,22 +1585,37 @@ async def replace_retired_connection(db: aiosqlite.Connection) -> aiosqlite.Conn
     return new_db
 
 
-# Close-out keeps an existing detail only on a 'partial' row (a Sonarr
-# "partial: 2/5 episodes" grab count) and appends the removal note. Every other
-# row, including a 'searched' row carrying the engine's "search triggered" and
-# rows with empty or NULL detail, gets the plain note. In an UPDATE, ``outcome``
-# on the right-hand side is the row's value before this SET is applied.
-# Takes two bound parameters, both INSTANCE_REMOVED_DETAIL.
-_CLOSE_OUT_DETAIL_SQL = (
-    "detail = CASE WHEN outcome = 'partial' AND detail IS NOT NULL AND detail != '' "
-    "THEN detail || ' (' || ? || ')' ELSE ? END"
+# Close-out turns a pending row into ``instance_removed``, except a watched
+# ``unconfirmed`` row, which becomes ``unconfirmed_expired`` with its own detail
+# (its outcome stays unknown). It keeps an existing detail only on a 'partial'
+# row (a Sonarr "partial: 2/5 episodes" grab count) and appends the removal
+# note. Every other row, including a 'searched' row carrying the engine's
+# "search triggered" and rows with empty or NULL detail, gets the plain note.
+# In an UPDATE, ``outcome`` on the right-hand side is the row's value before
+# this SET is applied. Takes three bound parameters for the detail, in order:
+# UNCONFIRMED_INSTANCE_REMOVED_DETAIL, INSTANCE_REMOVED_DETAIL (twice).
+_CLOSE_OUT_SET_SQL = (
+    f"outcome = CASE WHEN outcome = '{OUTCOME_UNCONFIRMED}' THEN '{OUTCOME_UNCONFIRMED_EXPIRED}' "
+    f"ELSE '{OUTCOME_INSTANCE_REMOVED}' END, "
+    f"detail = CASE WHEN outcome = '{OUTCOME_UNCONFIRMED}' THEN ? "
+    "WHEN outcome = 'partial' AND detail IS NOT NULL AND detail != '' THEN detail || ' (' || ? || ')' "
+    "ELSE ? END"
 )
+_CLOSE_OUT_DETAIL_PARAMS = (UNCONFIRMED_INSTANCE_REMOVED_DETAIL, INSTANCE_REMOVED_DETAIL, INSTANCE_REMOVED_DETAIL)
+
+
+def _is_watch_stopped(outcome: str | None, detail: str | None) -> bool:
+    """True for an unconfirmed row whose watch ended because its instance was removed."""
+    return outcome == OUTCOME_UNCONFIRMED_EXPIRED and detail == UNCONFIRMED_INSTANCE_REMOVED_DETAIL
 
 
 async def close_out_removed_instance_searches(
     db: aiosqlite.Connection, *, app: str, instance_stable_id: str, instance_id: str,
 ) -> int:
     """Give every pending search of a removed instance the final ``instance_removed`` outcome.
+
+    A still-watched ``unconfirmed`` search closes as ``unconfirmed_expired``
+    instead, with ``UNCONFIRMED_INSTANCE_REMOVED_DETAIL``: whether it ran stays unknown.
 
     Keyed on ``app`` and the row's own stable ID only, never on the display
     name. ``instance_id`` is the display name and is used for the log line.
@@ -1615,9 +1637,9 @@ async def close_out_removed_instance_searches(
     now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     try:
         cursor = await db.execute(
-            f"UPDATE search_history SET outcome = ?, {_CLOSE_OUT_DETAIL_SQL}, resolved_at = ? "  # noqa: S608
+            f"UPDATE search_history SET {_CLOSE_OUT_SET_SQL}, resolved_at = ? "  # noqa: S608
             f"WHERE app = ? AND instance_stable_id = ? AND {_PENDING_SQL} AND NOT {_LEGACY_PENDING_SQL}",
-            (OUTCOME_INSTANCE_REMOVED, INSTANCE_REMOVED_DETAIL, INSTANCE_REMOVED_DETAIL, now, app, instance_stable_id),
+            (*_CLOSE_OUT_DETAIL_PARAMS, now, app, instance_stable_id),
         )
         closed = cursor.rowcount
         await db.commit()
@@ -1688,9 +1710,9 @@ async def close_out_orphaned_pending_searches(
             )
         for app, stable_id in orphans:
             update = await db.execute(
-                f"UPDATE search_history SET outcome = ?, {_CLOSE_OUT_DETAIL_SQL}, resolved_at = ? "  # noqa: S608
+                f"UPDATE search_history SET {_CLOSE_OUT_SET_SQL}, resolved_at = ? "  # noqa: S608
                 f"WHERE app = ? AND instance_stable_id IS ? AND {_PENDING_SQL} AND NOT {_LEGACY_PENDING_SQL}",
-                (OUTCOME_INSTANCE_REMOVED, INSTANCE_REMOVED_DETAIL, INSTANCE_REMOVED_DETAIL, now, app, stable_id),
+                (*_CLOSE_OUT_DETAIL_PARAMS, now, app, stable_id),
             )
             logger.debug("Orphan sweep: closed {n} pending search(es) of {app}", n=update.rowcount, app=app)
             total += update.rowcount

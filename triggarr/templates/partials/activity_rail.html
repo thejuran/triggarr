@@ -88,6 +88,8 @@
             <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-400/10 text-amber-400 border border-amber-400/20">partial</span>
             {% elif entry.outcome == 'unconfirmed' %}
             <span title="Triggarr couldn't confirm this search was accepted; still watching for a download." class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-400/10 text-amber-400 border border-amber-400/20">unconfirmed</span>
+            {% elif entry.outcome == 'unconfirmed_expired' and entry.watch_stopped %}
+            <span title="{{ entry.detail | e }}" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-400/10 text-amber-400 border border-amber-400/20">unconfirmed</span>
             {% elif entry.outcome == 'unconfirmed_expired' %}
             <span title="Triggarr couldn't confirm this search was accepted. No download was detected during the watch period. It may or may not have run." class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-400/10 text-amber-400 border border-amber-400/20">unconfirmed</span>
             {% elif entry.outcome == 'searched' %}

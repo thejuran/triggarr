@@ -158,6 +158,7 @@
                  {% elif entry.outcome == 'grabbed' %}title="Download detected within tracking window"
                  {% elif entry.outcome in ('partial', 'partial_expired') %}title="Some episodes grabbed, not all"
                  {% elif entry.outcome == 'unconfirmed' %}title="Triggarr couldn't confirm this search was accepted; still watching for a download."
+                 {% elif entry.outcome == 'unconfirmed_expired' and entry.watch_stopped %}title="{{ entry.detail | e }}"
                  {% elif entry.outcome == 'unconfirmed_expired' %}title="Triggarr couldn't confirm this search was accepted. No download was detected during the watch period. It may or may not have run."
                  {% elif entry.outcome == 'unresolved' %}title="No grabs detected before window expired"
                  {% endif %}>
