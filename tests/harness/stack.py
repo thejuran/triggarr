@@ -41,6 +41,7 @@ RUN_UID_GID = "1000:1000"
 VOLUME_HELPER_ENTRYPOINTS: tuple[str, ...] = ("python", "ls", "sha256sum")
 
 _PLAIN_FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+_SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
 _DOCKER_BIN: str | None = None
 
@@ -417,6 +418,31 @@ def wait_for_http_health(base: str, timeout: float, *, poll_interval: float = 1.
     raise SmokeCheckError("health-timeout", f"did not become healthy within {timeout}s: {last_exc}")
 
 
+def wait_for_health_or_exit(name: str, base: str, timeout: float, *, poll_interval: float = 1.0) -> None:
+    """Poll health until it passes, failing at once if the container has already exited.
+
+    A crashed start must be reported as a crash, with its exit code, and not as
+    a health timeout that spends the whole wait on a container that is gone.
+    Transient connection errors while the container is still running are
+    retried exactly like :func:`wait_for_http_health`.
+    """
+    deadline = time.monotonic() + timeout
+    last_exc: Exception | None = None
+    while time.monotonic() < deadline:
+        try:
+            checks.check_health(base)
+            return
+        except (SmokeCheckError, OSError) as exc:
+            last_exc = exc
+        running = run_docker(["docker", "inspect", name, "--format", "{{.State.Running}}"], check=False)
+        if running.stdout.strip() == "false":
+            code_result = run_docker(["docker", "inspect", name, "--format", "{{.State.ExitCode}}"], check=False)
+            code = code_result.stdout.strip()
+            raise SmokeCheckError("container-exited", f"{name} exited with code {code} before becoming healthy")
+        time.sleep(poll_interval)
+    raise SmokeCheckError("health-timeout", f"did not become healthy within {timeout}s: {last_exc}")
+
+
 def wait_for_docker_health(name: str, timeout: float, *, poll_interval: float = 2.0) -> None:
     """Poll docker inspect's State.Health.Status until "healthy", "unhealthy", or timeout."""
     deadline = time.monotonic() + timeout
@@ -452,6 +478,75 @@ def exec_in(
         cmd += ["--user", user]
     cmd += [name, *args]
     return run_docker(cmd, check=check)
+
+
+def run_volume_helper(
+    session: HarnessSession,
+    role: str,
+    *,
+    image: str,
+    volume: str,
+    entrypoint: str,
+    command: list[str],
+    read_only: bool = True,
+    timeout: float = 120.0,
+) -> subprocess.CompletedProcess[str]:
+    """Run a short-lived helper container on the named volume and return its result.
+
+    Records the container even when the run did not succeed, unlike the create
+    helpers: it is ``--rm``, teardown ignores "No such container", and a helper
+    that hung past the timeout must still be removed. Every call site passes a
+    distinct ``role``. A non-zero exit is returned, not raised.
+    """
+    name = session.name(role)
+    args = volume_helper_run_args(
+        image=image,
+        name=name,
+        volume=volume,
+        session_id=session.session_id,
+        entrypoint=entrypoint,
+        command=command,
+        read_only=read_only,
+    )
+    try:
+        return run_docker(args, check=False, timeout=timeout)
+    finally:
+        session.record("container", name)
+
+
+def list_volume_files(session: HarnessSession, role: str, *, image: str, volume: str) -> list[str]:
+    """List the file names in a volume's /config (works after its container exited); sorted.
+
+    Every call site passes a distinct ``role``.
+    """
+    result = run_volume_helper(
+        session, role, image=image, volume=volume, entrypoint="ls", command=["-1A", "/config"], read_only=True
+    )
+    if result.returncode != 0:
+        raise SmokeCheckError("volume-read", f"could not list volume {volume} (exit {result.returncode})")
+    return sorted(line for line in result.stdout.splitlines() if line)
+
+
+def sha256_volume_file(session: HarnessSession, role: str, *, image: str, volume: str, file_name: str) -> str:
+    """Return the sha256 hex digest of /config/<file_name> in a volume (works after its container exited).
+
+    Every call site passes a distinct ``role``. Failure details carry the file
+    name and exit code only, never the helper's output.
+    """
+    _require_plain_file_name(file_name)
+    result = run_volume_helper(
+        session,
+        role,
+        image=image,
+        volume=volume,
+        entrypoint="sha256sum",
+        command=[f"/config/{file_name}"],
+        read_only=True,
+    )
+    tokens = result.stdout.split()
+    if result.returncode != 0 or not tokens or not _SHA256_HEX.fullmatch(tokens[0]):
+        raise SmokeCheckError("volume-read", f"could not hash {file_name} (exit {result.returncode})")
+    return tokens[0]
 
 
 def container_logs(name: str) -> str:
