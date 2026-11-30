@@ -349,7 +349,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
 - [x] 91-02-PLAN.md — History's two unconfirmed states join the shared pending rule and the pending limit; grab rate leaves uncertain rows out; the History filter finds both states (DELIV-03)
 
 **Wave 3** *(blocked on Wave 2: 91-02)*
-- [ ] 91-03-PLAN.md — grab tracking resolves a watched unconfirmed search to grabbed like an accepted one, or to its own final state when nothing was downloaded, for all three apps (DELIV-03)
+- [x] 91-03-PLAN.md — grab tracking resolves a watched unconfirmed search to grabbed like an accepted one, or to its own final state when nothing was downloaded, for all three apps (DELIV-03)
 
 **Wave 4** *(blocked on Wave 3: 91-03)*
 - [ ] 91-04-PLAN.md — the search engine counts an unconfirmed command, saves its History row and carries on; one warning per affected cycle, connection status and last successful search untouched; queue-ordering pin (DELIV-03, DELIV-04, DELIV-06)
@@ -397,7 +397,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
 | 88. Bounded Upgrade Backups & Telemetry Regression | 2/2 | Complete (merged PR #63) | 2026-11-17 |
 | 89. Startup & Shutdown Resource Cleanup | 2/2 | Executed; verifier 22/22; in review, PR #64 open | - |
 | 90. Removed-Instance Pending-Search Lifecycle | 7/8 | In Progress|  |
-| 91. Search-Command Delivery Confidence | 2/7 | In Progress|  |
+| 91. Search-Command Delivery Confidence | 3/7 | In Progress|  |
 | 92. Built-Image Recovery Demonstration | TBD | Not started | - |
 
 ## Next milestone: Authentication Safety & Responsiveness
