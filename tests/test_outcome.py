@@ -12,9 +12,9 @@ from triggarr.search.outcome import (
     GRADE_NOTHING_NEEDED,
     GRADE_PARTIAL,
     GRADE_SUCCESS,
+    CounterAction,
     CycleTally,
     active_queues,
-    CounterAction,
     as_count,
     cycle_alert_verdict,
     cycle_view,
@@ -386,6 +386,7 @@ def test_cycle_tally_to_record_exact_keys_and_json_serializable() -> None:
         "finished_at",
         "unconfirmed",
         "unconfirmed_reasons",
+        "unconfirmed_http_5xx",
     }
     assert record["unconfirmed"] == 0
     assert record["unconfirmed_reasons"] == []

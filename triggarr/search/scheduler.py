@@ -59,7 +59,7 @@ from triggarr.search.engine import (
     run_radarr_cycle,
     run_sonarr_cycle,
 )
-from triggarr.search.outcome import GRADE_FAILED, GRADE_PARTIAL
+from triggarr.search.outcome import CounterAction, cycle_alert_verdict
 from triggarr.state import (
     TriggarrState,
     _default_instance_state,
@@ -338,7 +338,9 @@ def make_search_job(
     return job
 
 
-def _record_cycle_failure(app: FastAPI, job_id: str, app_name: str, reason: str) -> int:
+def _record_cycle_failure(
+    app: FastAPI, job_id: str, app_name: str, reason: str, *, label: str = "search cycle failed"
+) -> int:
     """SAFETY-03: increment the per-job failure counter and log at the appropriate level.
 
     Uses ``>=`` (per RESEARCH A6: count==threshold IS ERROR — the threshold
@@ -350,6 +352,8 @@ def _record_cycle_failure(app: FastAPI, job_id: str, app_name: str, reason: str)
         job_id: ``f"{app_name}_{instance_name}_search"`` — the counter key.
         app_name: Lower-case *arr name ("radarr", "sonarr", "lidarr").
         reason: Pre-sanitized human-readable failure reason for the log line.
+        label: Lead-in for the log line; cycles that only saw server-error replies
+            use wording that does not claim a search failed.
     """
     count = app.state.search_failures.get(job_id, 0) + 1
     app.state.search_failures[job_id] = count
@@ -357,8 +361,9 @@ def _record_cycle_failure(app: FastAPI, job_id: str, app_name: str, reason: str)
     # SAFETY-03: >= per RESEARCH A6 (count==threshold IS ERROR)
     log_fn = logger.error if count >= threshold else logger.warning
     log_fn(
-        "{app}: search cycle failed ({count}/{threshold}) -- {reason}",
+        "{app}: {label} ({count}/{threshold}) -- {reason}",
         app=app_name.title(),
+        label=label,
         count=count,
         threshold=threshold,
         reason=reason,
@@ -366,76 +371,81 @@ def _record_cycle_failure(app: FastAPI, job_id: str, app_name: str, reason: str)
     return count
 
 
-def _record_count(record: object, key: str) -> int:
-    """Read a non-negative int count from a persisted cycle record, 0 when absent or tampered."""
-    value = record.get(key) if isinstance(record, dict) else None
-    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+def _plural_commands(n: int) -> str:
+    return f"{n} search command{'' if n == 1 else 's'}"
 
 
 def _evaluate_cycle_outcome(app: FastAPI, app_name: str, instance_name: str, job_id: str) -> bool:
     """OUTCOME-04 (spec Sec 3.3): derive cycle outcome from the cycle's grade, not `connected`.
 
     The engine grades every cycle Success / Partial / Failed / Nothing needed
-    searching and persists it as ``state[app][inst]["last_cycle"]["grade"]``
-    (triggarr.search.outcome). A reachable *arr that rejects every command
-    still grades Failed, so the counter must read the grade, not `connected`
-    — a *arr that is up but rejecting commands must still trip the alert.
-    `connected` remains a separate health signal the counter no longer reads;
-    it still drives the dashboard's connected/unreachable card body.
+    searching and persists it as ``state[app][inst]["last_cycle"]``. A
+    reachable *arr that rejects every command still grades Failed, so the
+    counter must read the grade, not `connected` -- a *arr that is up but
+    rejecting commands must still trip the alert. `connected` remains a
+    separate health signal the counter no longer reads; it still drives the
+    dashboard's connected/unreachable card body.
 
-    A Partial cycle with unconfirmed commands and no accepted command (D-18)
-    leaves the counter untouched, unless it also holds confirmed failures
-    (or other failure signals that already count), in which case the
-    counter advances as for a Failed cycle.
+    Which cycles move the counter is decided by
+    ``triggarr.search.outcome.cycle_alert_verdict`` (D-18): a Failed cycle
+    advances it, and so does a Partial cycle with nothing accepted that holds
+    a confirmed failure or an explicit HTTP 5xx reply to a search command.
+    Timeouts, dropped connections, malformed records and unevaluated queues
+    alone leave it unchanged, and are logged on their own line.
 
     Returns True on success (counter reset or left unchanged), False when the
-    counter advanced (counter incremented + escalation logged). A missing or non-dict ``last_cycle``
-    (pre-first-cycle, or a tampered/garbage record) is treated as success so
-    the pre-first-cycle state never double-counts and a malformed record
-    never crashes or false-escalates (T-78-15).
+    counter advanced (counter incremented + escalation logged). A missing or
+    non-dict ``last_cycle`` (pre-first-cycle, or a tampered/garbage record) is
+    treated as success so the pre-first-cycle state never double-counts and a
+    malformed record never crashes or false-escalates (T-78-15).
 
     Called from ``_run_one_cycle``, which is the shared helper used by both
     the scheduled ``make_search_job`` path and the manual ``search_now`` route.
     """
     ist = app.state.triggarr_state.get(app_name, {}).get(instance_name, {})
-    record = ist.get("last_cycle")
-    grade = record.get("grade") if isinstance(record, dict) else None
-    if grade == GRADE_FAILED:
-        if isinstance(record, dict) and record.get("fetch_error"):
-            # Log-line continuity: operators already search logs/alerts for
-            # this exact phrase from the pre-78-05 connected-based path.
-            reason = "instance unreachable"
+    verdict = cycle_alert_verdict(ist.get("last_cycle"))
+    if verdict.action is CounterAction.ADVANCE:
+        label = "search cycle failed"
+        if verdict.grade == "failed":
+            if verdict.fetch_failed:
+                # Log-line continuity: operators already search logs/alerts for
+                # this exact phrase from the pre-78-05 connected-based path.
+                reason = "instance unreachable"
+            else:
+                reason = f"cycle graded Failed ({verdict.failed} failed, {verdict.unevaluated} queue(s) not evaluated)"
         else:
-            failed = record.get("failed") if isinstance(record, dict) else None
-            unevaluated = record.get("unevaluated") if isinstance(record, dict) else None
-            failed_count = failed if isinstance(failed, int) else 0
-            unevaluated_count = len(unevaluated) if isinstance(unevaluated, list) else 0
-            reason = f"cycle graded Failed ({failed_count} failed, {unevaluated_count} queue(s) not evaluated)"
-        _record_cycle_failure(app, job_id, app_name, reason=reason)
+            errors = f"the app answered {_plural_commands(verdict.http_5xx)} with server errors"
+            if verdict.failed > 0 and verdict.http_5xx > 0:
+                reason = f"cycle graded Partial with no accepted command ({verdict.failed} failed, {errors})"
+            elif verdict.failed > 0:
+                reason = (
+                    f"cycle graded Partial with no accepted command ({verdict.failed} failed, "
+                    f"{verdict.unconfirmed} unconfirmed)"
+                )
+            else:
+                label = "search endpoint errors"
+                reason = f"{errors}; the searches may or may not have run"
+        _record_cycle_failure(app, job_id, app_name, reason=reason, label=label)
         return False
-    unconfirmed = _record_count(record, "unconfirmed")
-    accepted = _record_count(record, "accepted")
-    if isinstance(record, dict) and grade == GRADE_PARTIAL and unconfirmed > 0 and accepted == 0:
-        # D-18: nothing was confirmed accepted, so the cycle neither proves
-        # recovery nor erases real failures. Unconfirmed commands are not
-        # failures; only signals that already qualify for the alert count.
-        failed = _record_count(record, "failed")
-        unevaluated = record.get("unevaluated")
-        qualifying = (
-            failed > 0
-            or bool(record.get("fetch_error"))
-            or (isinstance(unevaluated, list) and len(unevaluated) > 0)
-            or _record_count(record, "malformed_skipped") > 0
-        )
-        if qualifying:
-            _record_cycle_failure(
-                app,
-                job_id,
-                app_name,
-                reason=f"cycle graded Partial with no accepted command ({failed} failed, {unconfirmed} unconfirmed)",
+    if verdict.action is CounterAction.UNCHANGED:
+        # Nothing was confirmed accepted and nothing qualifies as a failure, so
+        # the cycle neither proves recovery nor counts toward the alert.
+        signals = [
+            f"{count} {noun}"
+            for count, noun in (
+                (verdict.unconfirmed, "unconfirmed"),
+                (verdict.malformed, "malformed"),
+                (verdict.unevaluated, "unevaluated"),
             )
-            return False
-        return True  # counter left exactly as it was
+            if count > 0
+        ]
+        logger.info(
+            "{app}: cycle had no accepted command ({signals}) -- failure counter left unchanged at {count}",
+            app=app_name.title(),
+            signals=", ".join(signals),
+            count=app.state.search_failures.get(job_id, 0),
+        )
+        return True
     # Success / Partial / Nothing needed searching / unknown-or-missing record
     # (pre-first-cycle) -- all reset the counter per spec Sec 3.3.
     app.state.search_failures[job_id] = 0

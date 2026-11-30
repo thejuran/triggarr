@@ -600,7 +600,7 @@ async def _search_and_record(
     try:
         await command()
     except CommandDeliveryUnconfirmed as unc:
-        tally.record_unconfirmed(unc.reason)
+        tally.record_unconfirmed(unc.reason, http_5xx=unc.http_5xx)
         logger.warning(
             "{app}: Search command for {name} unconfirmed: {reason}",
             app=app_label,

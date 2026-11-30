@@ -64,6 +64,9 @@ class LastCycleRecord(TypedDict, total=False):
     # [{"reason": sanitized str, "count": int}]; absent on records written before Phase 91 --
     # readers must treat absence as an empty list
     unconfirmed_reasons: list[dict]
+    # how many of the unconfirmed commands were explicit HTTP 5xx replies; absent on older
+    # records -- readers must treat absence as zero
+    unconfirmed_http_5xx: int
 
 
 class AppState(TypedDict, total=False):

@@ -38,13 +38,16 @@ class CommandDeliveryUnconfirmed(Exception):
     """A search command may or may not have reached the *arr app.
 
     ``reason`` is already sanitized (the output of ``_sanitize_exc``) and is
-    the only text callers may log or store. Deliberately NOT an
-    ``httpx.HTTPError`` so no generic handler can mistake it for a failure.
+    the only text callers may log or store. ``http_5xx`` is True when the app
+    answered the command with an explicit HTTP 5xx reply (as opposed to a
+    timeout or dropped connection). Deliberately NOT an ``httpx.HTTPError``
+    so no generic handler can mistake it for a failure.
     """
 
-    def __init__(self, reason: str) -> None:
+    def __init__(self, reason: str, *, http_5xx: bool = False) -> None:
         super().__init__(reason)
         self.reason = reason
+        self.http_5xx = http_5xx
 
 
 # Allowlist of transport errors proven to occur before any request bytes are
@@ -178,7 +181,9 @@ class ArrClient(ABC):
             if kind is CommandErrorKind.REJECTED:
                 raise
             if kind is not CommandErrorKind.NEVER_SENT:
-                raise CommandDeliveryUnconfirmed(_sanitize_exc(exc)) from None
+                raise CommandDeliveryUnconfirmed(
+                    _sanitize_exc(exc), http_5xx=isinstance(exc, httpx.HTTPStatusError)
+                ) from None
             logger.debug(
                 "{app}: Search command to {path} never left Triggarr ({exc}), retrying once in 2s",
                 app=self._app_name,
@@ -192,7 +197,9 @@ class ArrClient(ABC):
             return response
         except httpx.HTTPError as exc:
             if _classify_command_error(exc) not in (CommandErrorKind.NEVER_SENT, CommandErrorKind.REJECTED):
-                raise CommandDeliveryUnconfirmed(_sanitize_exc(exc)) from None
+                raise CommandDeliveryUnconfirmed(
+                    _sanitize_exc(exc), http_5xx=isinstance(exc, httpx.HTTPStatusError)
+                ) from None
             logger.warning(
                 "{app}: Retry failed for {path}: {exc}",
                 app=self._app_name,
