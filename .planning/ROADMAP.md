@@ -343,10 +343,10 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
 **Plans**: 7 plans in 7 waves (one plan per wave, run strictly in order in a single working tree)
 
 **Wave 1**
-- [ ] 91-01-PLAN.md — the cycle result gets a third bucket, unconfirmed, that can never grade Failed; saved with the cycle record and readable by the card (DELIV-03, DELIV-04, DELIV-05)
+- [x] 91-01-PLAN.md — the cycle result gets a third bucket, unconfirmed, that can never grade Failed; saved with the cycle record and readable by the card (DELIV-03, DELIV-04, DELIV-05)
 
 **Wave 2** *(blocked on Wave 1: 91-01)*
-- [ ] 91-02-PLAN.md — History's two unconfirmed states join the shared pending rule and the pending limit; grab rate leaves uncertain rows out; the History filter finds both states (DELIV-03)
+- [x] 91-02-PLAN.md — History's two unconfirmed states join the shared pending rule and the pending limit; grab rate leaves uncertain rows out; the History filter finds both states (DELIV-03)
 
 **Wave 3** *(blocked on Wave 2: 91-02)*
 - [ ] 91-03-PLAN.md — grab tracking resolves a watched unconfirmed search to grabbed like an accepted one, or to its own final state when nothing was downloaded, for all three apps (DELIV-03)
@@ -397,7 +397,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
 | 88. Bounded Upgrade Backups & Telemetry Regression | 2/2 | Complete (merged PR #63) | 2026-11-17 |
 | 89. Startup & Shutdown Resource Cleanup | 2/2 | Executed; verifier 22/22; in review, PR #64 open | - |
 | 90. Removed-Instance Pending-Search Lifecycle | 7/8 | In Progress|  |
-| 91. Search-Command Delivery Confidence | 0/7 | Planned    |  |
+| 91. Search-Command Delivery Confidence | 2/7 | In Progress|  |
 | 92. Built-Image Recovery Demonstration | TBD | Not started | - |
 
 ## Next milestone: Authentication Safety & Responsiveness
