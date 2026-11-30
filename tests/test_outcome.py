@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from triggarr.search.outcome import (
     GRADE_FAILED,
     GRADE_LABELS,
@@ -368,8 +370,104 @@ def test_cycle_tally_to_record_exact_keys_and_json_serializable() -> None:
         "eligible",
         "fetch_error",
         "finished_at",
+        "unconfirmed",
+        "unconfirmed_reasons",
     }
+    assert record["unconfirmed"] == 0
+    assert record["unconfirmed_reasons"] == []
     json.dumps(record)  # must not raise
+
+
+# --- unconfirmed bucket (D-00b) ---
+
+_CLEAN = {"malformed_skipped": 0, "unevaluated_active": 0, "fetch_failed": False}
+
+
+def test_grade_cycle_all_unconfirmed_is_partial() -> None:
+    assert grade_cycle(accepted=0, failed=0, unconfirmed=3, eligible_active=5, **_CLEAN) == GRADE_PARTIAL
+
+
+def test_grade_cycle_unconfirmed_with_failed_and_zero_accepted_is_partial() -> None:
+    assert grade_cycle(accepted=0, failed=2, unconfirmed=1, eligible_active=5, **_CLEAN) == GRADE_PARTIAL
+
+
+def test_grade_cycle_accepted_with_unconfirmed_is_partial() -> None:
+    assert grade_cycle(accepted=3, failed=0, unconfirmed=2, eligible_active=5, **_CLEAN) == GRADE_PARTIAL
+
+
+def test_grade_cycle_unconfirmed_with_fetch_failed_is_partial() -> None:
+    result = grade_cycle(
+        accepted=0,
+        failed=0,
+        unconfirmed=1,
+        malformed_skipped=0,
+        unevaluated_active=0,
+        fetch_failed=True,
+        eligible_active=0,
+    )
+    assert result == GRADE_PARTIAL
+
+
+@pytest.mark.parametrize("accepted", [0, 1])
+@pytest.mark.parametrize("failed", [0, 2])
+@pytest.mark.parametrize("fetch_failed", [False, True])
+@pytest.mark.parametrize("unevaluated_active", [0, 1])
+@pytest.mark.parametrize("malformed_skipped", [0, 1])
+@pytest.mark.parametrize("eligible_active", [0, 5])
+def test_grade_cycle_unconfirmed_never_failed_matrix(
+    accepted: int,
+    failed: int,
+    fetch_failed: bool,
+    unevaluated_active: int,
+    malformed_skipped: int,
+    eligible_active: int,
+) -> None:
+    result = grade_cycle(
+        accepted=accepted,
+        failed=failed,
+        unconfirmed=1,
+        malformed_skipped=malformed_skipped,
+        unevaluated_active=unevaluated_active,
+        fetch_failed=fetch_failed,
+        eligible_active=eligible_active,
+    )
+    assert result not in (GRADE_FAILED, GRADE_NOTHING_NEEDED, GRADE_SUCCESS)
+
+
+def test_cycle_tally_record_unconfirmed_counts_and_groups() -> None:
+    tally = CycleTally()
+    tally.record_unconfirmed("request timeout")
+    tally.record_unconfirmed("request timeout")
+    tally.record_unconfirmed("HTTP 502")
+    assert tally.unconfirmed == 3
+    assert tally.accepted == 0
+    assert tally.failed == 0
+    assert tally.failure_reasons == {}
+    assert tally.unconfirmed_reasons == {"request timeout": 2, "HTTP 502": 1}
+
+
+def test_cycle_tally_to_record_all_unconfirmed_grades_partial() -> None:
+    tally = CycleTally()
+    tally.record_eligible("missing", 5)
+    tally.record_unconfirmed("HTTP 502")
+    tally.record_unconfirmed("request timeout")
+    tally.record_unconfirmed("request timeout")
+    record = tally.to_record(active_queues=["missing"], finished_at="2026-10-08T12:00:00Z")
+    assert record["grade"] == GRADE_PARTIAL
+    assert record["unconfirmed"] == 3
+    assert record["unconfirmed_reasons"] == [
+        {"reason": "request timeout", "count": 2},
+        {"reason": "HTTP 502", "count": 1},
+    ]
+    assert record["accepted"] == 0
+    assert record["failed"] == 0
+
+
+def test_cycle_tally_to_record_unconfirmed_not_filtered_by_active_queues() -> None:
+    tally = CycleTally()
+    tally.record_unconfirmed("request timeout")
+    record = tally.to_record(active_queues=[], finished_at="2026-10-08T12:00:00Z")
+    assert record["unconfirmed"] == 1
 
 
 def test_grade_labels_contains_nothing_needed_searching() -> None:
