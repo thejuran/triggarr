@@ -329,3 +329,44 @@ def test_footer_phosphor_icon(client):
     assert response.status_code == 200
     assert "ph-arrow-right" in response.text, "Footer must use ph-arrow-right icon"
     assert "group-hover:translate-x-1" in response.text, "Arrow must animate on hover"
+
+
+# ---------------------------------------------------------------------------
+# 91-06: unconfirmed outcome pills (D-11..D-13)
+# ---------------------------------------------------------------------------
+
+_WATCHING_TIP = "Triggarr couldn't confirm this search was accepted; still watching for a download."
+_EXPIRED_TIP = (
+    "Triggarr couldn't confirm this search was accepted. "
+    "No download was detected during the watch period. It may or may not have run."
+)
+
+
+async def _rail_html(rail_app, outcome: str) -> str:
+    await insert_search_entry(rail_app.state.db, "Radarr", "missing", "Unconfirmed Movie", outcome=outcome)
+    with TestClient(rail_app) as tc:
+        response = tc.get("/partials/activity-rail")
+    assert response.status_code == 200
+    return response.text
+
+
+async def test_activity_rail_unconfirmed_pill_and_dot(empty_rail_app):
+    html = await _rail_html(empty_rail_app, "unconfirmed")
+    assert "bg-amber-400" in html
+    assert "bg-gray-500/10 text-gray-500" not in html
+    assert f'title="{_WATCHING_TIP}"' in html
+    assert "bg-amber-400/10 text-amber-400" in html
+    assert ">unconfirmed</span>" in html
+
+
+async def test_activity_rail_unconfirmed_expired_pill(empty_rail_app):
+    html = await _rail_html(empty_rail_app, "unconfirmed_expired")
+    assert f'title="{_EXPIRED_TIP}"' in html
+    assert ">unconfirmed</span>" in html
+    assert "unconfirmed_expired" not in html
+
+
+@pytest.mark.parametrize("outcome", ["unconfirmed", "unconfirmed_expired"])
+async def test_activity_rail_unconfirmed_not_gray_fallback(empty_rail_app, outcome):
+    html = await _rail_html(empty_rail_app, outcome)
+    assert "bg-gray-500/10 text-gray-500" not in html
