@@ -1,10 +1,11 @@
 ---
 phase: 91
 slug: search-command-delivery-confidence
-status: draft
+status: validated
 nyquist_compliant: true
 wave_0_complete: true
 created: 2026-11-29
+audited: 2026-11-30
 ---
 
 # Phase 91 — Validation Strategy
@@ -56,14 +57,17 @@ Every task has a focused automated verify command (no task-level command runs th
 
 | Requirement | Behavior | Test Type | Automated Command | File Exists | Status |
 |-------------|----------|-----------|-------------------|-------------|--------|
-| DELIV-01 | POST with ReadTimeout/WriteTimeout/ReadError/WriteError/RemoteProtocolError/502/504 sent exactly once, raises `CommandDeliveryUnconfirmed`; 4xx no retry; other 5xx retry once | unit | `uv run pytest tests/test_clients.py -k "post" -x` | extend | ⬜ pending |
-| DELIV-02 | ConnectError/ConnectTimeout/PoolTimeout POST retried once; GET retry unchanged; classification exhaustive | unit | `uv run pytest tests/test_clients.py -k "retry or classif" -x` | extend | ⬜ pending |
-| DELIV-03 | Engine records unconfirmed (tally + History row) for Radarr/Sonarr/Lidarr; tracking → grabbed/partial or `unconfirmed_expired`, never `unresolved`; DB pending predicate, cap, prune, stats, filter; History badge/tooltips/filter/rail | unit/integration/web | `uv run pytest tests/test_search.py tests/test_tracking.py tests/test_db.py tests/test_web.py tests/test_activity_rail.py -k unconfirmed -x` | extend | ⬜ pending |
-| DELIV-04 | All-unconfirmed and mixed cycles grade Partial, never Failed; failure counter unchanged; `last_successful_search` only on ≥1 accepted; `connected` untouched | unit/integration | `uv run pytest tests/test_outcome.py tests/test_scheduler.py tests/test_search.py -k unconfirmed -x` | extend | ⬜ pending |
-| DELIV-05 | Card line appends `, N unconfirmed` only when > 0; reason rows; summary label not "failure"; legacy records render unchanged | unit/web | `uv run pytest tests/test_outcome.py tests/test_app_cards.py -k unconfirmed -x` | extend | ⬜ pending |
-| DELIV-06 | Unconfirmed item not re-searched ahead of never-tried items | integration | `uv run pytest tests/test_search.py -k unconfirmed_attempted -x` | extend | ⬜ pending |
-| DELIV-07 | README states duplicate unlikely-not-impossible, may-or-may-not-have-run, no resend + keeps watching | docs | `uv run pytest tests/test_docs_accuracy.py -k delivery -x` | extend | ⬜ pending |
-| D-16 | One WARNING per affected cycle with count; no URL/API key in sink output | integration | `uv run pytest tests/test_search.py tests/test_logging.py -k unconfirmed -x` | extend | ⬜ pending |
+| DELIV-01 | POST with ReadTimeout/WriteTimeout/ReadError/WriteError/RemoteProtocolError/502/504 sent exactly once, raises `CommandDeliveryUnconfirmed`; 4xx no retry; every other 5xx (incl. 500/503, 520-524) also sent once and unconfirmed per D-03 (REPLACED) | unit | `uv run pytest tests/test_clients.py -k "post" -x` | ✅ | ✅ green |
+| DELIV-02 | ConnectError/ConnectTimeout/PoolTimeout POST retried once; GET retry unchanged; classification exhaustive | unit | `uv run pytest tests/test_clients.py -k "retry or classif" -x` | ✅ | ✅ green |
+| DELIV-03 | Engine records unconfirmed (tally + History row) for Radarr/Sonarr/Lidarr; tracking → grabbed/partial or `unconfirmed_expired`, never `unresolved`; DB pending predicate, cap, prune, stats, filter; History badge/tooltips/filter/rail | unit/integration/web | `uv run pytest tests/test_search.py tests/test_tracking.py tests/test_db.py tests/test_web.py tests/test_activity_rail.py -k unconfirmed -x` | ✅ | ✅ green |
+| DELIV-04 | All-unconfirmed and mixed cycles grade Partial, never Failed; failure counter per D-18 (all-unconfirmed: unchanged; confirmed failures/explicit 5xx/confirmed queue problems: advances; `outcome.cycle_alert_verdict`); `last_successful_search` only on ≥1 accepted; `connected` untouched | unit/integration | `uv run pytest tests/test_outcome.py tests/test_scheduler.py tests/test_search.py -k unconfirmed -x` | ✅ | ✅ green |
+| DELIV-05 | Card line appends `, N unconfirmed` only when > 0; reason rows; summary label not "failure"; legacy records render unchanged | unit/web | `uv run pytest tests/test_outcome.py tests/test_app_cards.py -k unconfirmed -x` | ✅ | ✅ green |
+| DELIV-06 | Unconfirmed item not re-searched ahead of never-tried items | integration | `uv run pytest tests/test_search.py -k unconfirmed_attempted -x` | ✅ | ✅ green |
+| DELIV-07 | README states duplicate unlikely-not-impossible, may-or-may-not-have-run, no resend + keeps watching | docs | `uv run pytest tests/test_docs_accuracy.py -k delivery -x` | ✅ | ✅ green |
+| D-16 | One WARNING per affected cycle with count; no URL/API key in sink output | integration | `uv run pytest tests/test_search.py tests/test_logging.py -k unconfirmed -x` | ✅ | ✅ green |
+| D-18 | Alert counter: timeouts-only cycles leave it unchanged; missing tag/tag-fetch failure combined with timeouts handled per rule | unit/integration | `uv run pytest tests/test_outcome.py tests/test_scheduler.py -k "cycle_alert_verdict or timeouts" -x` | ✅ | ✅ green |
+| D-19 | Instance removal closes watched unconfirmed rows as `unconfirmed_expired` with the fixed detail text | unit | `uv run pytest tests/test_db.py -k "removed and unconfirmed" -x` | ✅ | ✅ green |
+| E2E | Real Radarr/Sonarr/Lidarr client path: read timeout and 5xx sent once and recorded unconfirmed; no secret/URL in logs or History | integration | `uv run pytest tests/test_delivery_client_path.py -x` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -85,11 +89,23 @@ Existing infrastructure covers all phase requirements (pytest, `httpx.MockTransp
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Task-level feedback latency < 30s; full suite (~90s) runs as the wave gate only
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Task-level feedback latency < 30s; full suite runs as the wave gate only (measured 134s on 2026-11-30, above the ~90s estimate)
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-11-30
+
+---
+
+## Validation Audit 2026-11-30
+
+Audited at commit `ba27003c` (code unchanged since `c5f8a8c3`). Every requirement command above was run and passed; rows for DELIV-01 and DELIV-04 were reworded to the owner's review-round decisions (D-03 REPLACED, D-18) that supersede the plans, and D-18, D-19 and end-to-end rows were added. The visual legibility check stays manual-only (passed in 91-UAT.md). Full suite: 3968 passed, 1 skipped; `ruff check` clean.
+
+| Metric | Count |
+|--------|-------|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
