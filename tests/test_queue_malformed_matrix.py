@@ -692,6 +692,7 @@ async def test_fault_after_partial_processing_keeps_previous_counts(tmp_path, ap
     rec = ist["last_cycle"]
 
     assert rec["unevaluated"] == [{"queue": queue, "reason": "malformed data (TypeError)"}]
+    assert rec["unevaluated_confirmed"] == 1
     assert {key: ist[key] for key in prior} == prior
     assert fake.searched() == [90]
     assert rec["grade"] == "partial"
