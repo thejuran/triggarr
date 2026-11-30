@@ -333,7 +333,7 @@ def test_save_settings_rejects_both_zero_counts(client, test_app, tmp_path):
         follow_redirects=False,
     )
     assert response.status_code == 303, f"Expected 303 redirect, got {response.status_code}"
-    assert response.headers["location"].endswith("/settings")
+    assert response.headers["location"].endswith("/settings?rejected=1")
     # Config file should NOT have been written (validation rejected the request)
     assert not test_app.state.config_path.exists(), "Config should not be written when both counts are 0"
 
@@ -4727,6 +4727,65 @@ async def test_save_settings_refuses_malformed_or_wrong_instance_list_token(mult
     assert response.headers["location"].endswith("/settings?stale=1")
     assert app.state.settings.general.page_size != 25
     assert not app.state.config_path.exists()
+
+
+def _instance_fields(app_name: str, inst_name: str, url: str) -> dict:
+    prefix = f"{app_name}__{inst_name}__"
+    return {
+        f"{prefix}url": url,
+        f"{prefix}api_key": "",
+        f"{prefix}enabled": "on",
+        f"{prefix}search_interval": "30",
+        f"{prefix}search_missing_count": "5",
+        f"{prefix}search_cutoff_count": "5",
+        f"{prefix}missing_tag": "",
+        f"{prefix}cutoff_tag": "",
+    }
+
+
+@pytest.mark.parametrize("names", [("Movies_",), ("Movies", "Movies_")], ids=["trailing-underscore", "both"])
+async def test_save_settings_parses_instance_names_ending_in_underscore(multi_instance_app, names):
+    """F2 round 3 CR-01: "Movies_" renders as radarr__Movies___url; it must parse as Movies_, not Movies.
+
+    Alone, a left-to-right split refused every save (unknown "Movies"); next to "Movies" it
+    folded Movies_'s fields into Movies and silently deleted Movies_.
+    """
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        for name in names:
+            added = await ac.post(
+                "/api/instance/add", data={"app_name": "radarr", "instance_name": name}, follow_redirects=False
+            )
+            assert added.status_code == 303
+        form = _multi_form_data()
+        for name in names:
+            form.update(_instance_fields("radarr", name, f"http://{name.lower().rstrip('_')}-{len(name)}:7878"))
+        response = await ac.post("/settings", data=_with_list_token(ac, form), follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"].endswith("/settings")
+    for name in names:
+        assert app.state.settings.radarr[name].url == f"http://{name.lower().rstrip('_')}-{len(name)}:7878"
+
+
+async def test_save_settings_rejected_value_shows_notice(multi_instance_app):
+    """A save whose values are rejected (here an invalid URL) redirects to the fixed rejected notice."""
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        response = await ac.post(
+            "/settings",
+            data=_with_list_token(ac, _multi_form_data(radarr__Default__url="ftp://radarr:7878")),
+            follow_redirects=False,
+        )
+        page = await ac.get("/settings?rejected=1")
+        plain = await ac.get("/settings")
+
+    assert response.headers["location"].endswith("/settings?rejected=1")
+    assert app.state.settings.radarr["Default"].url == "http://radarr:7878"
+    assert "A submitted value was rejected" in page.text
+    assert "A submitted value was rejected" not in plain.text
 
 
 def test_settings_page_carries_instance_list_token_and_stale_notice(multi_instance_app):

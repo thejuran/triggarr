@@ -568,6 +568,7 @@ async def settings_page(request: Request) -> HTMLResponse:
             "auth_username": settings.auth.username,
             "instance_list_token": _instance_list_token(settings),
             "stale_save_refused": request.query_params.get("stale") == "1",
+            "invalid_save_refused": request.query_params.get("rejected") == "1",
         },
     )
 
@@ -664,9 +665,10 @@ def _instance_list_token(settings: SettingsModel) -> str:
 def _settings_from_form(form, current_settings: SettingsModel) -> SettingsModel | None:
     """Build and validate the new settings from the settings form.
 
-    ``current_settings`` must be the live settings read under search_lock, so
-    instances preserved from it (general-only saves) reflect any removal or
-    addition that completed while this request waited for the lock.
+    ``current_settings`` must be the live settings read under search_lock (the
+    caller has already refused a form whose instance-list fingerprint no longer
+    matches them). Instances an app's form fields do not mention are preserved
+    unchanged; a form naming an instance that does not exist is refused.
     Returns None when the submitted values are rejected (already logged).
     """
     # Build new config dict from form data
@@ -689,12 +691,15 @@ def _settings_from_form(form, current_settings: SettingsModel) -> SettingsModel 
         "auth": current_settings.auth,
     }
 
-    # Parse multi-instance form fields using {app}__{instance}__{field} convention
+    # Parse multi-instance form fields using {app}__{instance}__{field} convention.
+    # The app comes off the left and the field off the right: neither contains
+    # "__", but an instance name may end in "_" (e.g. "Movies_" renders as
+    # "radarr__Movies___url"), which a left-to-right split would misread.
     parsed_instances: dict[str, dict[str, dict[str, str]]] = {app: {} for app in APP_TYPES}
     for key in form:
-        parts = key.split("__", 2)
-        if len(parts) == 3 and parts[0] in parsed_instances:
-            app_name, inst_name, field = parts
+        head, sep, field = key.rpartition("__")
+        app_name, sep2, inst_name = head.partition("__")
+        if sep and sep2 and inst_name and app_name in parsed_instances:
             parsed_instances[app_name].setdefault(inst_name, {})[field] = form[key]
 
     for name in APP_TYPES:
@@ -782,7 +787,7 @@ async def save_settings(request: Request) -> RedirectResponse:
             return RedirectResponse(url=str(request.url_for("settings_page")) + "?stale=1", status_code=303)
         new_settings = _settings_from_form(form, current_settings)
         if new_settings is None:
-            return RedirectResponse(url=request.url_for("settings_page"), status_code=303)
+            return RedirectResponse(url=str(request.url_for("settings_page")) + "?rejected=1", status_code=303)
 
         # Config is valid -- serialize from validated model (SecretStr extraction in _settings_to_dict)
         await asyncio.get_running_loop().run_in_executor(
