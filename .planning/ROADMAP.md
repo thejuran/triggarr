@@ -337,7 +337,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) Â
 **Success Criteria** (what must be TRUE):
   1. A search command whose request may have reached the *arr app (the response timed out or the connection dropped after sending) is never automatically resent; a command that provably never left Triggarr is still retried, and read requests keep their existing retry.
   2. A search command with unknown delivery is recorded as "unconfirmed" â€” distinct from accepted and failed â€” in the cycle result and in search history.
-  3. Unconfirmed commands never grade a cycle Failed and never add to the consecutive-failure counter; a cycle containing any unconfirmed command grades Partial at worst.
+  3. Unconfirmed commands never grade a cycle Failed; a cycle containing any unconfirmed command grades Partial at worst. Unconfirmed delivery alone does not advance or reset the consecutive-failure counter. In cycles containing unconfirmed commands, when none were confirmed accepted, server-error responses (5xx) or confirmed queue configuration/data failures advance the counter; otherwise it remains unchanged. Timeouts and dropped connections alone remain neutral. Cycles without unconfirmed commands retain existing behavior.
   4. The instance card shows how many commands in the last cycle were unconfirmed.
   5. An item whose search command was unconfirmed counts as attempted for queue ordering, and the documentation states plainly that a duplicate search is made unlikely (not impossible) and that an unconfirmed command may or may not have run.
 **Plans**: 7 plans in 7 waves (one plan per wave, run strictly in order in a single working tree)
@@ -395,9 +395,9 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) Â
 | 86. Pilot & Reference Record | 10/10 | Complete (merged PR #59; PILOT-01..04 satisfied; routine vibe-check retired in favor of a high-risk-only trigger, FUT-03 not chosen) | 2026-11-14 |
 | 87. Settings & State-File Safety | 3/3 | Complete (merged PR #62) | 2026-11-16 |
 | 88. Bounded Upgrade Backups & Telemetry Regression | 2/2 | Complete (merged PR #63) | 2026-11-17 |
-| 89. Startup & Shutdown Resource Cleanup | 2/2 | Executed; verifier 22/22; in review, PR #64 open | - |
-| 90. Removed-Instance Pending-Search Lifecycle | 7/8 | In Progress|  |
-| 91. Search-Command Delivery Confidence | 7/7 | In review; human UAT pending | - |
+| 89. Startup & Shutdown Resource Cleanup | 2/2 | Complete (merged PR #64) | 2026-11-19 |
+| 90. Removed-Instance Pending-Search Lifecycle | 8/8 | Complete (merged PR #65; UAT fix F2 merged PR #67) | 2026-11-30 |
+| 91. Search-Command Delivery Confidence | 7/7 | In review; verification and UAT passed, PR pending | - |
 | 92. Built-Image Recovery Demonstration | TBD | Not started | - |
 
 ## Next milestone: Authentication Safety & Responsiveness

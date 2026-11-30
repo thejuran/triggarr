@@ -19,7 +19,7 @@ key-files:
     - tests/test_docs_accuracy.py
 key-decisions:
   - "No production code changed; the whole chain already behaved correctly on first run"
-requirements-completed: []
+requirements-completed: [DELIV-01, DELIV-02, DELIV-03, DELIV-07]  # backfilled 2026-11-30 from the plan's requirements; each SATISFIED in 91-VERIFICATION.md Requirements Coverage
 duration: ~25min
 completed: 2026-11-29
 ---

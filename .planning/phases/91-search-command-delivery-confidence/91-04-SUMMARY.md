@@ -22,7 +22,7 @@ key-files:
 key-decisions:
   - "Unconfirmed rows go through the same pending-limit insert as accepted rows (helper _record_pending_search_row)"
   - "No scheduler or connection-status change: grading and counter behavior already hold (D-15, D-16)"
-requirements-completed: []
+requirements-completed: [DELIV-03, DELIV-04, DELIV-06]  # backfilled 2026-11-30 from the plan's requirements; each SATISFIED in 91-VERIFICATION.md Requirements Coverage
 duration: ~25min
 completed: 2026-11-29
 ---

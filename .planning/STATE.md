@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: "Phase 91 in review — owner decision pending"
-stopped_at: "Phase 91 executed (7/7 plans) and reviewed (BM + Codex + vibe-check, 4 owner-directed fix rounds, final round clean under the stopping rule); verification human_needed: 2 UI UAT items; DELIV-04 wording decision pending; branch not pushed"
-last_updated: "2026-11-30T18:42:32.000Z"
-last_activity: 2026-11-30 -- Phase 91 executed, reviewed and verified (human UAT pending)
+status: "Phase 91 in review — PR being prepared"
+stopped_at: "Phase 91 executed (7/7 plans), reviewed (final round clean under the stopping rule), verified and UAT passed (2/2); DELIV-04 reworded to owner decision D-18 (2026-11-30); milestone audit gaps_found (Phase 92 not started); branch being pushed for the phase PR"
+last_updated: "2026-11-30T20:15:00.000Z"
+last_activity: 2026-11-30 -- v2.14 milestone audit (gaps_found); DELIV-04 reworded; planning records corrected
 progress:
   total_phases: 7
   completed_phases: 5
@@ -31,8 +31,8 @@ See: .planning/PROJECT.md (updated 2026-11-15)
 
 Phase: 91 (search-command-delivery-confidence) — IN REVIEW
 Plan: 7 of 7 executed
-Status: Phase 91 in review — owner decision pending. All 7 plans executed; phase-end review ran BM + paired Codex + required vibe-check (high risk) over 5 checkpoints with 4 owner-directed fix rounds; final round (3d947ce0) clean under the owner's stopping rule. Verification `human_needed` (91-VERIFICATION.md): 7/7 DELIV requirements satisfied in code, 2 UI items in 91-HUMAN-UAT.md. Open owner items: DELIV-04 / success-criterion-3 wording vs D-18; backlog of non-runtime review leftovers. Branch `phase-91-search-command-delivery-confidence` not pushed; no PR yet.
-Last activity: 2026-11-30 -- Phase 91 executed, reviewed and verified (human UAT pending)
+Status: Phase 91 in review — PR being prepared. All 7 plans executed; phase-end review ran BM + paired Codex + required vibe-check (high risk) over 5 checkpoints with 4 owner-directed fix rounds; final round (3d947ce0) clean under the owner's stopping rule. Verification `human_needed` (91-VERIFICATION.md): 7/7 DELIV requirements satisfied in code; both UI items passed in UAT (91-UAT.md, 2/2). DELIV-04 and roadmap criterion 3 reworded to owner decision D-18 on 2026-11-30. Milestone audit 2026-11-30 (`.planning/v2.14-MILESTONE-AUDIT.md`): gaps_found, because Phase 92 has not started; integration across Phases 87-91 connected. v2.14 stays open until Phase 92 is verified and a re-run audit passes.
+Last activity: 2026-11-30 -- v2.14 milestone audit (gaps_found); DELIV-04 reworded; planning records corrected
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.
 
@@ -87,6 +87,7 @@ Per-plan metrics through v2.12 are archived in [STATE history](milestones/STATE-
 
 ### Decisions
 
+- 2026-11-30 (milestone audit, owner): DELIV-04 and Phase 91 success criterion 3 reworded to decision D-18: unconfirmed delivery alone neither advances nor resets the consecutive-failure counter; in cycles with unconfirmed commands and none confirmed accepted, 5xx replies or confirmed queue configuration/data failures advance it, otherwise it is unchanged; timeouts and dropped connections alone stay neutral; cycles without unconfirmed commands keep existing behavior. Owner also directed: no new unrestricted /deep-review for the documentation-only follow-up; push Phase 91 and open its PR; complete Phase 90's validation; proceed with Phase 92; keep v2.14 open until the re-run audit passes.
 - 2026-11-15 (Phase 87 deep review close-out, owner): dismissed the record-keeping Warning (planning record corrected in `9648de06`); deferred the cancelled-removal Needs-verification item and the missing bad-instance-URL Save test to the maintenance backlog.
 - 2026-11-15 (Phase 87 deep review, owner): the general-only Save Settings case is fixed in Phase 87 after all (`7a92e735`), superseding "Save Settings stays in the backlog" for that case only. Reason: the deep review showed this phase introduced it (a general-only Save overlapping a removal kept the instance removed at `3cede400` and brought it back at `821c8922`); the earlier statement that the phase did not create or widen the Save Settings problem was true only for a Save carrying instance fields, the one case tested at the time. The full-form stale-page case stays in the maintenance backlog.
 - 2026-11-15 (Phase 87 review, owner): fix round 1 for the first review's warnings; Codex F001 at `f099c6a8` (Add Instance during a removal save) fixed in Phase 87; Save Settings' stale-snapshot behavior stays in the maintenance backlog (it predates the phase; proposed design recorded there); stopping rule after fix round 2: only critical or warning findings are fixed, minor items go to the backlog; Codex F001 at `0cb0f12e` (removal cancelled mid-save) goes to the backlog, to be fixed once for all settings routes. See 87-REVIEW.md, 87-REVIEW-FIX.md and `.planning/backlog/MAINTENANCE.md`.
@@ -181,7 +182,9 @@ Resume file: none
 
 ## Operator Next Steps
 
-- Execute Phase 91 next (`/bm:execute-phase 91`) on branch `phase-91-search-command-delivery-confidence` (cut from main at `80665224`); the phase PR carries the held Phase 90 closeout records (PR #67 head review 90-F2-REVIEW-6.md, Codex `26e6ba2d70e9-pr67-a1`, checkpoint copy, this STATE update)
+- Push Phase 91 and open its PR (branch `phase-91-search-command-delivery-confidence`, cut from main at `80665224`); it also carries the held Phase 90 closeout records and the v2.14 milestone audit
+- Complete Phase 90's validation (`/bm:validate-phase 90`; 90-VALIDATION.md is still a draft)
+- Then Phase 92 (built-image recovery demonstration): discuss, plan, execute; re-run `/bm:audit-milestone` after it is verified
 - Backlog from the F2 fix: validate instance names when the config loads (empty and line-break names) -- see backlog/MAINTENANCE.md
 - Production runs v2.12.1 (deployed and walked through 2026-11-15). The production compose service tracks the `:main` tag on purpose (owner, 2026-11-15: "main is fine"), so a later recreate after a merge to main runs main, not the last release. The held branch `planning/post-v2.12.1` is pushed with the next substantive push, not on its own (no docs-only PRs)
 - Decide BM SA-01 (pin the uv version CI installs) -- see backlog/MAINTENANCE.md. SA-12 is in v2.14 scope in reduced form (startup is not affected; regression check plus an "unsupported" note)

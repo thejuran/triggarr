@@ -24,7 +24,7 @@ key-files:
 key-decisions:
   - "Chip visible label is 'Unconfirmed' (capital U, D-14); query value, badge text and rail pill text stay lowercase"
   - "No CSS rebuild: every Tailwind class used is already in output.css (verified by grep)"
-requirements-completed: []
+requirements-completed: [DELIV-05, DELIV-03]  # backfilled 2026-11-30 from the plan's requirements; each SATISFIED in 91-VERIFICATION.md Requirements Coverage
 duration: ~25min
 completed: 2026-11-29
 ---

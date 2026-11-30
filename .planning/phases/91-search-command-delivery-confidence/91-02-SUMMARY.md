@@ -20,7 +20,7 @@ key-files:
     - tests/test_db.py
 key-decisions:
   - "Watched unconfirmed rows count toward and are bounded by the pending limit (cap guard now 'if outcome in PENDING_OUTCOMES')"
-requirements-completed: []
+requirements-completed: [DELIV-03]  # backfilled 2026-11-30 from the plan's requirements; each SATISFIED in 91-VERIFICATION.md Requirements Coverage
 duration: ~25min
 completed: 2026-11-29
 ---

@@ -19,7 +19,7 @@ key-files:
 key-decisions:
   - "Never-sent allowlist is the fixed four-member rule from 91-RESEARCH.md Open Question 2 (RESOLVED), unchanged: ConnectError, ConnectTimeout, PoolTimeout, UnsupportedProtocol; everything else is treated as may-have-reached"
   - "GET path (_request_with_retry, get) left byte-for-byte unchanged"
-requirements-completed: []
+requirements-completed: [DELIV-01, DELIV-02]  # backfilled 2026-11-30 from the plan's requirements; each SATISFIED in 91-VERIFICATION.md Requirements Coverage
 duration: ~30min
 completed: 2026-11-29
 ---

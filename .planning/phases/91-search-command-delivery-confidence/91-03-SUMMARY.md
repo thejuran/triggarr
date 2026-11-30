@@ -21,7 +21,7 @@ key-files:
     - tests/test_scheduler.py
 key-decisions:
   - "Unconfirmed rows are rewritten to 'searched' only for the Sonarr first-partial branch; the stored row keeps its outcome until it resolves"
-requirements-completed: []
+requirements-completed: [DELIV-03]  # backfilled 2026-11-30 from the plan's requirements; each SATISFIED in 91-VERIFICATION.md Requirements Coverage
 duration: ~20min
 completed: 2026-11-29
 ---
