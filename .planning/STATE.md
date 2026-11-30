@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: "Phase 92 executing (0/4 plans); Phase 91 in review — PR #68 open, owner acceptance pending"
-stopped_at: "Phase 92 execution started on branch phase-92-built-image-recovery-demonstration (4 plans, 4 waves); Phase 91 PR #68 open (head 03a0246b), owner acceptance pending"
-last_updated: "2026-11-30T22:10:42.629Z"
-last_activity: 2026-11-30 -- Phase 92 execution started
+status: "Phase 92 executing (1/4 plans); Phase 91 in review — PR #68 open, owner acceptance pending"
+stopped_at: "Phase 92 plan 01 finished on branch phase-92-built-image-recovery-demonstration (Docker helpers for the recovery checks); next is plan 02; Phase 91 PR #68 open (head 03a0246b), owner acceptance pending"
+last_updated: "2026-11-30T22:20:00.000Z"
+last_activity: 2026-11-30 -- Phase 92 plan 01 executed
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 26
-  completed_plans: 22
+  completed_plans: 23
   percent: 67
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-11-15)
 ## Current Position
 
 Phase: 92 (built-image-recovery-demonstration) — EXECUTING
-Plan: 1 of 4
-Status: Executing Phase 92 (0/4 plans). Phase 91 remains in review — PR #68 open (head `03a0246b`), owner acceptance pending; milestone audit gaps_found until Phase 92 is verified.
-Last activity: 2026-11-30 -- Phase 92 execution started
+Plan: 2 of 4
+Status: Executing Phase 92 (1/4 plans). Phase 91 remains in review — PR #68 open (head `03a0246b`), owner acceptance pending; milestone audit gaps_found until Phase 92 is verified.
+Last activity: 2026-11-30 -- Phase 92 plan 01 executed
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.
 

@@ -379,7 +379,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) Â
 **Plans**: 4 plans in 4 waves (one plan per wave, run strictly in order in a single working tree)
 
 **Wave 1**
-- [ ] 92-01-PLAN.md â€” Docker helpers for the recovery checks: inject a file under any name, wait for "healthy or exited", start without a published port, list and hash a volume after its container exited (SMOKE-01, SMOKE-02)
+- [x] 92-01-PLAN.md â€” Docker helpers for the recovery checks: inject a file under any name, wait for "healthy or exited", start without a published port, list and hash a volume after its container exited (SMOKE-01, SMOKE-02)
 
 **Wave 2** *(blocked on Wave 1: 92-01)*
 - [ ] 92-02-PLAN.md â€” non-object state file check (`[]`, `42`, `null`) as a new step of the image-smoke run, with wiring and failure-propagation tests and a local built-image run (SMOKE-01)
@@ -415,7 +415,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) Â
 | 89. Startup & Shutdown Resource Cleanup | 2/2 | Complete (merged PR #64) | 2026-11-19 |
 | 90. Removed-Instance Pending-Search Lifecycle | 8/8 | Complete (merged PR #65; UAT fix F2 merged PR #67) | 2026-11-30 |
 | 91. Search-Command Delivery Confidence | 7/7 | In review; verification and UAT passed, PR #68 open | - |
-| 92. Built-Image Recovery Demonstration | 0/4 | Planned | - |
+| 92. Built-Image Recovery Demonstration | 1/4 | In progress | - |
 
 ## Next milestone: Authentication Safety & Responsiveness
 
