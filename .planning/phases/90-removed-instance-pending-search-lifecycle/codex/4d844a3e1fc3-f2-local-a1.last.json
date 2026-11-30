@@ -1,0 +1,147 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "4d844a3e1fc3a130b97c45653e8f2ab65611b3e5",
+  "inspected_base_sha": "b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf",
+  "pr_url": "none",
+  "scope": "Phase 90 UAT F2: full requested filtered diff, tests, relevant surrounding code, and changed phase plans.",
+  "verdict": "findings",
+  "summary": "One reproduced low-severity malformed-input defect. The intended TOML isolation and stale-list rejection paths otherwise appear sound. Harness evidence reports 3533 passed and 1 skipped at the inspected head; two focused tests also passed independently.",
+  "coverage": [
+    "Inspected all six in-scope changed files and recovered truncated diff output through narrower reads.",
+    "Requested phase-plan diff was empty.",
+    "Traced Settings.from_values validation, missing-section enforcement, partial file loading, instance-ID backfill, and add-instance construction.",
+    "Traced settings rendering, token generation, lock-protected comparison, persistence, authentication preservation, scheduler/client updates, and removal cleanup.",
+    "Checked stale additions, removals, same-name replacement via stable IDs, upgrade-era missing tokens, and concurrent mutation ordering.",
+    "Reviewed regression assertions and helper changes. TOML-merge regression exercises the original failure. The concurrent removal/save test now reaches stale refusal; its status-only assertion does not distinguish refusal from successful save.",
+    "Checked authentication preservation and existing request-origin protection. No CI, acceptance, audit, or publication policy files changed in scope.",
+    "Independently ran two Settings.from_values tests and reproduced the malformed-token exception."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed *-PLAN.md files.",
+    "Raw review transcripts and generated artifacts under .planning/**/codex/**.",
+    ".planning/**/*.jsonl."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Confirm inspected checkpoint."
+    },
+    {
+      "command": "git cat-file -e b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..4d844a3e1fc3a130b97c45653e8f2ab65611b3e5 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inspect requested full diff."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..4d844a3e1fc3a130b97c45653e8f2ab65611b3e5 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect changed phase plans; none found."
+    },
+    {
+      "command": "git diff --stat b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..4d844a3e1fc3a130b97c45653e8f2ab65611b3e5",
+      "exit_code": 0,
+      "purpose": "Inventory changed files."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..4d844a3e1fc3a130b97c45653e8f2ab65611b3e5 -- tests/test_web.py | tail -290",
+      "exit_code": 0,
+      "purpose": "Inspect added regressions and recover truncated output."
+    },
+    {
+      "command": "sed -n '1,290p' triggarr/models/config.py",
+      "exit_code": 0,
+      "purpose": "Review settings models and validation."
+    },
+    {
+      "command": "sed -n '500,575p' triggarr/web/routes.py; sed -n '665,1080p' triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Trace rendering, save, and add paths."
+    },
+    {
+      "command": "sed -n '1170,1320p' triggarr/web/routes.py; rg -n 'Settings\\(|SettingsModel\\(|from_values|load_settings|search_lock|settings =' triggarr/web/auth* triggarr/config.py triggarr/startup.py; sed -n '157,310p' triggarr/templates/settings.html",
+      "exit_code": 0,
+      "purpose": "Inspect removal and template context; auth glob failed and relevant routes were inspected subsequently."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..4d844a3e1fc3a130b97c45653e8f2ab65611b3e5 -- tests/test_web.py | sed -n '1,410p'",
+      "exit_code": 0,
+      "purpose": "Inspect existing test adaptations."
+    },
+    {
+      "command": "sed -n '975,1080p' triggarr/web/routes.py; sed -n '1170,1290p' triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Recover surrounding add/remove code."
+    },
+    {
+      "command": "rg -n 'Settings\\(|SettingsModel\\(|from_values|load_settings|search_lock|settings =' triggarr/web/auth* triggarr/config.py triggarr/startup.py; sed -n '157,240p' triggarr/templates/settings.html; ls -d .venv .venv/bin/python",
+      "exit_code": 0,
+      "purpose": "Inspect form and available interpreter; auth glob failed."
+    },
+    {
+      "command": "sed -n '270,365p' triggarr/config.py; rg -n 'def _settings_to_dict|def _sync_auth_state|Settings\\(|SettingsModel\\(|load_settings|search_lock' triggarr/auth triggarr/startup.py triggarr/web/routes.py; sed -n '1770,1860p' tests/test_web.py; sed -n '5120,5240p' tests/test_web.py",
+      "exit_code": 0,
+      "purpose": "Inspect backfill, callers, and concurrency tests; nonexistent triggarr/auth path reported by rg."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python - <<'PY'\nimport asyncio\nfrom types import SimpleNamespace\nfrom triggarr.models.config import Settings\nfrom triggarr.web.routes import save_settings\n\nasync def main():\n    settings = Settings.from_values({}, partial=True)\n    state = SimpleNamespace(settings=settings, search_lock=asyncio.Lock(), config_path=None, state_path=None, scheduler=None)\n    class Request:\n        app = SimpleNamespace(state=state)\n        async def form(self):\n            return {'instance_list_token': '\\u00e9'}\n        def url_for(self, name):\n            return 'http://test/settings'\n    try:\n        response = await save_settings(Request())\n        print(response.status_code, response.headers.get('location'))\n    except Exception as exc:\n        print(type(exc).__name__ + ': ' + str(exc))\nasyncio.run(main())\nPY",
+      "exit_code": 1,
+      "purpose": "Initial reproduction attempt; shell heredoc temporary file blocked by sandbox."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'import asyncio; from types import SimpleNamespace; from triggarr.models.config import Settings; from triggarr.web.routes import save_settings; from unittest.mock import AsyncMock; state = SimpleNamespace(settings=Settings.from_values({}, partial=True), search_lock=asyncio.Lock(), config_path=None, state_path=None, scheduler=None); request = SimpleNamespace(app=SimpleNamespace(state=state), form=AsyncMock(return_value={\"instance_list_token\": \"é\"})); asyncio.run(save_settings(request))'",
+      "exit_code": 1,
+      "purpose": "Reproduce uncaught TypeError in save_settings."
+    },
+    {
+      "command": "sed -n '110,145p' triggarr/web/routes.py; sed -n '2140,2210p' triggarr/web/routes.py; rg -n 'def _settings_to_dict' triggarr/config.py; sed -n '85,145p' triggarr/config.py; sed -n '1,95p' tests/conftest.py; git status --short",
+      "exit_code": 0,
+      "purpose": "Check auth update integration, migration context, test setup, and workspace status."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -p no:cacheprovider -s -q tests/test_config.py::test_from_values_refuses_a_missing_section tests/test_config.py::test_from_values_partial_defaults_absent_sections",
+      "exit_code": 0,
+      "purpose": "Independently verify two focused tests; both passed."
+    },
+    {
+      "command": "git diff b23a2b3e4847714282b27d788e2dc0bcb3bf0ccf..4d844a3e1fc3a130b97c45653e8f2ab65611b3e5 -- tests/test_web.py | sed -n '400,450p'; sed -n '63,88p' triggarr/config.py; sed -n '1400,1455p' triggarr/web/routes.py; rg -n 'csrf|origin|/settings' triggarr/web/middleware.py",
+      "exit_code": 0,
+      "purpose": "Complete test diff inspection and check serialization, removal response, and origin protection."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "low",
+      "title": "Non-ASCII list tokens cause an uncaught server error",
+      "file": "triggarr/web/routes.py",
+      "line_start": 766,
+      "line_end": 769,
+      "trigger": "Submit POST /settings with instance_list_token containing a non-ASCII character, such as é.",
+      "execution_path": "save_settings reads the form, acquires search_lock, accepts the token as str, and passes it to hmac.compare_digest. That function rejects non-ASCII strings with TypeError.",
+      "consequence": "Malformed input produces HTTP 500 instead of the intended stale-form redirect. No settings are written; normal generated tokens are unaffected.",
+      "evidence": "Direct invocation of the actual save_settings coroutine reproduced TypeError: comparing strings with non-ASCII characters is not supported at line 767. Existing token tests cover missing and stale tokens but not malformed Unicode.",
+      "suggested_fix": "Validate that the submitted token is 64 ASCII hexadecimal characters before comparison, or compare encoded bytes. Add a regression asserting malformed Unicode is refused without writes or state changes.",
+      "reproduced": true,
+      "reproduction_command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'import asyncio; from types import SimpleNamespace; from triggarr.models.config import Settings; from triggarr.web.routes import save_settings; from unittest.mock import AsyncMock; state = SimpleNamespace(settings=Settings.from_values({}, partial=True), search_lock=asyncio.Lock(), config_path=None, state_path=None, scheduler=None); request = SimpleNamespace(app=SimpleNamespace(state=state), form=AsyncMock(return_value={\"instance_list_token\": \"é\"})); asyncio.run(save_settings(request))'",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "The full pytest suite was not independently rerun because its filesystem-writing fixtures conflict with the read-only sandbox. Full-suite results come from the supplied exact-head harness evidence.",
+    "The defect was reproduced at the actual route coroutine with a minimal request double, not through a running HTTP server.",
+    "No browser or live Radarr/Sonarr/Lidarr testing was performed.",
+    "Initial output truncation and unsuccessful auth-path searches were resolved through narrower reads of the relevant files."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}
