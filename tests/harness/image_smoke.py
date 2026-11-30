@@ -395,14 +395,14 @@ def _expected_final_backups(created_in_order: list[str]) -> set[str]:
 
 
 def _is_blocked_upgrade_failure(logs: str) -> bool:
-    """True when the logs show migration v10 rolled back and name the leftover table.
+    """True when one log line reports migration v10 rolled back and names the leftover table.
 
     Matched by meaning, so an unrelated startup failure cannot count as a
-    failed upgrade (D-14).
+    failed upgrade (D-14). Both must be on the same line -- the product puts
+    the blocker's error text on its rollback line -- so a rollback for some
+    other reason does not pass just because another line names the table.
     """
-    if _BLOCKER_TABLE not in logs:
-        return False
-    return any(_MIGRATION_ROLLED_BACK.search(line) for line in logs.splitlines())
+    return any(_MIGRATION_ROLLED_BACK.search(line) and _BLOCKER_TABLE in line for line in logs.splitlines())
 
 
 def _step_g_failed_upgrade_backups(

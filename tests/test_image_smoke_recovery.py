@@ -780,8 +780,24 @@ def test_is_blocked_upgrade_failure_requires_rollback_line_and_named_table() -> 
 
 
 def test_is_blocked_upgrade_failure_tolerates_reworded_tail() -> None:
-    logs = "Migration v10 aborted, everything rolled back\nlater: table lifetime_stats_v10 is in the way"
+    logs = "starting\nMigration v10 aborted, everything rolled back: table lifetime_stats_v10 is in the way\nexit"
     assert image_smoke._is_blocked_upgrade_failure(logs) is True
+
+
+def test_is_blocked_upgrade_failure_rejects_blocker_named_only_on_another_line() -> None:
+    # An unrelated v10 rollback must not count as the staged blocker just because
+    # some other line (here the product's own leftover-discard warning) names the table.
+    logs = (
+        "WARNING | Discarded a leftover lifetime_stats_v10 partial copy before retrying migration v10\n"
+        "ERROR | Migration v10 failed and was rolled back; schema remains at the previous version "
+        "(OperationalError); restore from /config/triggarr.v9-backup if recovery is needed\n"
+    )
+    assert image_smoke._is_blocked_upgrade_failure(logs) is False
+
+
+def test_is_blocked_upgrade_failure_rejects_rollback_and_table_split_across_lines() -> None:
+    logs = "Migration v10 aborted, everything rolled back\nlater: table lifetime_stats_v10 is in the way"
+    assert image_smoke._is_blocked_upgrade_failure(logs) is False
 
 
 def test_stage_script_is_valid_python_and_names_the_obstacle() -> None:
