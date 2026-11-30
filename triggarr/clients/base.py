@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 from abc import ABC, abstractmethod
+from collections.abc import Callable
+from contextvars import ContextVar
 from enum import StrEnum
 from typing import Any
 
@@ -48,6 +50,19 @@ class CommandDeliveryUnconfirmed(Exception):
         super().__init__(reason)
         self.reason = reason
         self.http_5xx = http_5xx
+
+
+# Called immediately before each search-command attempt, so the caller can start
+# the search's tracking window at the attempt that may have reached the app
+# rather than at a first attempt that provably never left (Greptile 4744348990,
+# PR #68). Set per task by the search engine; None everywhere else.
+command_attempt_hook: ContextVar[Callable[[], None] | None] = ContextVar("command_attempt_hook", default=None)
+
+
+def _note_command_attempt() -> None:
+    hook = command_attempt_hook.get()
+    if hook is not None:
+        hook()
 
 
 # Allowlist of transport errors proven to occur before any request bytes are
@@ -173,6 +188,7 @@ class ArrClient(ABC):
         review.
         """
         try:
+            _note_command_attempt()
             response = await self._client.request("POST", path, json=json_data)
             response.raise_for_status()
             return response
@@ -192,6 +208,7 @@ class ArrClient(ABC):
             )
         await asyncio.sleep(2)
         try:
+            _note_command_attempt()
             response = await self._client.request("POST", path, json=json_data)
             response.raise_for_status()
             return response

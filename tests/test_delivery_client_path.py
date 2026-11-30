@@ -438,6 +438,57 @@ async def test_accepted_row_window_starts_at_dispatch_so_grab_before_slow_reply_
     assert [r["outcome"] for r in rows] == ["grabbed"]
 
 
+class _GrabDuringRetryGapArr(_FakeArr):
+    """A download from an older search lands while the first command attempt fails to connect.
+
+    The grab is dated just after the clock reading taken for the first attempt, which never left
+    Triggarr, so it falls in the gap before the retry: only the older search can own it.
+    """
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and not self.posts:
+            assert _DispatchClock.last is not None
+            self.grabs = [_grab_record(self.app, _DispatchClock.last + timedelta(microseconds=1))]
+        return super().handler(request)
+
+
+@pytest.mark.parametrize("app", ALL_APPS)
+@pytest.mark.parametrize(
+    ("second_reply", "new_outcome"),
+    [(201, "searched"), (_timeout, "unconfirmed")],
+    ids=["retry-accepted", "retry-unconfirmed"],
+)
+async def test_grab_during_retry_gap_stays_with_older_search(app, second_reply, new_outcome, tmp_path, dispatch_clock):
+    # Greptile 4744348990 (PR #68): the window of a retried command starts at the attempt that may
+    # have reached the app, so a download during the never-sent gap is not claimed by the new row.
+    spec = APPS[app]
+    second = second_reply() if callable(second_reply) else second_reply
+    fake = _GrabDuringRetryGapArr(app, post_script=[httpx.ConnectError("refused"), second])
+    client = _client(app, fake)
+    db = await _db(tmp_path)
+    try:
+        await insert_search_entry(
+            db, spec["app_name"], "missing", "Older search",
+            item_id=spec["item_id"], season_number=1 if app == "sonarr" else None,
+            instance_stable_id=STABLE_ID,
+        )
+        [older] = await _rows(db, app)
+        await _set_row_age(db, older["id"], 10)
+        await _run_cycle(app, client, db)
+        rows = await _rows(db, app)
+        await _track(app, client, db)
+        tracked = {r["id"]: r["outcome"] for r in await _rows(db, app)}
+    finally:
+        await client.close()
+        await db.close()
+    assert len(fake.posts) == 2
+    new_row = rows[-1]
+    assert new_row["outcome"] == new_outcome
+    assert _parse_iso(new_row["timestamp"]) > _parse_iso(fake.grabs[0]["date"])
+    assert tracked[older["id"]] == "grabbed"
+    assert tracked[new_row["id"]] == new_outcome
+
+
 @pytest.mark.parametrize("app", ALL_APPS)
 async def test_unconfirmed_row_expires_to_unconfirmed_expired_and_stays_out_of_grab_rate(app, tmp_path):
     fake = _FakeArr(app, post_script=[_timeout()], grabs=[])
