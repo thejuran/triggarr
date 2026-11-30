@@ -361,7 +361,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) Â
 - [x] 91-06-PLAN.md â€” unconfirmed count on the instance card, amber "unconfirmed" badge, tooltips and filter option in History, and the activity rail (DELIV-05, DELIV-03)
 
 **Wave 7** *(blocked on Wave 6: 91-06)*
-- [ ] 91-07-PLAN.md â€” end-to-end delivery tests through the real Radarr, Sonarr and Lidarr clients, and the README's plain statement of delivery limits (DELIV-01, DELIV-02, DELIV-03, DELIV-07)
+- [x] 91-07-PLAN.md â€” end-to-end delivery tests through the real Radarr, Sonarr and Lidarr clients, and the README's plain statement of delivery limits (DELIV-01, DELIV-02, DELIV-03, DELIV-07)
 
 ### Phase 92: Built-Image Recovery Demonstration
 **Goal**: CI proves, on the real built image, that Triggarr actually recovers from a corrupted state file and that repeated failed upgrades don't pile up backups.
@@ -397,7 +397,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) Â
 | 88. Bounded Upgrade Backups & Telemetry Regression | 2/2 | Complete (merged PR #63) | 2026-11-17 |
 | 89. Startup & Shutdown Resource Cleanup | 2/2 | Executed; verifier 22/22; in review, PR #64 open | - |
 | 90. Removed-Instance Pending-Search Lifecycle | 7/8 | In Progress|  |
-| 91. Search-Command Delivery Confidence | 6/7 | In Progress|  |
+| 91. Search-Command Delivery Confidence | 7/7 | Executed; verification pending | - |
 | 92. Built-Image Recovery Demonstration | TBD | Not started | - |
 
 ## Next milestone: Authentication Safety & Responsiveness
