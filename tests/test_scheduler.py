@@ -3885,3 +3885,51 @@ async def test_tracking_summary_reports_zero_unconfirmed_expired_for_legacy_resu
     lines = [m for m in messages if "Tracking:" in m]
     assert len(lines) == 1
     assert "0 unconfirmed_expired" in lines[0]
+
+
+def _unconfirmed_only_cycle():
+    """Fake cycle whose last_cycle record comes from a real CycleTally with only unconfirmed commands."""
+    from triggarr.search.outcome import CycleTally
+
+    async def _cycle(client, state, instance_name, instance_config, settings, db, *, get_tags_fn=None):
+        tally = CycleTally()
+        for _ in range(3):
+            tally.record_unconfirmed("request timeout")
+        ist = state["radarr"][instance_name]
+        ist["connected"] = True
+        ist["last_cycle"] = tally.to_record(active_queues=["missing"], finished_at="2026-01-01T00:00:00Z")
+        return state
+
+    return _cycle
+
+
+async def test_failure_counter_stays_zero_after_all_unconfirmed_cycle(tmp_path):
+    app, job = _build_fake_cycle_app(tmp_path)
+    with (
+        patch("triggarr.search.scheduler.run_tracking_check", new=AsyncMock(return_value=_NO_TRACKING_RESULT)),
+        patch("triggarr.search.scheduler.save_state", new=MagicMock()),
+        patch("triggarr.search.scheduler.run_radarr_cycle", new=_unconfirmed_only_cycle()),
+    ):
+        await job()
+        await job()
+        await job()
+
+    assert app.state.triggarr_state["radarr"]["Default"]["last_cycle"]["grade"] == "partial"
+    assert app.state.search_failures["radarr_Default_search"] == 0
+
+
+async def test_failure_counter_resets_on_all_unconfirmed_cycle_after_failed(tmp_path):
+    app, job = _build_fake_cycle_app(tmp_path)
+    with (
+        patch("triggarr.search.scheduler.run_tracking_check", new=AsyncMock(return_value=_NO_TRACKING_RESULT)),
+        patch("triggarr.search.scheduler.save_state", new=MagicMock()),
+    ):
+        with patch("triggarr.search.scheduler.run_radarr_cycle", new=_fake_cycle("failed")):
+            await job()
+        with patch("triggarr.search.scheduler.run_radarr_cycle", new=_fake_cycle("failed")):
+            await job()
+        assert app.state.search_failures["radarr_Default_search"] == 2
+        with patch("triggarr.search.scheduler.run_radarr_cycle", new=_unconfirmed_only_cycle()):
+            await job()
+
+    assert app.state.search_failures["radarr_Default_search"] == 0

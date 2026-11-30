@@ -8039,3 +8039,157 @@ async def test_unconfirmed_row_db_error_counts_persistence_failure(tmp_path, ins
         assert tally.unconfirmed == 1
     finally:
         await db.close()
+
+
+async def _run_cycle_with_commands(app, db, side_effect, *, count, state=None):
+    """Run one real cycle for ``app`` with ``count`` missing items; return (ist, captured log)."""
+    client = AsyncMock()
+    client.get_wanted_cutoff = AsyncMock(return_value=[])
+    client.get_library_count = AsyncMock(return_value=100)
+    client.get_tags = AsyncMock(return_value=[])
+    client.get_grab_history = AsyncMock(return_value=[])
+    state = state if state is not None else _make_test_state()
+    settings = _cycle_settings(count, 0)
+    instance_config = _cycle_instance_config(count, 0)
+    if app == "radarr":
+        client.get_wanted_missing = AsyncMock(
+            return_value=[{"id": i, "title": f"Movie {i}", "monitored": True} for i in range(1, count + 1)]
+        )
+        client.search_movies = AsyncMock(side_effect=side_effect)
+        runner = run_radarr_cycle
+    elif app == "sonarr":
+        client.get_wanted_missing = AsyncMock(
+            return_value=[
+                _make_sonarr_episode(series_id=10 + i, season_number=1, series_title=f"Show {i}", episode_id=100 + i)
+                for i in range(count)
+            ]
+        )
+        client.search_season = AsyncMock(side_effect=side_effect)
+        runner = run_sonarr_cycle
+    else:
+        client.get_wanted_missing = AsyncMock(
+            return_value=[{"id": 100 + i, "title": f"Album {i}", "monitored": True} for i in range(count)]
+        )
+        client.search_albums = AsyncMock(side_effect=side_effect)
+        runner = run_lidarr_cycle
+    sink = io.StringIO()
+    handler_id = logger.add(sink, format="{level}|{message}", level="DEBUG")
+    try:
+        result = await runner(client, state, "Default", instance_config, settings, db)
+    finally:
+        logger.remove(handler_id)
+    return result[app]["Default"], sink.getvalue()
+
+
+def _unconfirmed_exc(reason="request timeout"):
+    from triggarr.clients.base import CommandDeliveryUnconfirmed
+
+    return CommandDeliveryUnconfirmed(reason)
+
+
+async def test_unconfirmed_cycle_logs_one_warning_with_count(tmp_path):
+    for count, expected in ((3, "Radarr: 3 search commands unconfirmed this cycle"),
+                            (1, "Radarr: 1 search command unconfirmed this cycle")):
+        sub = tmp_path / f"c{count}"
+        sub.mkdir()
+        db = await _open_db(sub)
+        try:
+            _, log = await _run_cycle_with_commands(
+                "radarr", db, [_unconfirmed_exc() for _ in range(count)], count=count
+            )
+        finally:
+            await db.close()
+        warnings = [ln for ln in log.splitlines() if ln.startswith("WARNING|")]
+        assert sum(expected in ln for ln in warnings) == 1
+        assert sum("unconfirmed this cycle" in ln for ln in warnings) == 1
+        assert sum("Search command for" in ln for ln in warnings) == count
+
+
+async def test_cycle_without_unconfirmed_logs_no_unconfirmed_warning(tmp_path):
+    db = await _open_db(tmp_path)
+    try:
+        _, log = await _run_cycle_with_commands("radarr", db, [None, None], count=2)
+    finally:
+        await db.close()
+    assert "unconfirmed" not in log
+
+
+@pytest.mark.parametrize("app", ["radarr", "sonarr", "lidarr"])
+async def test_unconfirmed_cycle_summary_line_reports_unconfirmed(tmp_path, app):
+    db = await _open_db(tmp_path)
+    try:
+        _, log = await _run_cycle_with_commands(app, db, [_unconfirmed_exc() for _ in range(3)], count=3)
+    finally:
+        await db.close()
+    completed = [ln for ln in log.splitlines() if "Cycle completed" in ln]
+    assert len(completed) == 1
+    assert "3 unconfirmed" in completed[0]
+
+
+@pytest.mark.parametrize("app", ["radarr", "sonarr", "lidarr"])
+async def test_unconfirmed_cycle_all_unconfirmed_grades_partial_and_keeps_last_success(tmp_path, app):
+    db = await _open_db(tmp_path)
+    try:
+        state = _make_test_state()
+        state[app]["Default"]["last_successful_search"] = "2026-01-01T00:00:00Z"
+        state[app]["Default"]["last_run"] = "2026-01-01T00:00:00Z"
+        ist, _ = await _run_cycle_with_commands(
+            app, db, [_unconfirmed_exc() for _ in range(2)], count=2, state=state
+        )
+    finally:
+        await db.close()
+    cycle = ist["last_cycle"]
+    assert (cycle["grade"], cycle["accepted"], cycle["failed"], cycle["unconfirmed"]) == ("partial", 0, 0, 2)
+    assert ist["last_run"] != "2026-01-01T00:00:00Z"
+    assert ist["last_successful_search"] == "2026-01-01T00:00:00Z"
+
+
+@pytest.mark.parametrize("app", ["radarr", "sonarr", "lidarr"])
+async def test_unconfirmed_cycle_does_not_touch_connection_status(tmp_path, app):
+    db = await _open_db(tmp_path)
+    try:
+        state = _make_test_state()
+        state[app]["Default"]["connected"] = True
+        state[app]["Default"]["unreachable_since"] = None
+        ist, _ = await _run_cycle_with_commands(
+            app, db, [_unconfirmed_exc() for _ in range(2)], count=2, state=state
+        )
+    finally:
+        await db.close()
+    assert ist["connected"] is True
+    assert ist["unreachable_since"] is None
+
+
+async def test_unconfirmed_cycle_mixed_failed_and_unconfirmed_zero_accepted_grades_partial(tmp_path):
+    db = await _open_db(tmp_path)
+    try:
+        request = httpx.Request("POST", "http://radarr:7878/api/v3/command")
+        failure = httpx.HTTPStatusError("bad", request=request, response=httpx.Response(400, request=request))
+        ist, _ = await _run_cycle_with_commands("radarr", db, [failure, _unconfirmed_exc()], count=2)
+    finally:
+        await db.close()
+    cycle = ist["last_cycle"]
+    assert (cycle["grade"], cycle["failed"], cycle["unconfirmed"], cycle["accepted"]) == ("partial", 1, 1, 0)
+
+
+async def test_unconfirmed_cycle_logs_contain_no_secret_or_url(tmp_path):
+    db = await _open_db(tmp_path)
+    try:
+        url = "http://radarr.local:7878/api/v3/command?apikey=SECRETKEY123"
+        try:
+            try:
+                raise httpx.ReadTimeout(f"timed out calling {url}")
+            except httpx.ReadTimeout as timeout_exc:
+                raise _unconfirmed_exc("request timeout") from timeout_exc
+        except Exception as chained:  # noqa: BLE001 - build the chained exception for the mock
+            unconfirmed = chained
+        _, log = await _run_cycle_with_commands("radarr", db, [unconfirmed], count=1)
+        rows = await _history_rows(db)
+    finally:
+        await db.close()
+    assert "SECRETKEY123" not in log
+    assert "radarr.local" not in log
+    for row in rows:
+        assert "SECRETKEY123" not in str(row)
+        assert "radarr.local" not in str(row)
+    assert rows and rows[0][0] == "unconfirmed"
