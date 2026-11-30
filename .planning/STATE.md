@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: executing
-stopped_at: Phase 90 PR #65 re-reviewed at head d4719c63 after the UAT F1 fix (separate Instance removed history budget): BM, Codex and vibe-check clean, CI green; owner acceptance of d4719c63 pending; two owner UAT checks after merge
-last_updated: "2026-11-22T00:00:00.000Z"
-last_activity: 2026-11-22 -- Phase 90 UAT walkthrough; F1 fixed and re-reviewed on PR #65
+status: "Phase 90 complete — merged (PR #65, F2 fix PR #67) and deployed; Phase 91 next"
+stopped_at: "Phase 90 done: PR #67 (F2 stale Save Settings fix) merged as 80665224 and deployed 2026-11-30; production two-tab UAT re-test passed; next is planning Phase 91"
+last_updated: "2026-11-30T02:55:00.000Z"
+last_activity: 2026-11-30 -- PR #67 merged and deployed; Phase 90 UAT complete (3/3 pass)
 progress:
   total_phases: 6
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 15
   completed_plans: 15
-  percent: 50
+  percent: 67
 ---
 
 # Project State
@@ -21,18 +21,18 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-15)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** Phase 90: removed-instance-pending-search-lifecycle
+**Current focus:** Phase 90 complete; Phase 91 (search-command delivery confidence) next
 
-> **Releases:** latest release v2.12.1 (2026-11-15, tag on `3cede40`, PR #60): security updates, the Refresh-counts and card-label fixes, lockfile-installed image dependencies. Production runs v2.12.1 since 2026-11-15 (deployed and walked through the same day; the compose service tracks the `:main` tag). v2.13 closed as a milestone on 2026-11-14; its work shipped to users in v2.12.1, there is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
+> **Releases:** latest release v2.12.1 (2026-11-15, tag on `3cede40`, PR #60): security updates, the Refresh-counts and card-label fixes, lockfile-installed image dependencies. Production runs `main` at `80665224` since 2026-11-30 (PR #67; Phases 87-90 included); the compose service tracks the `:main` tag. The latest tagged release is still v2.12.1. v2.13 closed as a milestone on 2026-11-14; its work shipped to users in v2.12.1, there is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
 **Published-history note (2026-10-21):** before the first push, this unpushed branch's history was rewritten to remove private infrastructure and credential details from planning text and commit messages. Code, tests and config are byte-identical in every commit (checked commit by commit). Planning docs still cite pre-rewrite hashes; map them as follows: `b35470b` (sandbox build, revision label on `triggarr:phase81-b35470b66f`) → `69f5733`; `a2b8c1c` (full deep review) → `1915a7d`; `d14b71e` → `06519aa`; `9a1d423` (frozen deep-review commit) → `3e19e48`; `363060e` → `c2fb07a`; `b498475` → `91b7992`. The review and live evidence apply unchanged, because the code trees are identical.
 
 ## Current Position
 
-Phase: 90 (removed-instance-pending-search-lifecycle) — EXECUTING
-Plan: 8 of 8 executed (phase review pending)
-Status: Executing Phase 90
-Last activity: 2026-11-19 -- Phase 90 shipped for review as PR #65
+Phase: 90 (removed-instance-pending-search-lifecycle) — COMPLETE
+Plan: 8 of 8 executed; PR #65 merged 2026-11-29; UAT finding F2 fixed in PR #67 (merged `80665224`, deployed 2026-11-30)
+Status: Phase 90 complete and deployed; human UAT 3/3 pass (test 2's Save Settings step re-tested on production 2026-11-30: a stale tab's save is refused with "Settings not saved", the instance kept)
+Last activity: 2026-11-30 -- PR #67 merged and deployed; production two-tab re-test passed
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.
 
@@ -173,14 +173,14 @@ Items acknowledged and deferred at milestone close on 2026-11-14:
 
 ## Session Continuity
 
-Last session: 2026-11-19T02:56:56.637Z
-Stopped at: Executed 90-08-PLAN.md (lifecycle tests and planning wording)
-Resume file: .planning/phases/89-startup-shutdown-resource-cleanup/89-CONTEXT.md
+Last session: 2026-11-30T02:55:00.000Z
+Stopped at: Phase 90 complete; PR #67 merged and deployed, production UAT re-test passed
+Resume file: none
 
 ## Operator Next Steps
 
-- Plan Phase 89 next (`/bm:plan-phase 89`; context gathered 2026-11-18), on branch `phase-89-startup-shutdown-resource-cleanup` (cut from main at `b4a25aa1`; carries Phase 88's closeout records: this update, the PR #63 head review, Codex evidence and checkpoint copy)
-- Production compose tracks `:main` but still runs v2.12.1 (`3cede40`, checked 2026-11-18); a pull and recreate now would run Phases 87 and 88. Not done yet
+- Plan Phase 91 next (`/bm:discuss-phase 91` or `/bm:plan-phase 91`), on a new branch cut from main at `80665224`; it carries the held Phase 90 closeout records (PR #67 head review 90-F2-REVIEW-6.md, Codex `26e6ba2d70e9-pr67-a1`, checkpoint copy, this STATE update)
+- Backlog from the F2 fix: validate instance names when the config loads (empty and line-break names) -- see backlog/MAINTENANCE.md
 - Production runs v2.12.1 (deployed and walked through 2026-11-15). The production compose service tracks the `:main` tag on purpose (owner, 2026-11-15: "main is fine"), so a later recreate after a merge to main runs main, not the last release. The held branch `planning/post-v2.12.1` is pushed with the next substantive push, not on its own (no docs-only PRs)
 - Decide BM SA-01 (pin the uv version CI installs) -- see backlog/MAINTENANCE.md. SA-12 is in v2.14 scope in reduced form (startup is not affected; regression check plus an "unsupported" note)
 - Release follow-ups from v2.12.1: remove the temporary `zlib1g` Dockerfile step once the base image carries the fix; update the `idna` text in docs/ci-negative-demonstrations.md; add the "superseded by PILOT-03" note to the blueprint -- see backlog/MAINTENANCE.md and Deferred Items

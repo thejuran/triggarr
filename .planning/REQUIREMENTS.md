@@ -45,10 +45,10 @@ Requirements for this milestone. Each maps to exactly one roadmap phase.
 
 ### Removed-Instance Searches
 
-- [ ] **RMINST-01**: When a Sonarr, Radarr or Lidarr instance is removed, its still-pending searches get the final outcome "Instance removed" (owner decisions 2026-11-15 and 2026-11-18); they stay visible in History like any other finished search, and are distinct from the existing "Legacy" label.
-- [ ] **RMINST-02**: "Instance removed" searches no longer count toward the pending-search limit and are never checked or credited again.
-- [ ] **RMINST-03**: A new instance of any app (Sonarr, Radarr or Lidarr) added under the same name never selects, displays as its own in-progress work, or receives credit for the removed instance's searches.
-- [ ] **RMINST-04**: Pending searches of any app already orphaned by a removal before this release are brought to the same "Instance removed" outcome at upgrade or startup.
+- [x] **RMINST-01**: When a Sonarr, Radarr or Lidarr instance is removed, its still-pending searches get the final outcome "Instance removed" (owner decisions 2026-11-15 and 2026-11-18); they stay visible in History like any other finished search, and are distinct from the existing "Legacy" label.
+- [x] **RMINST-02**: "Instance removed" searches no longer count toward the pending-search limit and are never checked or credited again.
+- [x] **RMINST-03**: A new instance of any app (Sonarr, Radarr or Lidarr) added under the same name never selects, displays as its own in-progress work, or receives credit for the removed instance's searches.
+- [x] **RMINST-04**: Pending searches of any app already orphaned by a removal before this release are brought to the same "Instance removed" outcome at upgrade or startup.
 
 ### Telemetry
 
@@ -102,10 +102,10 @@ Which phases cover which requirements.
 | LIFE-01 | Phase 89 | Complete |
 | LIFE-02 | Phase 89 | Complete |
 | LIFE-03 | Phase 89 | Complete |
-| RMINST-01 | Phase 90 | Pending |
-| RMINST-02 | Phase 90 | Pending |
-| RMINST-03 | Phase 90 | Pending |
-| RMINST-04 | Phase 90 | Pending |
+| RMINST-01 | Phase 90 | Complete |
+| RMINST-02 | Phase 90 | Complete |
+| RMINST-03 | Phase 90 | Complete |
+| RMINST-04 | Phase 90 | Complete |
 | DELIV-01 | Phase 91 | Pending |
 | DELIV-02 | Phase 91 | Pending |
 | DELIV-03 | Phase 91 | Pending |
@@ -124,4 +124,4 @@ Which phases cover which requirements.
 
 ---
 *Requirements defined: 2026-11-15*
-*Last updated: 2026-11-18 after the Phase 90 scope decision (RMINST-01..04 widened to Sonarr, Radarr and Lidarr)*
+*Last updated: 2026-11-30 after Phase 90 completed (RMINST-01..04 verified in production UAT)*
