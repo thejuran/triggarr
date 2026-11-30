@@ -46,6 +46,39 @@ class CommandDeliveryUnconfirmed(Exception):
         self.reason = reason
 
 
+# Allowlist of transport errors proven to occur before any request bytes are
+# written. Anything not listed is treated as "may have reached the app".
+#   ConnectError / ConnectTimeout: raised in httpcore AsyncHTTPConnection._connect,
+#     before the request is written.
+#   PoolTimeout: raised in wait_for_connection while the request has no
+#     connection assigned.
+#   UnsupportedProtocol: raised at the top of handle_async_request, before the
+#     request is queued or given a connection.
+_NEVER_SENT: tuple[type[httpx.TransportError], ...] = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)  # noqa: E501
+
+# Gateway replies where the upstream app may already have run the command.
+_UNCONFIRMED_STATUSES: frozenset[int] = frozenset({502, 504})
+
+
+def _classify_command_error(exc: httpx.HTTPError) -> str:
+    """Classify a failed search-command request as never_sent, unconfirmed, retryable_5xx or rejected.
+
+    The decision is made from the ORIGINAL exception object (type and status
+    code), never from sanitized or message text. The default is the fail-safe
+    direction: when unsure, do not resend.
+    """
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        if status in _UNCONFIRMED_STATUSES:
+            return "unconfirmed"
+        if status >= 500:
+            return "retryable_5xx"
+        return "rejected"
+    if isinstance(exc, _NEVER_SENT):
+        return "never_sent"
+    return "unconfirmed"
+
+
 class ArrClient(ABC):
     """Base httpx async client wrapping *arr API communication.
 
