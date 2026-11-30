@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: "Phase 90 complete — merged (PR #65, F2 fix PR #67) and deployed; Phase 91 next"
-stopped_at: "Phase 90 done: PR #67 (F2 stale Save Settings fix) merged as 80665224 and deployed 2026-11-30; production two-tab UAT re-test passed; next is planning Phase 91"
-last_updated: "2026-11-30T02:55:00.000Z"
-last_activity: 2026-11-30 -- PR #67 merged and deployed; Phase 90 UAT complete (3/3 pass)
+status: "Phase 91 context gathered — planning next (Phases 87-90 merged and deployed)"
+stopped_at: "Phase 91 context gathered (91-CONTEXT.md); next is /bm:plan-phase 91"
+last_updated: "2026-11-30T03:03:09.000Z"
+last_activity: 2026-11-30 -- Phase 91 discuss-phase: context captured (17 decisions)
 progress:
   total_phases: 6
   completed_phases: 4
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-15)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** Phase 90 complete; Phase 91 (search-command delivery confidence) next
+**Current focus:** Phase 91 (search-command delivery confidence) — context gathered, planning next
 
 > **Releases:** latest release v2.12.1 (2026-11-15, tag on `3cede40`, PR #60): security updates, the Refresh-counts and card-label fixes, lockfile-installed image dependencies. Production runs `main` at `80665224` since 2026-11-30 (PR #67; Phases 87-90 included); the compose service tracks the `:main` tag. The latest tagged release is still v2.12.1. v2.13 closed as a milestone on 2026-11-14; its work shipped to users in v2.12.1, there is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-11-15)
 
 ## Current Position
 
-Phase: 90 (removed-instance-pending-search-lifecycle) — COMPLETE
-Plan: 8 of 8 executed; PR #65 merged 2026-11-29; UAT finding F2 fixed in PR #67 (merged `80665224`, deployed 2026-11-30)
-Status: Phase 90 complete and deployed; human UAT 3/3 pass (test 2's Save Settings step re-tested on production 2026-11-30: a stale tab's save is refused with "Settings not saved", the instance kept)
-Last activity: 2026-11-30 -- PR #67 merged and deployed; production two-tab re-test passed
+Phase: 91 (search-command-delivery-confidence) — context gathered
+Plan: not yet planned
+Status: discuss-phase finished; decisions in `.planning/phases/91-search-command-delivery-confidence/91-CONTEXT.md`. Phase 90 merged (PR #65, F2 fix PR #67 `80665224`) and deployed 2026-11-30; UAT 3/3 pass
+Last activity: 2026-11-30 -- Phase 91 context captured
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.
 
