@@ -59,7 +59,7 @@ from triggarr.search.engine import (
     run_radarr_cycle,
     run_sonarr_cycle,
 )
-from triggarr.search.outcome import GRADE_FAILED
+from triggarr.search.outcome import GRADE_FAILED, GRADE_PARTIAL
 from triggarr.state import (
     TriggarrState,
     _default_instance_state,
@@ -366,6 +366,12 @@ def _record_cycle_failure(app: FastAPI, job_id: str, app_name: str, reason: str)
     return count
 
 
+def _record_count(record: object, key: str) -> int:
+    """Read a non-negative int count from a persisted cycle record, 0 when absent or tampered."""
+    value = record.get(key) if isinstance(record, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
 def _evaluate_cycle_outcome(app: FastAPI, app_name: str, instance_name: str, job_id: str) -> bool:
     """OUTCOME-04 (spec Sec 3.3): derive cycle outcome from the cycle's grade, not `connected`.
 
@@ -377,8 +383,13 @@ def _evaluate_cycle_outcome(app: FastAPI, app_name: str, instance_name: str, job
     `connected` remains a separate health signal the counter no longer reads;
     it still drives the dashboard's connected/unreachable card body.
 
-    Returns True on success (counter reset), False on Failed (counter
-    incremented + escalation logged). A missing or non-dict ``last_cycle``
+    A Partial cycle with unconfirmed commands and no accepted command (D-18)
+    leaves the counter untouched, unless it also holds confirmed failures
+    (or other failure signals that already count), in which case the
+    counter advances as for a Failed cycle.
+
+    Returns True on success (counter reset or left unchanged), False when the
+    counter advanced (counter incremented + escalation logged). A missing or non-dict ``last_cycle``
     (pre-first-cycle, or a tampered/garbage record) is treated as success so
     the pre-first-cycle state never double-counts and a malformed record
     never crashes or false-escalates (T-78-15).
@@ -402,6 +413,29 @@ def _evaluate_cycle_outcome(app: FastAPI, app_name: str, instance_name: str, job
             reason = f"cycle graded Failed ({failed_count} failed, {unevaluated_count} queue(s) not evaluated)"
         _record_cycle_failure(app, job_id, app_name, reason=reason)
         return False
+    unconfirmed = _record_count(record, "unconfirmed")
+    accepted = _record_count(record, "accepted")
+    if isinstance(record, dict) and grade == GRADE_PARTIAL and unconfirmed > 0 and accepted == 0:
+        # D-18: nothing was confirmed accepted, so the cycle neither proves
+        # recovery nor erases real failures. Unconfirmed commands are not
+        # failures; only signals that already qualify for the alert count.
+        failed = _record_count(record, "failed")
+        unevaluated = record.get("unevaluated")
+        qualifying = (
+            failed > 0
+            or bool(record.get("fetch_error"))
+            or (isinstance(unevaluated, list) and len(unevaluated) > 0)
+            or _record_count(record, "malformed_skipped") > 0
+        )
+        if qualifying:
+            _record_cycle_failure(
+                app,
+                job_id,
+                app_name,
+                reason=f"cycle graded Partial with no accepted command ({failed} failed, {unconfirmed} unconfirmed)",
+            )
+            return False
+        return True  # counter left exactly as it was
     # Success / Partial / Nothing needed searching / unknown-or-missing record
     # (pre-first-cycle) -- all reset the counter per spec Sec 3.3.
     app.state.search_failures[job_id] = 0

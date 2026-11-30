@@ -3915,7 +3915,7 @@ async def test_failure_counter_stays_zero_after_all_unconfirmed_cycle(tmp_path):
         await job()
 
     assert app.state.triggarr_state["radarr"]["Default"]["last_cycle"]["grade"] == "partial"
-    assert app.state.search_failures["radarr_Default_search"] == 0
+    assert app.state.search_failures.get("radarr_Default_search", 0) == 0
 
 
 def _tally_cycle(*, accepted: int = 0, failed: int = 0, unconfirmed: int = 0):
