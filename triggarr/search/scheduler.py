@@ -441,7 +441,6 @@ def _evaluate_cycle_outcome(app: FastAPI, app_name: str, instance_name: str, job
             f"{count} {noun}"
             for count, noun in (
                 (verdict.unconfirmed, "unconfirmed"),
-                (verdict.malformed, "malformed"),
                 (verdict.unevaluated, "unevaluated"),
             )
             if count > 0

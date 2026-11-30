@@ -85,6 +85,32 @@ async def test_insert_search_entry_rejects_naive_timestamp(tmp_path):
         await db.close()
 
 
+async def test_insert_search_entry_rejects_timezone_without_utc_offset(tmp_path):
+    """An aware-looking tzinfo whose utcoffset() is None is rejected like a naive timestamp."""
+    from datetime import UTC, datetime, tzinfo
+
+    class _NoOffset(tzinfo):
+        def utcoffset(self, dt):
+            return None
+
+        def dst(self, dt):
+            return None
+
+        def tzname(self, dt):
+            return "none"
+
+    assert datetime(2026, 1, 1, tzinfo=UTC).utcoffset() is not None
+    db, _ = await _init_test_db(tmp_path)
+    try:
+        with pytest.raises(ValueError, match="timezone-aware"):
+            await insert_search_entry(
+                db, "Radarr", "missing", "Movie A", timestamp=datetime(2026, 1, 1, tzinfo=_NoOffset())
+            )
+        assert await get_recent_searches(db) == []
+    finally:
+        await db.close()
+
+
 async def test_insert_and_retrieve(tmp_path):
     """Inserted entries are retrieved in newest-first order with correct keys."""
     db, db_path = await _init_test_db(tmp_path)

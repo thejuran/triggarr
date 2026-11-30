@@ -3918,8 +3918,16 @@ async def test_failure_counter_stays_zero_after_all_unconfirmed_cycle(tmp_path):
     assert app.state.search_failures.get("radarr_Default_search", 0) == 0
 
 
-def _tally_cycle(*, accepted: int = 0, failed: int = 0, unconfirmed: int = 0, http_5xx: int = 0, malformed: int = 0,
-    tag_missing: int = 0, tag_fetch_failed: int = 0, malformed_data: int = 0,
+def _tally_cycle(
+    *,
+    accepted: int = 0,
+    failed: int = 0,
+    unconfirmed: int = 0,
+    http_5xx: int = 0,
+    malformed: int = 0,
+    tag_missing: int = 0,
+    tag_fetch_failed: int = 0,
+    malformed_data: int = 0,
 ):
     """Fake cycle whose last_cycle record is built by a real CycleTally with the given command outcomes."""
     from triggarr.search.outcome import CycleTally

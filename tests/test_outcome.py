@@ -1048,7 +1048,6 @@ def test_tally_http_5xx_defaults_to_zero() -> None:
         ({"timeouts": 1, "unevaluated": 1}, CounterAction.UNCHANGED),  # couldn't load tags + unconfirmed
         ({"timeouts": 2, "tag_missing": 1}, CounterAction.ADVANCE),  # configured tag not found + timeouts
         ({"timeouts": 2, "malformed_data": 1}, CounterAction.ADVANCE),  # malformed queue data + timeouts
-        ({"timeouts": 1, "unevaluated": 1, "malformed": 0}, CounterAction.UNCHANGED),
         ({"accepted": 1, "timeouts": 1, "tag_missing": 1}, CounterAction.RESET),  # accepted recovers
         # Cycles without unconfirmed commands keep their pre-Phase-91 behavior: Failed grade advances.
         ({"malformed": 2}, CounterAction.ADVANCE),
@@ -1074,7 +1073,7 @@ def test_tally_records_confirmed_unevaluated_count_for_active_queues_only() -> N
     assert record["unevaluated"] == [{"queue": "missing", "reason": "tag 'x' not found"}]
 
 
-def test_tally_unevaluated_defaults_to_unconfirmed() -> None:
+def test_tally_unevaluated_defaults_to_not_a_confirmed_queue_failure() -> None:
     assert _alert_record(unevaluated=1)["unevaluated_confirmed"] == 0
     assert _alert_record(tag_missing=1)["unevaluated_confirmed"] == 1
     assert _alert_record(malformed_data=1)["unevaluated_confirmed"] == 1
@@ -1092,6 +1091,14 @@ def test_cycle_alert_verdict_tampered_confirmed_count_reads_as_zero() -> None:
     record = _alert_record(timeouts=2, tag_missing=1)
     record["unevaluated_confirmed"] = -3
     assert cycle_alert_verdict(record).action is CounterAction.UNCHANGED
+
+
+def test_cycle_alert_verdict_confirmed_count_is_clamped_to_unevaluated_queues() -> None:
+    record = _alert_record(timeouts=2, unevaluated=1)
+    record["unevaluated_confirmed"] = 99
+    verdict = cycle_alert_verdict(record)
+    assert verdict.unevaluated_confirmed == 1
+    assert verdict.action is CounterAction.ADVANCE
 
 
 def test_cycle_alert_verdict_failed_grade_with_fetch_error_advances() -> None:

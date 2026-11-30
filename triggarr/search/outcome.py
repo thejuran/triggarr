@@ -140,11 +140,6 @@ class CycleAlertVerdict:
         """Unconfirmed commands that were not explicit HTTP 5xx replies (timeouts, dropped connections)."""
         return max(0, self.unconfirmed - self.http_5xx)
 
-    @property
-    def queue_problems(self) -> int:
-        """Confirmed queue configuration/data failures: queues skipped for a missing tag or malformed data."""
-        return self.unevaluated_confirmed + self.malformed
-
 
 def cycle_alert_verdict(record: object) -> CycleAlertVerdict:
     """Decide how a persisted cycle record moves the consecutive-failure counter (D-18).
@@ -238,7 +233,7 @@ class CycleTally:
     unconfirmed_http_5xx: int = 0
     unconfirmed_reasons: dict[str, int] = field(default_factory=dict)
     # Queues (one entry per mark) whose unevaluated state is a confirmed configuration/data failure.
-    confirmed_unevaluated: list[str] = field(default_factory=list)
+    unevaluated_confirmed_queues: list[str] = field(default_factory=list)
 
     def record_accepted(self) -> None:
         """Record one *arr search command the instance accepted."""
@@ -295,7 +290,7 @@ class CycleTally:
             raise ValueError(f"queue must be one of {QUEUES}, got {queue!r}")
         self.unevaluated.append({"queue": queue, "reason": reason})
         if confirmed:
-            self.confirmed_unevaluated.append(queue)
+            self.unevaluated_confirmed_queues.append(queue)
 
     def record_fetch_failure(self, reason: str) -> None:
         """Record that the whole-cycle fetch failed. ``reason`` must already be sanitized."""
@@ -325,7 +320,7 @@ class CycleTally:
         active = list(active_queues)
         filtered_unevaluated = [entry for entry in self.unevaluated if entry["queue"] in active]
         unevaluated_queues = {entry["queue"] for entry in filtered_unevaluated}
-        unevaluated_confirmed = sum(1 for queue in self.confirmed_unevaluated if queue in active)
+        unevaluated_confirmed = sum(1 for queue in self.unevaluated_confirmed_queues if queue in active)
         eligible = {queue: self.eligible.get(queue, 0) for queue in active if queue not in unevaluated_queues}
         malformed_by_queue = {
             queue: self.malformed_by_queue[queue] for queue in active if self.malformed_by_queue.get(queue, 0) > 0
