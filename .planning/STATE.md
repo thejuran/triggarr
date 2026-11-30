@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: "Phase 91 planned, ready to execute (7 plans in 7 waves)"
-stopped_at: "Phase 91 planned (7 plans, plan check passed); next is /bm:execute-phase 91"
-last_updated: "2026-11-30T04:07:30.000Z"
-last_activity: 2026-11-30 -- Phase 91 planned: research, 7 plans, plan check passed
+status: executing
+stopped_at: "Phase 90 complete; PR #67 merged and deployed, production UAT re-test passed"
+last_updated: "2026-11-30T04:12:46.518Z"
+last_activity: 2026-11-30 -- Phase 91 execution started
 progress:
-  total_phases: 6
+  total_phases: 7
   completed_phases: 4
   total_plans: 22
   completed_plans: 15
-  percent: 67
+  percent: 57
 ---
 
 # Project State
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-15)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** Phase 91 (search-command delivery confidence) — planned, execution next
+**Current focus:** Phase 91: search-command-delivery-confidence
 
 > **Releases:** latest release v2.12.1 (2026-11-15, tag on `3cede40`, PR #60): security updates, the Refresh-counts and card-label fixes, lockfile-installed image dependencies. Production runs `main` at `80665224` since 2026-11-30 (PR #67; Phases 87-90 included); the compose service tracks the `:main` tag. The latest tagged release is still v2.12.1. v2.13 closed as a milestone on 2026-11-14; its work shipped to users in v2.12.1, there is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-11-15)
 
 ## Current Position
 
-Phase: 91 (search-command-delivery-confidence) — planned
-Plan: 0 of 7 executed (91-01 … 91-07, one plan per wave, strictly serial)
-Status: ready to execute; research, validation strategy and 7 plans in `.planning/phases/91-search-command-delivery-confidence/`; plan check passed after 3 revision rounds plus one owner-approved targeted fix to 91-03. Phase 90 merged (PR #65, F2 fix PR #67 `80665224`) and deployed 2026-11-30; UAT 3/3 pass
-Last activity: 2026-11-30 -- Phase 91 planned
+Phase: 91 (search-command-delivery-confidence) — EXECUTING
+Plan: 2 of 7
+Status: Executing Phase 91
+Last activity: 2026-11-30 -- Phase 91 execution started
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.
 

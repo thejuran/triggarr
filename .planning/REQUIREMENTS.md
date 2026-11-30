@@ -32,9 +32,9 @@ Requirements for this milestone. Each maps to exactly one roadmap phase.
 
 - [ ] **DELIV-01**: A search command whose request may have reached the *arr app (the response timed out or the connection dropped after sending) is not sent again automatically.
 - [ ] **DELIV-02**: A search command that provably never left Triggarr (the connection could not be established) is still retried, and read requests keep their existing retry.
-- [ ] **DELIV-03**: A search command with unknown delivery is recorded as "unconfirmed", distinct from accepted and failed, in the cycle result and in search history.
-- [ ] **DELIV-04**: Unconfirmed commands never grade a cycle Failed and never add to the consecutive-failure counter; a cycle containing any unconfirmed command grades Partial at worst (owner decision 2026-11-15).
-- [ ] **DELIV-05**: The user can see on the instance card how many commands in the last cycle were unconfirmed.
+- [x] **DELIV-03**: A search command with unknown delivery is recorded as "unconfirmed", distinct from accepted and failed, in the cycle result and in search history.
+- [x] **DELIV-04**: Unconfirmed commands never grade a cycle Failed and never add to the consecutive-failure counter; a cycle containing any unconfirmed command grades Partial at worst (owner decision 2026-11-15).
+- [x] **DELIV-05**: The user can see on the instance card how many commands in the last cycle were unconfirmed.
 - [ ] **DELIV-06**: An item whose search command was unconfirmed counts as attempted for queue ordering, so it is not searched again ahead of items never tried.
 - [ ] **DELIV-07**: The documentation states the remaining delivery limits plainly: a duplicate search is made unlikely, not impossible, and an unconfirmed command may or may not have run.
 
@@ -108,9 +108,9 @@ Which phases cover which requirements.
 | RMINST-04 | Phase 90 | Complete |
 | DELIV-01 | Phase 91 | Pending |
 | DELIV-02 | Phase 91 | Pending |
-| DELIV-03 | Phase 91 | Pending |
-| DELIV-04 | Phase 91 | Pending |
-| DELIV-05 | Phase 91 | Pending |
+| DELIV-03 | Phase 91 | Complete |
+| DELIV-04 | Phase 91 | Complete |
+| DELIV-05 | Phase 91 | Complete |
 | DELIV-06 | Phase 91 | Pending |
 | DELIV-07 | Phase 91 | Pending |
 | SMOKE-01 | Phase 92 | Pending |
