@@ -195,7 +195,6 @@ RESET_MINT_VIEWER_MESSAGE = (
     "(Docker: docker logs) or reset-token.txt in the config directory."
 )
 
-# Regex for multi-instance form field names: {app}__{instance}__{field}
 
 
 def _sanitize_card_id(raw: str) -> str:
@@ -667,9 +666,14 @@ def _settings_from_form(form, current_settings: SettingsModel) -> SettingsModel 
 
     ``current_settings`` must be the live settings read under search_lock (the
     caller has already refused a form whose instance-list fingerprint no longer
-    matches them). Instances an app's form fields do not mention are preserved
-    unchanged; a form naming an instance that does not exist is refused.
-    Returns None when the submitted values are rejected (already logged).
+    matches them). Per app: when the form carries no instance fields for that
+    app, all of its instances are kept unchanged; otherwise the instances the
+    form names are the app's new instance list, so an existing instance the
+    form omits is removed.
+
+    Returns None, after logging why, when the save must be refused: the form
+    names an instance that does not exist, an instance URL is invalid, or the
+    assembled settings fail validation.
     """
     # Build new config dict from form data
     new_config: dict = {
@@ -699,7 +703,7 @@ def _settings_from_form(form, current_settings: SettingsModel) -> SettingsModel 
     for key in form:
         head, sep, field = key.rpartition("__")
         app_name, sep2, inst_name = head.partition("__")
-        if sep and sep2 and inst_name and app_name in parsed_instances:
+        if sep and sep2 and app_name in parsed_instances:
             parsed_instances[app_name].setdefault(inst_name, {})[field] = form[key]
 
     for name in APP_TYPES:

@@ -3587,6 +3587,7 @@ def test_save_settings_refuses_form_naming_unknown_instance(test_app, tmp_path):
             follow_redirects=False,
         )
     assert response.status_code == 303
+    assert response.headers["location"].endswith("/settings?rejected=1")
     assert "NewOne" not in test_app.state.settings.sonarr
     assert test_app.state.settings.sonarr["Default"].id == sonarr_id
     assert not test_app.state.config_path.exists()
@@ -4767,6 +4768,26 @@ async def test_save_settings_parses_instance_names_ending_in_underscore(multi_in
     assert response.headers["location"].endswith("/settings")
     for name in names:
         assert app.state.settings.radarr[name].url == f"http://{name.lower().rstrip('_')}-{len(name)}:7878"
+
+
+async def test_save_settings_keeps_instance_with_empty_name(multi_instance_app):
+    """A hand-edited [radarr.""] instance renders as radarr____url and must survive a save.
+
+    F2 round 4 WR-01: dropping keys with an empty instance name silently deleted it.
+    """
+    from triggarr.models.config import InstanceConfig
+
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    app.state.settings.radarr[""] = InstanceConfig(url="http://blank:7878", api_key="k", enabled=False, id="sid-blank")
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        form = {**_multi_form_data(), **_instance_fields("radarr", "", "http://blank-edited:7878")}
+        response = await ac.post("/settings", data=_with_list_token(ac, form), follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"].endswith("/settings")
+    assert app.state.settings.radarr[""].url == "http://blank-edited:7878"
+    assert app.state.settings.radarr[""].id == "sid-blank"
 
 
 async def test_save_settings_rejected_value_shows_notice(multi_instance_app):
