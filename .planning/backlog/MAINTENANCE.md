@@ -373,3 +373,9 @@ fix pass.
   after `docker`.** Tests use a hand-made argv; switching to `docker container run` would
   silently restore round-1 labelling (still a failure, never a pass). Candidate fix: a
   one-line test on the real argv builder; fold the duplicated crash-fallback branch.
+- **Round 3 IN-01 (`92-REVIEW-3.md`): plan 92-02's note on `start_triggarr` names only
+  the port read as raising, not `docker run` itself, and no must-have truth covers the
+  `state-recovery-start-failed` outcome.** Plan text only; the code and tests cover it.
+- **Round 3 IN-02: plan 92-03 files the different-lines case under the reworded-tail test**,
+  while the code has two separate tests for it, and the plan omits the real trigger case
+  (a leftover-table warning followed by an unrelated rollback). Plan text only.
