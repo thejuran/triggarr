@@ -1580,3 +1580,114 @@ async def test_get_paginated_missing_records_key() -> None:
             await client.get_paginated("/items")
     finally:
         await client.close()
+
+
+# ---------------------------------------------------------------------------
+# Search-command error classification
+# ---------------------------------------------------------------------------
+
+
+def _status_error(status: int) -> httpx.HTTPStatusError:
+    request = httpx.Request("POST", "http://test/api/v3/command")
+    response = httpx.Response(status, request=request)
+    return httpx.HTTPStatusError("boom", request=request, response=response)
+
+
+def test_classify_command_error_never_sent() -> None:
+    from triggarr.clients.base import _classify_command_error
+
+    for cls in (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol):
+        assert _classify_command_error(cls("x")) == "never_sent", cls.__name__
+
+
+def test_classify_command_error_may_have_reached() -> None:
+    from triggarr.clients.base import _classify_command_error
+
+    for cls in (
+        httpx.ReadTimeout,
+        httpx.WriteTimeout,
+        httpx.ReadError,
+        httpx.WriteError,
+        httpx.CloseError,
+        httpx.RemoteProtocolError,
+        httpx.LocalProtocolError,
+        httpx.ProxyError,
+        httpx.DecodingError,
+        httpx.TooManyRedirects,
+        httpx.TransportError,
+    ):
+        assert _classify_command_error(cls("x")) == "unconfirmed", cls.__name__
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [(s, "unconfirmed") for s in (502, 504)]
+    + [(s, "retryable_5xx") for s in (500, 501, 503, 505, 520, 521, 522, 523, 524, 599)]
+    + [(s, "rejected") for s in (400, 401, 403, 404, 408, 409, 422, 429, 499, 301, 302, 307)],
+)
+def test_classify_command_error_status_codes(status: int, expected: str) -> None:
+    from triggarr.clients.base import _classify_command_error
+
+    assert _classify_command_error(_status_error(status)) == expected
+
+
+def _all_httpx_error_classes() -> set[type]:
+    found: set[type] = set()
+    stack = list(httpx.HTTPError.__subclasses__())
+    while stack:
+        cls = stack.pop()
+        if cls not in found:
+            found.add(cls)
+            stack.extend(cls.__subclasses__())
+    return found
+
+
+def test_classify_command_error_covers_every_httpx_error_class() -> None:
+    from triggarr.clients.base import _classify_command_error
+
+    expected: dict[type, str] = {
+        httpx.RequestError: "unconfirmed",
+        httpx.TransportError: "unconfirmed",
+        httpx.TimeoutException: "unconfirmed",
+        httpx.ConnectTimeout: "never_sent",
+        httpx.ReadTimeout: "unconfirmed",
+        httpx.WriteTimeout: "unconfirmed",
+        httpx.PoolTimeout: "never_sent",
+        httpx.NetworkError: "unconfirmed",
+        httpx.ConnectError: "never_sent",
+        httpx.ReadError: "unconfirmed",
+        httpx.WriteError: "unconfirmed",
+        httpx.CloseError: "unconfirmed",
+        httpx.ProtocolError: "unconfirmed",
+        httpx.LocalProtocolError: "unconfirmed",
+        httpx.RemoteProtocolError: "unconfirmed",
+        httpx.ProxyError: "unconfirmed",
+        httpx.UnsupportedProtocol: "never_sent",
+        httpx.DecodingError: "unconfirmed",
+        httpx.TooManyRedirects: "unconfirmed",
+        httpx.HTTPStatusError: "by status",
+    }
+    for cls in _all_httpx_error_classes():
+        assert cls in expected, f"httpx added {cls.__name__}: decide its delivery class explicitly"
+    for cls, want in expected.items():
+        if want == "by status":
+            continue
+        assert _classify_command_error(cls("x")) == want, cls.__name__
+
+
+def test_classify_command_error_timeout_subtypes_are_not_treated_alike() -> None:
+    from triggarr.clients.base import _classify_command_error, _sanitize_exc
+
+    assert _classify_command_error(httpx.ConnectTimeout("x")) == "never_sent"
+    assert _classify_command_error(httpx.PoolTimeout("x")) == "never_sent"
+    assert _classify_command_error(httpx.ReadTimeout("x")) == "unconfirmed"
+    assert _classify_command_error(httpx.WriteTimeout("x")) == "unconfirmed"
+    for cls in (httpx.ConnectTimeout, httpx.PoolTimeout, httpx.ReadTimeout, httpx.WriteTimeout):
+        assert _sanitize_exc(cls("x")) == "request timeout"
+
+
+def test_classify_command_error_ignores_message_text() -> None:
+    from triggarr.clients.base import _classify_command_error
+
+    assert _classify_command_error(httpx.ReadTimeout("ConnectError connection refused")) == "unconfirmed"
+    assert _classify_command_error(httpx.ConnectError("read timeout")) == "never_sent"
