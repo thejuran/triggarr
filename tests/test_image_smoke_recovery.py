@@ -359,3 +359,104 @@ def test_step_f_next_restart_crash_is_state_recovery_crash(monkeypatch: pytest.M
     script = _install_scripted_stack(monkeypatch)
     script.health_raises["again"] = _exited()
     assert _step_error(script).reason == "state-recovery-crash"
+
+
+# ---------------------------------------------------------------------------
+# wiring
+# ---------------------------------------------------------------------------
+
+
+def _install_recorded_steps(monkeypatch: pytest.MonkeyPatch, calls: list[str]) -> dict[str, tuple[Any, ...]]:
+    """Replace identity check and every step with recorders; returns the arguments each step received."""
+    seen: dict[str, tuple[Any, ...]] = {}
+
+    def recorder(letter: str, result: Any = None) -> Callable[..., Any]:
+        def record(*args: Any) -> Any:
+            calls.append(letter)
+            seen[letter] = args
+            return result
+
+        return record
+
+    monkeypatch.setattr(image_smoke.stack, "assert_image_identity", lambda image, expected: None)
+    monkeypatch.setattr(image_smoke, "_step_a_first_run", recorder("a"))
+    monkeypatch.setattr(image_smoke, "_step_b_seeded_run", recorder("b", ("n", "v", "a", "http://x")))
+    monkeypatch.setattr(image_smoke, "_step_c_restart", recorder("c", ("a2", "http://x")))
+    monkeypatch.setattr(image_smoke, "_step_d_missing_static_asset", recorder("d"))
+    monkeypatch.setattr(image_smoke, "_step_f_state_recovery", recorder("f"))
+    monkeypatch.setattr(image_smoke, "_step_e_log_hygiene", recorder("e"))
+    return seen
+
+
+def _id_file(tmp_path: Path) -> Path:
+    path = tmp_path / "id.txt"
+    path.write_text("sha256:abc\n", encoding="utf-8")
+    return path
+
+
+def test_run_calls_state_recovery_step(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls: list[str] = []
+    _install_recorded_steps(monkeypatch, calls)
+    assert image_smoke._run("img", _id_file(tmp_path)) == 0
+    assert "f" in calls
+
+
+def test_run_runs_state_recovery_before_log_hygiene(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls: list[str] = []
+    _install_recorded_steps(monkeypatch, calls)
+    image_smoke._run("img", _id_file(tmp_path))
+    assert calls.index("d") < calls.index("f") < calls.index("e")
+
+
+def test_run_passes_the_run_credentials_and_log_store_to_state_recovery(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[str] = []
+    seen = _install_recorded_steps(monkeypatch, calls)
+    image_smoke._run("img", _id_file(tmp_path))
+    assert len(seen["f"]) == 5
+    assert isinstance(seen["f"][3], str) and seen["f"][3]
+    assert seen["f"][4] is seen["e"][1]
+
+
+def test_run_returns_1_when_state_recovery_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls: list[str] = []
+    _install_recorded_steps(monkeypatch, calls)
+
+    def fail(*args: Any) -> None:
+        raise checks.SmokeCheckError("state-recovery-crash", "x")
+
+    monkeypatch.setattr(image_smoke, "_step_f_state_recovery", fail)
+    assert image_smoke._run("img", _id_file(tmp_path)) == 1
+    assert "e" not in calls
+
+
+def test_main_returns_1_when_state_recovery_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls: list[str] = []
+    _install_recorded_steps(monkeypatch, calls)
+
+    def fail(*args: Any) -> None:
+        raise checks.SmokeCheckError("state-recovery-crash", "x")
+
+    monkeypatch.setattr(image_smoke, "_step_f_state_recovery", fail)
+    argv = ["run", "--image", "img", "--expected-image-id-file", str(_id_file(tmp_path))]
+    assert image_smoke.main(argv) == 1
+
+
+def test_run_returns_1_when_state_recovery_raises_unexpected_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[str] = []
+    _install_recorded_steps(monkeypatch, calls)
+
+    def boom(*args: Any) -> None:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(image_smoke, "_step_f_state_recovery", boom)
+    assert image_smoke._run("img", _id_file(tmp_path)) == 1
+
+
+def test_run_returns_0_when_every_step_passes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls: list[str] = []
+    _install_recorded_steps(monkeypatch, calls)
+    assert image_smoke._run("img", _id_file(tmp_path)) == 0
