@@ -4402,3 +4402,142 @@ async def test_legacy_cutover_never_marks_new_unconfirmed_rows_legacy(tmp_path):
     history = {e["name"]: e["is_legacy"] for e in (await get_search_history(db))["entries"]}
     assert history == {"Old": True, "New": False}
     await db.close()
+
+
+async def _mixed_unconfirmed_rows(db, *, app="Radarr", stable="sid-a", instance="Main"):
+    """1 grabbed, 1 unresolved, 2 unconfirmed (watching), 2 unconfirmed_expired."""
+    spec = [("grabbed", 1), ("unresolved", 1), ("unconfirmed", 2), ("unconfirmed_expired", 2)]
+    n = 0
+    for outcome, count in spec:
+        for _ in range(count):
+            n += 1
+            await insert_search_entry(
+                db, app, "missing", f"{outcome} {n}", outcome=outcome, item_id=n, instance_id=instance,
+                instance_stable_id=stable, max_rows=100,
+            )
+
+
+async def test_unconfirmed_rows_left_out_of_grab_rate(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await _mixed_unconfirmed_rows(db)
+    stats = await get_dashboard_stats(db)
+    assert stats["radarr_rate"] == 50.0
+    assert stats["overall_rate"] == 50.0
+    await db.close()
+
+
+@pytest.mark.parametrize("app", ["Radarr", "Sonarr", "Lidarr"])
+async def test_unconfirmed_only_rows_give_no_grab_rate(tmp_path, app):
+    db, _ = await _init_test_db(tmp_path)
+    for i, outcome in enumerate(["unconfirmed", "unconfirmed_expired"]):
+        await insert_search_entry(
+            db, app, "missing", f"U {i}", outcome=outcome, item_id=i, instance_id="Main",
+            instance_stable_id="sid-a", max_rows=100,
+        )
+    stats = await get_dashboard_stats(db)
+    assert stats["overall_rate"] is None
+    assert stats[f"{app.lower()}_rate"] is None
+    await db.close()
+
+
+async def test_unconfirmed_rows_excluded_per_instance_view(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await _mixed_unconfirmed_rows(db)
+    by_stable = await get_dashboard_stats(db, app="Radarr", instance_stable_id="sid-a")
+    by_name = await get_dashboard_stats(db, instance_id="Main")
+    assert by_stable["radarr_rate"] == 50.0
+    assert by_name["radarr_rate"] == 50.0
+    await db.close()
+
+
+async def test_unconfirmed_sonarr_precutover_rows_do_not_trip_rate_historical_flag(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Sonarr", "missing", "Old", outcome="unconfirmed_expired", item_id=1, instance_id="Main",
+        instance_stable_id="sid-s", max_rows=100,
+    )
+    await _insert_cutover(db, max(await _ids(db)))
+    stats = await get_dashboard_stats(db)
+    assert stats["overall_rate_includes_historical"] is False
+    assert stats["sonarr_rate_includes_historical"] is False
+    await db.close()
+
+
+async def test_history_filter_unconfirmed_includes_expired(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    for i, outcome in enumerate(
+        ["unconfirmed", "unconfirmed_expired", "searched", "unresolved", "failed", "partial", "instance_removed"],
+    ):
+        await insert_search_entry(
+            db, "Radarr", "missing", f"R {outcome}", outcome=outcome, item_id=i, instance_id="Main", max_rows=100,
+        )
+    result = await get_search_history(db, outcome_filter=["unconfirmed"])
+    assert sorted(e["name"] for e in result["entries"]) == ["R unconfirmed", "R unconfirmed_expired"]
+    await db.close()
+
+
+async def test_unconfirmed_resolved_to_grabbed_counts_in_grab_rate(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Radarr", "missing", "U", outcome="unconfirmed", item_id=1, instance_id="Main",
+        instance_stable_id="sid-a", max_rows=100,
+    )
+    await insert_search_entry(
+        db, "Radarr", "missing", "N", outcome="unresolved", item_id=2, instance_id="Main",
+        instance_stable_id="sid-a", max_rows=100,
+    )
+    await update_outcome_and_stats(
+        db, (await _ids(db))[0], "grabbed", "grabbed", app="Radarr", queue_type="missing",
+        instance_id="Main", instance_stable_id="sid-a", stat_increments={"movies_found": 1},
+    )
+    stats = await get_dashboard_stats(db)
+    assert stats["radarr_rate"] == 50.0
+    async with db.execute("SELECT movies_found FROM lifetime_stats WHERE app = 'Radarr'") as cur:
+        rows = await cur.fetchall()
+    assert sum(r[0] for r in rows) == 1
+    await db.close()
+
+
+async def test_unconfirmed_resolved_to_partial_expired_counts_in_grab_rate(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Sonarr", "missing", "U", outcome="unconfirmed", item_id=1, instance_id="Main",
+        instance_stable_id="sid-s", max_rows=100,
+    )
+    await insert_search_entry(
+        db, "Sonarr", "missing", "N", outcome="unresolved", item_id=2, instance_id="Main",
+        instance_stable_id="sid-s", max_rows=100,
+    )
+    await update_outcome_and_stats(
+        db, (await _ids(db))[0], "partial_expired", "1 of 3", app="Sonarr", queue_type="missing",
+        instance_id="Main", instance_stable_id="sid-s",
+    )
+    stats = await get_dashboard_stats(db)
+    assert stats["sonarr_rate"] == 50.0
+    await db.close()
+
+
+async def test_time_to_grab_unaffected_by_unconfirmed_rows(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await _mixed_unconfirmed_rows(db)
+    await db.execute("UPDATE search_history SET resolved_at = timestamp")
+    await db.commit()
+    async with db.execute(
+        "SELECT COUNT(*) FROM search_history WHERE outcome = 'grabbed' AND resolved_at IS NOT NULL"
+    ) as cur:
+        assert (await cur.fetchone())[0] == 1
+    stats = await get_dashboard_stats(db)
+    assert stats["avg_time_to_grab_seconds"] == pytest.approx(0.0, abs=1e-3)
+    await db.close()
+
+
+@pytest.mark.parametrize("flt", ["searched", "unresolved", "failed", "partial", "instance_removed", "grabbed"])
+async def test_history_filter_other_outcomes_exclude_unconfirmed(tmp_path, flt):
+    db, _ = await _init_test_db(tmp_path)
+    for i, outcome in enumerate(["unconfirmed", "unconfirmed_expired", flt]):
+        await insert_search_entry(
+            db, "Radarr", "missing", f"R {outcome}", outcome=outcome, item_id=i, instance_id="Main", max_rows=100,
+        )
+    result = await get_search_history(db, outcome_filter=[flt])
+    assert all(not e["name"].startswith("R unconfirmed") for e in result["entries"])
+    await db.close()
