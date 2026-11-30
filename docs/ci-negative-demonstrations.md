@@ -66,6 +66,13 @@ browser evidence, and this document never describes it as such. These unit
 tests are never weakened, skipped or deleted in order to let a mutation reach
 the browser job; doing that would be a CI bypass, not a demonstration.
 
+Phase 92's Recipes 6 and 7 are local sensitivity evidence of the same narrow
+standing as kind (i), applied to the two recovery checks in `image-smoke`
+instead of the browser tests. Together with the permanent wiring test in
+`tests/test_image_smoke_recovery.py` they are "verified CI wiring and local
+failure propagation". They are not gate enforcement evidence, and no broken
+pull request was pushed for them.
+
 ## Ground rules
 
 - **D-07:** A claim that "GitHub's required gate rejects this" needs a real
@@ -350,6 +357,108 @@ deletion.
 **Repeat when (D-09):** the `actionlint` job's wiring, its pinned binary
 version, or its unconditional-run guarantee changes.
 
+## Recipe 6: state file recovery without the Phase 87 fix (local sensitivity evidence)
+
+**Purpose:** proves the state recovery check in `image-smoke` (a state file
+that holds a JSON list, number or `null` instead of an object must not crash
+the app on start) fails on an image that lacks the Phase 87 fix. This runs on
+the maintainer's machine only, is never pushed, and is not part of every CI
+run; the positive check runs in every CI run (D-03).
+
+**Mutation:** in `triggarr/state.py`, inside `load_state`, remove the two-line
+guard `if not isinstance(data, dict):` / `return _recover_from_bad_state_file(...)`
+and the blank line after it. The helpers and the unparseable-file path stay
+untouched. The exact edit is `prefix-87-state.patch`, recorded in
+`.planning/phases/92-built-image-recovery-demonstration/92-DEMONSTRATIONS.md`
+and its folder.
+
+**Expected failure:** the driver exits 1 and prints
+`SMOKE FAILED [state-recovery-crash]` for the value `list`: the app crashed
+on start with exit code 3 after the bad file was put in place, instead of
+setting the file aside and starting with defaults. The crashed container's log
+shows `AttributeError: 'list' object has no attribute 'get'`. The earlier
+steps A to D must have passed, so this is not a build or setup error.
+
+**Recipe (local, nothing pushed):**
+
+1. Build the fixed image from the tested commit and write its image ID to a
+   file in a unique scratch directory.
+2. Copy `triggarr/state.py` from that commit into the scratch directory and
+   apply the recorded patch to the copy only. The repository is never edited.
+3. Build a throwaway image with two lines: `FROM` the fixed image and one
+   `COPY` of the edited file over `/app/triggarr/state.py`. No `RUN`, no
+   `LABEL`. Tag it under `triggarr-demo:*` and write its image ID to a file.
+4. List every file under `/app` in both images with its checksum and diff the
+   two lists: exactly one path (`/app/triggarr/state.py`) must differ, and the
+   image configuration must be identical.
+5. Run the unchanged driver command
+   `uv run python -m tests.harness.image_smoke run --image <pre-fix tag> --expected-image-id-file <pre-fix id file>`
+   and save its output. Run the same command on the fixed image as the control.
+6. The driver stops at the first failing value, so run the same check once per
+   value (`list`, `number`, `null`) in isolation and record that each fails
+   with `state-recovery-crash`.
+7. Record the exit code and the log, then remove every `triggarr-demo:*`
+   image.
+
+**Evidence fields:** source revision, patch, image IDs, commands, exit codes,
+expected versus observed failure, logs. The filled-in record is
+`.planning/phases/92-built-image-recovery-demonstration/92-DEMONSTRATIONS.md`.
+
+**Restore:** remove the local images and the scratch directory. The
+repository is never modified, so nothing needs reverting.
+
+**Repeat when (D-03):** the recovery checks or their helpers in
+`tests/harness/`, `triggarr/state.py`'s state loading, or the `image-smoke`
+wiring materially change.
+
+## Recipe 7: backup cap without the Phase 88 fix (local sensitivity evidence)
+
+**Purpose:** proves the failed-upgrade check in `image-smoke` (six failed
+upgrade attempts on one volume must leave the original backup plus the three
+newest retries, four in all) fails on an image that lacks the Phase 88 cap on
+backups. This runs on the maintainer's machine only, is never pushed, and is
+not part of every CI run; the positive check runs in every CI run (D-03).
+
+**Mutation:** in `triggarr/db.py`, add one bare `return` as the first
+statement of `_prune_timestamped_backups`, after its docstring. This disables
+both the pruning before and after a backup copy. The exact edit is
+`prefix-88-db.patch`, recorded in
+`.planning/phases/92-built-image-recovery-demonstration/92-DEMONSTRATIONS.md`
+and its folder.
+
+**Expected failure:** the driver exits 1 and prints
+`SMOKE FAILED [upgrade-backup-cap]`, stating that four backups were expected
+and six were found. The state recovery check and every per-attempt assertion
+pass first: each attempt exits non-zero and adds exactly one new backup.
+
+**Recipe (local, nothing pushed):**
+
+1. Use the fixed image and its ID file from Recipe 6, or build them again.
+2. Copy `triggarr/db.py` from the tested commit into the scratch directory and
+   apply the recorded patch to the copy only.
+3. Build a throwaway image with two lines: `FROM` the fixed image and one
+   `COPY` of the edited file over `/app/triggarr/db.py`. No `RUN`, no `LABEL`.
+   Tag it under `triggarr-demo:*` and write its image ID to a file.
+4. Diff the checksum lists of both images: exactly one path
+   (`/app/triggarr/db.py`) must differ, and the image configuration must be
+   identical.
+5. Run the unchanged driver command with the pre-fix image's own ID file and
+   save its output.
+6. Record the exit code and the log, then remove every `triggarr-demo:*`
+   image.
+
+**Evidence fields:** source revision, patch, image IDs, commands, exit codes,
+expected versus observed failure, logs. The filled-in record is
+`.planning/phases/92-built-image-recovery-demonstration/92-DEMONSTRATIONS.md`.
+
+**Restore:** remove the local images and the scratch directory. The
+repository is never modified, so nothing needs reverting.
+
+**Repeat when (D-03):** the failed-upgrade check or its helpers in
+`tests/harness/`, the staging script `tests/harness/fixtures/stage_v9_blocked_db.py`,
+`triggarr/db.py`'s backup or migration-runner code or migration v10, or the
+`image-smoke` wiring materially change.
+
 ## Where and how these run
 
 Both Recipe 4's and Recipe 5's mutations ship as **one commit**, pushed to
@@ -377,6 +486,11 @@ to decline.
   `tests/e2e/test_pill_polling.py` change.
 - **Repeat Recipes 2 and 3, part (ii)** whenever the `test`/`docker`/
   `ci-ready` wiring changes.
+- **Repeat Recipes 6 and 7** whenever the recovery checks in
+  `tests/harness/image_smoke.py`, their helpers in `tests/harness/stack.py`,
+  `tests/harness/fixtures/stage_v9_blocked_db.py`, `triggarr/state.py`'s state
+  loading, `triggarr/db.py`'s backup, migration-runner or migration v10 code,
+  or the `image-smoke` wiring materially change.
 
 A changed test or wiring file is exactly the situation where an old
 demonstration stops being trustworthy evidence for the current code, so this
@@ -462,3 +576,7 @@ URLs, observed log lines, and the restoration confirmation — lives in
 `.planning/phases/82-ci-tests-what-we-ship/82-DEMONSTRATIONS.md` (D-08), not
 only in GitHub Actions' own logs and artifacts, which expire. This document is
 the recipe; `82-DEMONSTRATIONS.md` is the evidence.
+
+The record for Recipes 6 and 7 is
+`.planning/phases/92-built-image-recovery-demonstration/92-DEMONSTRATIONS.md`,
+with raw logs in that folder's `logs/` and the two patch files beside it.

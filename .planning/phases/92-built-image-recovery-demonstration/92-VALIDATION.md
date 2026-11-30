@@ -43,17 +43,17 @@ created: 2026-11-30
 
 | Task | Plan | Wave | Req | Decisions | Behavior | Test Type | Automated Command | File Exists | Status |
 |------|------|------|-----|-----------|----------|-----------|-------------------|-------------|--------|
-| 92-01-T1 | 01 | 1 | SMOKE-01, SMOKE-02 | D-07, D-09 | port-less start, named seeding, volume helper argv | unit (no Docker) | `uv run pytest tests/test_ci_harness_stack.py -x -q` | ✅ (extended) | ⬜ pending |
-| 92-01-T2 | 01 | 1 | SMOKE-01, SMOKE-02 | D-02, D-07, D-14, D-15 | health-or-exit wait, exited-volume list and hash | unit (no Docker) | `uv run pytest tests/test_ci_harness_stack.py tests/test_ci_harness.py -x -q` | ✅ (extended) | ⬜ pending |
-| 92-02-T1 | 02 | 2 | SMOKE-01 | D-06, D-07, D-09, D-10 | warning and crash matchers; state recovery step on scripted Docker doubles | unit (no Docker) | `uv run pytest tests/test_image_smoke_recovery.py -x -q` | ❌ W0 (created by this task) | ⬜ pending |
-| 92-02-T2 | 02 | 2 | SMOKE-01 | D-05, D-06, D-08 | `_run` calls the state recovery step before log hygiene; failure → exit 1 | unit (no Docker) | `uv run pytest tests/test_image_smoke_recovery.py tests/test_ci_harness_stack.py tests/test_ci_harness.py -x -q` | ❌ W0 | ⬜ pending |
-| 92-02-T2 | 02 | 2 | SMOKE-01 | D-09, D-10 | real image recovers from `[]`, `42`, `null` | integration (Docker) | built-image run | CI `image-smoke` | ⬜ pending |
-| 92-03-T1 | 03 | 3 | SMOKE-02 | D-11, D-13, D-14 | backup-name matching, expected final set, blocker matcher, staging script | unit (no Docker) | `uv run pytest tests/test_image_smoke_recovery.py -x -q` | ❌ W0 | ⬜ pending |
-| 92-03-T2 | 03 | 3 | SMOKE-02 | D-05, D-06, D-07, D-08, D-12 – D-16 | failed-upgrade step on scripted listings; `_run` calls it; failure in either check → exit 1 | unit (no Docker) | `uv run pytest tests/test_image_smoke_recovery.py tests/test_ci_harness_stack.py tests/test_ci_harness.py -x -q` | ❌ W0 | ⬜ pending |
-| 92-03-T2 | 03 | 3 | SMOKE-02 | D-11 – D-15 | 6 failed attempts → 4 backups, original checksum unchanged and equal to pre-upgrade source | integration (Docker) | built-image run | CI `image-smoke` | ⬜ pending |
-| 92-04-T1 | 04 | 4 | SMOKE-03 | D-01, D-02, D-08 | fails without Phase 87 fix (all three values); fails without Phase 88 fix; fixed image passes | recorded local demo | Task 1 verify command in 92-04-PLAN.md (checks the captured logs, patches and image cleanup) | ❌ (created by this task) | ⬜ pending |
-| 92-04-T2 | 04 | 4 | SMOKE-03 | D-03, D-04, D-08 | Recipes 6 and 7 and the durable record exist and link up | docs check | Task 2 verify command in 92-04-PLAN.md | ❌ | ⬜ pending |
-| Guard (unchanged) | all | all | — | D-05 | `CI ready` requires `image-smoke`; guard files untouched | existing | `uv run pytest tests/test_required_jobs_no_skip.py tests/test_ci_gate.py tests/test_github_workflows.py -x -q` and `git diff --stat 3dd55a70 -- .github triggarr tests/test_required_jobs_no_skip.py tests/test_ci_gate.py` (empty) | ✅ | ⬜ pending |
+| 92-01-T1 | 01 | 1 | SMOKE-01, SMOKE-02 | D-07, D-09 | port-less start, named seeding, volume helper argv | unit (no Docker) | `uv run pytest tests/test_ci_harness_stack.py -x -q` | ✅ (extended) | ✅ green |
+| 92-01-T2 | 01 | 1 | SMOKE-01, SMOKE-02 | D-02, D-07, D-14, D-15 | health-or-exit wait, exited-volume list and hash | unit (no Docker) | `uv run pytest tests/test_ci_harness_stack.py tests/test_ci_harness.py -x -q` | ✅ (extended) | ✅ green |
+| 92-02-T1 | 02 | 2 | SMOKE-01 | D-06, D-07, D-09, D-10 | warning and crash matchers; state recovery step on scripted Docker doubles | unit (no Docker) | `uv run pytest tests/test_image_smoke_recovery.py -x -q` | ❌ W0 (created by this task) | ✅ green |
+| 92-02-T2 | 02 | 2 | SMOKE-01 | D-05, D-06, D-08 | `_run` calls the state recovery step before log hygiene; failure → exit 1 | unit (no Docker) | `uv run pytest tests/test_image_smoke_recovery.py tests/test_ci_harness_stack.py tests/test_ci_harness.py -x -q` | ❌ W0 | ✅ green |
+| 92-02-T2 | 02 | 2 | SMOKE-01 | D-09, D-10 | real image recovers from `[]`, `42`, `null` | integration (Docker) | built-image run | CI `image-smoke` | ✅ green |
+| 92-03-T1 | 03 | 3 | SMOKE-02 | D-11, D-13, D-14 | backup-name matching, expected final set, blocker matcher, staging script | unit (no Docker) | `uv run pytest tests/test_image_smoke_recovery.py -x -q` | ❌ W0 | ✅ green |
+| 92-03-T2 | 03 | 3 | SMOKE-02 | D-05, D-06, D-07, D-08, D-12 – D-16 | failed-upgrade step on scripted listings; `_run` calls it; failure in either check → exit 1 | unit (no Docker) | `uv run pytest tests/test_image_smoke_recovery.py tests/test_ci_harness_stack.py tests/test_ci_harness.py -x -q` | ❌ W0 | ✅ green |
+| 92-03-T2 | 03 | 3 | SMOKE-02 | D-11 – D-15 | 6 failed attempts → 4 backups, original checksum unchanged and equal to pre-upgrade source | integration (Docker) | built-image run | CI `image-smoke` | ✅ green |
+| 92-04-T1 | 04 | 4 | SMOKE-03 | D-01, D-02, D-08 | fails without Phase 87 fix (all three values); fails without Phase 88 fix; fixed image passes | recorded local demo | Task 1 verify command in 92-04-PLAN.md (checks the captured logs, patches and image cleanup) | ❌ (created by this task) | ✅ green |
+| 92-04-T2 | 04 | 4 | SMOKE-03 | D-03, D-04, D-08 | Recipes 6 and 7 and the durable record exist and link up | docs check | Task 2 verify command in 92-04-PLAN.md | ❌ | ✅ green |
+| Guard (unchanged) | all | all | — | D-05 | `CI ready` requires `image-smoke`; guard files untouched | existing | `uv run pytest tests/test_required_jobs_no_skip.py tests/test_ci_gate.py tests/test_github_workflows.py -x -q` and `git diff --stat 3dd55a70 -- .github triggarr tests/test_required_jobs_no_skip.py tests/test_ci_gate.py` (empty) | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -61,9 +61,9 @@ created: 2026-11-30
 
 ## Wave 0 Requirements
 
-- [ ] `tests/test_image_smoke_recovery.py` — wiring, propagation, matcher and helper tests
-- [ ] `tests/harness/fixtures/` staging script for the v9 + blocker database
-- [ ] `tests/harness/stack.py` additions — helper-run, health-or-exit wait, volume seed/read helpers
+- [x] `tests/test_image_smoke_recovery.py` — wiring, propagation, matcher and helper tests
+- [x] `tests/harness/fixtures/` staging script for the v9 + blocker database
+- [x] `tests/harness/stack.py` additions — helper-run, health-or-exit wait, volume seed/read helpers
 
 ---
 
