@@ -1,0 +1,202 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "59188abc36dfd3a16c8c35135bb28a16626eba47",
+  "inspected_base_sha": "80665224a03eb288083bb317669fd15b94abf3c0",
+  "pr_url": "none",
+  "scope": "Phase 91 local checkpoint after review fix round 1: full requested source/test diff and all seven changed phase plans.",
+  "verdict": "findings",
+  "summary": "One finding: executable phase plans retain instructions that contradict the review-round fixes. No additional runtime defect identified. Independently ran 174 focused tests successfully; harness evidence reports 3904 passed and 1 skipped at the inspected head.",
+  "coverage": [
+    "Inspected all 22 files in the source/test/documentation diff and all seven changed PLAN.md files.",
+    "Traced POST classification, safe retry, ambiguous transport failures, all 5xx responses, exception sanitization, and all three app clients.",
+    "Reviewed engine accounting, dispatch timestamps, queue ordering, persistence failures, pending caps, tracking resolution, Sonarr partial ownership, expiry, and statistics.",
+    "Reviewed failure-counter preservation and escalation, legacy records, instance removal, stable identity, shared locking, and configuration-change callers.",
+    "Reviewed History filters, badges, tooltips, card details, escaping, README claims, and regression assertions.",
+    "Checked executable plan acceptance instructions against review-round decisions and current implementation; no CI or publication-policy changes appeared in the scoped diff.",
+    "Focused pytest run: 174 passed, 129 deselected. Harness full-suite evidence: 3904 passed, 1 skipped, 38 warnings."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed PLAN.md files was excluded from findings scope; relevant CONTEXT.md decisions were consulted as background.",
+    ".planning/**/codex/** and .planning/**/*.jsonl.",
+    "Generated review artifacts and other reviewers' approvals."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected checkpoint."
+    },
+    {
+      "command": "git cat-file -e 80665224a03eb288083bb317669fd15b94abf3c0",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..59188abc36dfd3a16c8c35135bb28a16626eba47 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Read scoped diff; truncated output was subsequently covered through smaller reads."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..59188abc36dfd3a16c8c35135bb28a16626eba47 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Read changed plans; subsequently read individually to cover truncated output."
+    },
+    {
+      "command": "git diff --stat 80665224a03eb288083bb317669fd15b94abf3c0..59188abc36dfd3a16c8c35135bb28a16626eba47 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory scoped files."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt; git diff --name-only 80665224a03eb288083bb317669fd15b94abf3c0..59188abc36dfd3a16c8c35135bb28a16626eba47 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Read harness evidence and enumerate plans."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..59188abc36dfd3a16c8c35135bb28a16626eba47 -- triggarr/clients/base.py triggarr/db.py triggarr/tracking.py",
+      "exit_code": 0,
+      "purpose": "Inspect transport, database, and tracking changes."
+    },
+    {
+      "command": "git diff 80665224..59188abc -- triggarr/search triggarr/state.py triggarr/templates",
+      "exit_code": 0,
+      "purpose": "Inspect engine, scheduler, state, and templates."
+    },
+    {
+      "command": "git diff 80665224..59188abc -- tests/test_clients.py tests/test_delivery_client_path.py",
+      "exit_code": 0,
+      "purpose": "Inspect transport and integration regression coverage."
+    },
+    {
+      "command": "git diff 80665224..59188abc -- triggarr/search/outcome.py triggarr/search/scheduler.py triggarr/state.py triggarr/templates",
+      "exit_code": 0,
+      "purpose": "Complete production diff inspection after output truncation."
+    },
+    {
+      "command": "git diff 80665224..59188abc -- tests/test_clients.py",
+      "exit_code": 0,
+      "purpose": "Complete client-test inspection."
+    },
+    {
+      "command": "git diff 80665224..59188abc -- tests/test_db.py",
+      "exit_code": 0,
+      "purpose": "Inspect database regression tests."
+    },
+    {
+      "command": "git diff 80665224..59188abc -- tests/test_outcome.py tests/test_scheduler.py tests/test_docs_accuracy.py",
+      "exit_code": 0,
+      "purpose": "Inspect grading, alert, and documentation tests."
+    },
+    {
+      "command": "git diff 80665224..59188abc -- tests/test_search.py",
+      "exit_code": 0,
+      "purpose": "Inspect engine and queue-ordering tests."
+    },
+    {
+      "command": "git diff 80665224..59188abc -- tests/test_tracking.py tests/test_web.py",
+      "exit_code": 0,
+      "purpose": "Inspect tracking and History rendering tests."
+    },
+    {
+      "command": "git diff 80665224..59188abc -- '.planning/**/*91-01-PLAN.md' '.planning/**/*91-02-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect tally and database execution plans."
+    },
+    {
+      "command": "sed -n '175,270p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md; sed -n '1,70p' .planning/phases/91-search-command-delivery-confidence/91-02-PLAN.md; cat .planning/phases/91-search-command-delivery-confidence/91-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Recover truncated plan sections and inspect tracking plan."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect engine execution plan."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect delivery classification and retry plan."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect rendering plan."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect integration tests and README plan."
+    },
+    {
+      "command": "sed -n '1,165p' triggarr/clients/base.py; sed -n '1,45p' tests/test_delivery_client_path.py; sed -n '110,240p' triggarr/tracking.py; sed -n '650,810p' triggarr/tracking.py",
+      "exit_code": 0,
+      "purpose": "Trace surrounding client and tracking behavior."
+    },
+    {
+      "command": "sed -n '1130,1305p' triggarr/search/engine.py; sed -n '1480,1635p' triggarr/search/engine.py; sed -n '1780,1920p' triggarr/search/engine.py",
+      "exit_code": 0,
+      "purpose": "Trace dispatch and attempted-item state across apps."
+    },
+    {
+      "command": "rg -n 'D-18|5xx|removed|reset|round' .planning/phases/91-search-command-delivery-confidence/91-CONTEXT.md; rg -n 'search_lock|_evaluate_cycle_outcome|run_tracking_check' triggarr/search/scheduler.py triggarr/web/routes.py; rg -n 'self.post|response.json' triggarr/clients/{radarr,sonarr,lidarr}.py; rg --files -g '*python*' -g 'pyvenv.cfg' -g 'AGENTS.md' -g 'pyproject.toml' -g 'uv.lock' -g 'SKILL.md' -g '!node_modules' . .venv",
+      "exit_code": 0,
+      "purpose": "Check revised intent, callers, concurrency boundaries, and local test environment."
+    },
+    {
+      "command": "sed -n '150,177p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md; sed -n '925,1020p' triggarr/db.py; sed -n '1185,1250p' triggarr/db.py; sed -n '130,205p' triggarr/search/scheduler.py; sed -n '240,280p' triggarr/search/scheduler.py; sed -n '350,450p' triggarr/search/scheduler.py",
+      "exit_code": 0,
+      "purpose": "Complete plan coverage and inspect persistence, selection, stale-work guards, and failure evaluation."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests/test_clients.py tests/test_outcome.py -q -p no:cacheprovider --capture=sys -k 'post or classif or unconfirmed'",
+      "exit_code": 0,
+      "purpose": "Independently verify focused delivery and outcome behavior: 174 passed."
+    },
+    {
+      "command": "nl -ba .planning/phases/91-search-command-delivery-confidence/91-05-PLAN.md | sed -n '132,151p'; nl -ba .planning/phases/91-search-command-delivery-confidence/91-04-PLAN.md | sed -n '198,235p'; nl -ba .planning/phases/91-search-command-delivery-confidence/91-02-PLAN.md | sed -n '116,133p'; sed -n '45,58p' tests/test_delivery_client_path.py; git status --short",
+      "exit_code": 0,
+      "purpose": "Locate plan discrepancies and verify worktree status."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python - <<'PY'\nfrom pathlib import Path\nroot = Path('.planning/phases/91-search-command-delivery-confidence')\nchecks = {\n '91-05-PLAN.md': '\"never_sent\" or \"retryable_5xx\"',\n '91-07-PLAN.md': 'test_500_command_retried_once_then_failed',\n '91-04-PLAN.md': 'test_failure_counter_resets_on_all_unconfirmed_cycle_after_failed',\n '91-02-PLAN.md': \"becomes `instance_removed` with detail `INSTANCE_REMOVED_DETAIL`\",\n '91-06-PLAN.md': 'test_card_unconfirmed_plus_failure_keeps_failure_label',\n}\nfor file, phrase in checks.items():\n    content = (root / file).read_text()\n    assert phrase in content\n    for line, text in enumerate(content.splitlines(), 1):\n        if phrase in text:\n            print(f'{file}:{line}: superseded executable instruction remains: {phrase}')\nPY",
+      "exit_code": 1,
+      "purpose": "Attempt static discrepancy verification; shell heredoc temporary file was blocked. Retried successfully without a heredoc."
+    },
+    {
+      "command": "git diff --check 80665224a03eb288083bb317669fd15b94abf3c0..59188abc36dfd3a16c8c35135bb28a16626eba47 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'; git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Check diff whitespace and reconfirm head; no diff-check diagnostics."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'from pathlib import Path; root=Path(\".planning/phases/91-search-command-delivery-confidence\"); checks={\"91-05-PLAN.md\":\"retryable_5xx\", \"91-07-PLAN.md\":\"test_500_command_retried_once_then_failed\", \"91-04-PLAN.md\":\"test_failure_counter_resets_on_all_unconfirmed_cycle_after_failed\", \"91-02-PLAN.md\":\"becomes `instance_removed` with detail `INSTANCE_REMOVED_DETAIL`\", \"91-06-PLAN.md\":\"test_card_unconfirmed_plus_failure_keeps_failure_label\"}; [(print(f\"{f}:{i}: {needle}\")) for f,needle in checks.items() for i,line in enumerate((root/f).read_text().splitlines(),1) if needle in line]'",
+      "exit_code": 0,
+      "purpose": "Verify and locate superseded executable instructions without filesystem writes."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "medium",
+      "title": "Update executable plans to preserve the review-round fixes",
+      "file": ".planning/phases/91-search-command-delivery-confidence/91-05-PLAN.md",
+      "line_start": 192,
+      "line_end": 193,
+      "trigger": "An executor follows or resumes the changed phase plans, or uses their acceptance instructions to reconcile the implementation.",
+      "execution_path": "91-05 still instructs retrying retryable_5xx responses; 91-07:104 requires two POSTs and a failed outcome for HTTP 500. Related stale instructions require resetting prior failures after an all-unconfirmed cycle (91-04:175), closing unconfirmed rows as instance_removed (91-02:117), and retaining the failure-reasons label for mixed unconfirmed rows (91-06:121).",
+      "consequence": "Following these instructions would undo review-round fixes or reject the correct implementation at acceptance. The retry instruction can restore duplicate searches after an app starts work but returns HTTP 500/503; the counter instruction can erase real failure history.",
+      "evidence": "Static inspection verified all five stale instructions. CONTEXT.md's review-round decisions replace D-03 and add D-18, D-19, and D-21. Current production code and regression tests implement those revised decisions, while the executable plans continue prescribing the superseded behavior. The independently executed client/outcome tests passed; this finding concerns conflicting executor instructions, not a currently reproduced runtime regression.",
+      "suggested_fix": "Revise the affected plans' actions, expected tests, acceptance criteria, and threat-register entries to match the review-round decisions, or explicitly mark the superseded tasks non-executable and provide replacement instructions. Preserve the current regression assertions.",
+      "reproduced": true,
+      "reproduction_command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'from pathlib import Path; root=Path(\".planning/phases/91-search-command-delivery-confidence\"); checks={\"91-05-PLAN.md\":\"retryable_5xx\", \"91-07-PLAN.md\":\"test_500_command_retried_once_then_failed\", \"91-04-PLAN.md\":\"test_failure_counter_resets_on_all_unconfirmed_cycle_after_failed\", \"91-02-PLAN.md\":\"becomes `instance_removed` with detail `INSTANCE_REMOVED_DETAIL`\", \"91-06-PLAN.md\":\"test_card_unconfirmed_plus_failure_keeps_failure_label\"}; [(print(f\"{f}:{i}: {needle}\")) for f,needle in checks.items() for i,line in enumerate((root/f).read_text().splitlines(),1) if needle in line]'",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "The full pytest suite was not independently rerun; its result comes from the supplied harness evidence at the exact inspected head.",
+    "No live app, proxy, browser, or network-failure integration exercise was performed.",
+    "The plan finding was verified statically; executors were not run and production code was not mutated.",
+    "A heredoc verification attempt was blocked by the read-only sandbox; the equivalent read-only command subsequently succeeded.",
+    "External skill files were not read because the user restricted file reads to this working copy."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

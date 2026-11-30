@@ -1,0 +1,202 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "fd17ac823ddfa4900b9231e66f09802a64379d6d",
+  "inspected_base_sha": "80665224a03eb288083bb317669fd15b94abf3c0",
+  "pr_url": "none",
+  "scope": "Phase 91 local checkpoint: full requested source/test/documentation diff and all seven changed phase plans.",
+  "verdict": "findings",
+  "summary": "One reproduced tracking defect: downloads grabbed before a command times out are excluded because the unconfirmed history timestamp is recorded after the timeout. Independent targeted tests passed (214); harness evidence reports 3,870 passed and 1 skipped.",
+  "coverage": [
+    "Inspected every in-scope diff, including README, all changed tests, production modules, templates, and 91-01 through 91-07 plans. Re-read portions truncated in initial tool output.",
+    "Traced POST classification, first and second attempts, exception sanitization, and all three app search callers.",
+    "Reviewed engine accounting, persistence errors, queue advancement, cycle grading, legacy state handling, and scheduler failure counters.",
+    "Reviewed pending selection, caps, pruning, instance isolation/removal, tracking expiry, Sonarr partial ownership, and grab-rate exclusions.",
+    "Reviewed template escaping, outcome filters, badges, tooltips, and regression-test assertions.",
+    "Reviewed plan acceptance gates and publication restrictions; no CI or dependency changes were present.",
+    "Reproduced a grab occurring during the command request using the real Radarr client, MockTransport, engine recording, in-memory SQLite, and tracking."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    "Planning markdown other than changed *-PLAN.md files was excluded from review scope; selected context was read only for intent.",
+    "Harness evidence was treated as test evidence, not approval."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e 80665224a03eb288083bb317669fd15b94abf3c0",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..fd17ac823ddfa4900b9231e66f09802a64379d6d -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Read full source scope; output was truncated and subsequently inspected by file."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..fd17ac823ddfa4900b9231e66f09802a64379d6d -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Read changed plans; subsequently read individually."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Inspect harness test evidence."
+    },
+    {
+      "command": "git diff --stat 80665224..fd17ac82; git diff --name-only 80665224..fd17ac82",
+      "exit_code": 0,
+      "purpose": "Inventory changed files."
+    },
+    {
+      "command": "git diff 80665224..fd17ac82 -- triggarr",
+      "exit_code": 0,
+      "purpose": "Inspect production changes."
+    },
+    {
+      "command": "git diff 80665224..fd17ac82 -- triggarr/search/engine.py triggarr/search/outcome.py",
+      "exit_code": 0,
+      "purpose": "Read engine and grading changes without truncation."
+    },
+    {
+      "command": "git diff 80665224..fd17ac82 -- tests/test_clients.py tests/test_db.py",
+      "exit_code": 0,
+      "purpose": "Review client and database regression tests."
+    },
+    {
+      "command": "git diff 80665224..fd17ac82 -- tests/test_delivery_client_path.py tests/test_docs_accuracy.py tests/test_outcome.py",
+      "exit_code": 0,
+      "purpose": "Review integration, documentation, and grading tests."
+    },
+    {
+      "command": "git diff 80665224..fd17ac82 -- tests/test_search.py tests/test_scheduler.py",
+      "exit_code": 0,
+      "purpose": "Review engine and scheduler tests."
+    },
+    {
+      "command": "git diff 80665224..fd17ac82 -- tests/test_tracking.py tests/test_web.py tests/test_activity_rail.py tests/test_app_cards.py",
+      "exit_code": 0,
+      "purpose": "Review tracking and rendering tests."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md .planning/phases/91-search-command-delivery-confidence/91-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plans 01 and 02; truncated portion re-read below."
+    },
+    {
+      "command": "sed -n '180,233p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md; sed -n '1,75p' .planning/phases/91-search-command-delivery-confidence/91-02-PLAN.md; cat .planning/phases/91-search-command-delivery-confidence/91-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Complete prior plan reads and inspect plan 03."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review engine implementation plan."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review delivery classification and retry plan."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review rendering plan."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review integration tests, documentation, and phase gates."
+    },
+    {
+      "command": "sed -n '1,150p' triggarr/clients/base.py; sed -n '1150,1300p' triggarr/search/engine.py; sed -n '1480,1630p' triggarr/search/engine.py; sed -n '1780,1915p' triggarr/search/engine.py",
+      "exit_code": 0,
+      "purpose": "Trace client setup and dispatch for all three apps."
+    },
+    {
+      "command": "rg -n 'timestamp|search_time|window|_determine_outcome|update_outcome|counts\\[' triggarr/tracking.py triggarr/correlation.py; rg -n 'post\\(|search_movies|search_season|search_albums' triggarr/clients; rg --files -g '*python*' -g 'pyvenv.cfg' -g 'AGENTS.md' -g 'pytest' -g 'pyproject.toml' -g 'uv.lock' -g '!*.md' .venv . 2>/dev/null",
+      "exit_code": 0,
+      "purpose": "Locate tracking boundaries, POST callers, and local test runtime."
+    },
+    {
+      "command": "sed -n '850,1015p' triggarr/db.py; sed -n '120,230p' triggarr/tracking.py; sed -n '675,813p' triggarr/tracking.py; sed -n '125,160p' triggarr/correlation.py; sed -n '640,680p' triggarr/db.py; sed -n '175,315p' triggarr/search/scheduler.py; sed -n '355,410p' triggarr/search/scheduler.py; ls .venv/bin/python*",
+      "exit_code": 0,
+      "purpose": "Trace timestamps, ownership, persistence, locking, and alerts."
+    },
+    {
+      "command": "sed -n '739,818p' triggarr/db.py; sed -n '1,100p' triggarr/models/arr.py; sed -n '1,110p' tests/test_tracking.py; git status --short; rg -n 'read.timeout|timestamp|dispatch|later cycle|resend' .planning/phases/91-search-command-delivery-confidence/91-CONTEXT.md",
+      "exit_code": 0,
+      "purpose": "Inspect initialization, event models, test helpers, and relevant intent."
+    },
+    {
+      "command": "sed -n '120,250p' triggarr/db.py; sed -n '1190,1255p' triggarr/db.py; sed -n '1790,1865p' triggarr/db.py; rg -n 'def run_migrations|backup|mkdir' triggarr/db.py; sed -n '1,120p' pyproject.toml",
+      "exit_code": 0,
+      "purpose": "Check memory-only reproduction setup and database selection/statistics."
+    },
+    {
+      "command": "sed -n '310,335p' triggarr/db.py; nl -ba triggarr/search/engine.py | sed -n '588,618p'; sed -n '1,100p' triggarr/correlation.py; sed -n '1,90p' triggarr/clients/radarr.py",
+      "exit_code": 0,
+      "purpose": "Confirm finding location, correlation contract, and real client path."
+    },
+    {
+      "command": ".venv/bin/python -B -m pytest -p no:cacheprovider tests/test_outcome.py -q",
+      "exit_code": 1,
+      "purpose": "Initial targeted test attempt; pytest file capture could not create temporary files."
+    },
+    {
+      "command": ".venv/bin/python -B - <<'PY' [inline in-memory reproduction script] PY",
+      "exit_code": 1,
+      "purpose": "Initial reproduction invocation; shell rejected heredoc temporary-file creation before Python ran. Retried using -c."
+    },
+    {
+      "command": ".venv/bin/python -B -m pytest -p no:cacheprovider --capture=sys tests/test_outcome.py -q",
+      "exit_code": 0,
+      "purpose": "Run tests without temporary-file capture: 145 passed."
+    },
+    {
+      "command": ".venv/bin/python -B -c 'import asyncio\nfrom pathlib import Path\nfrom datetime import UTC, datetime, timedelta\nfrom unittest.mock import patch\nimport aiosqlite, httpx\nfrom pydantic import SecretStr\nfrom loguru import logger\nfrom triggarr.clients.radarr import RadarrClient\nfrom triggarr.db import init_db\nfrom triggarr.search.engine import _search_and_record\nfrom triggarr.search.outcome import CycleTally\nfrom triggarr.tracking import run_tracking_check\nasync def main():\n    logger.remove()\n    grabs = []\n    async def handler(request):\n        if request.method == \"POST\":\n            grabs.append({\"id\": 1, \"date\": datetime.now(UTC).isoformat(), \"eventType\": \"grabbed\", \"sourceTitle\": \"Movie\"})\n            await asyncio.sleep(0.01)\n            raise httpx.ReadTimeout(\"reply lost\", request=request)\n        return httpx.Response(200, json=grabs)\n    client = RadarrClient(\"http://arr.test\", SecretStr(\"test\"))\n    await client.close()\n    client._client = httpx.AsyncClient(base_url=\"http://arr.test\", transport=httpx.MockTransport(handler))\n    async with aiosqlite.connect(\":memory:\") as db:\n        await init_db(db, Path(\".codex-review-evidence/nonexistent-memory.db\"))\n        await _search_and_record(command=lambda: client.search_movies([1]), tally=CycleTally(), db=db, app_label=\"Radarr\", queue=\"missing\", item_name=\"Movie\", instance_name=\"Default\", max_rows=100, item_id=1, instance_stable_id=\"sid\")\n        async with db.execute(\"SELECT timestamp, outcome FROM search_history\") as cur:\n            row = await cur.fetchone()\n        print(\"grab_before_stored_search:\", grabs[0][\"date\"] < row[\"timestamp\"])\n        print(\"tracking_now:\", await run_tracking_check(db, client, \"Radarr\", \"Default\", 60, instance_stable_id=\"sid\"))\n        class Future(datetime):\n            @classmethod\n            def now(cls, tz=None):\n                return datetime.now(UTC) + timedelta(hours=2)\n        with patch(\"triggarr.tracking.datetime\", Future):\n            print(\"tracking_after_expiry:\", await run_tracking_check(db, client, \"Radarr\", \"Default\", 60, instance_stable_id=\"sid\"))\n        async with db.execute(\"SELECT outcome, detail FROM search_history\") as cur:\n            print(\"final_row:\", tuple(await cur.fetchone()))\n    await client.close()\nasyncio.run(main())'",
+      "exit_code": 0,
+      "purpose": "Reproduce F001 without writing files."
+    },
+    {
+      "command": ".venv/bin/python -B -m pytest -p no:cacheprovider --capture=sys tests/test_clients.py -k 'post or classif' -q",
+      "exit_code": 0,
+      "purpose": "Run delivery retry/classification tests: 69 passed, 77 deselected; polled session to confirm exit."
+    },
+    {
+      "command": "sed -n '165,185p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md; git diff 80665224..fd17ac82 -- README.md triggarr/db.py triggarr/tracking.py triggarr/state.py triggarr/search/scheduler.py triggarr/templates; git status --short; git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Complete truncated reads and verify unchanged checkout/head."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "medium",
+      "title": "Start unconfirmed tracking at dispatch, not after the timeout",
+      "file": "triggarr/search/engine.py",
+      "line_start": 603,
+      "line_end": 609,
+      "trigger": "The app receives a search and grabs a release while Triggarr is still waiting for a reply that eventually times out or returns an ambiguous gateway error.",
+      "execution_path": "_search_and_record awaits command(), catches CommandDeliveryUnconfirmed, and only then inserts the pending row. insert_search_entry timestamps it with datetime.now(). Both tracking paths use that timestamp as the lower bound, and correlate_grabs rejects earlier grab events.",
+      "consequence": "A download caused by the unconfirmed command is never credited. The row eventually becomes unconfirmed_expired with 'no download detected', and the download is omitted from lifetime statistics and grab-rate inputs.",
+      "evidence": "Reproduced through the real Radarr POST path and in-memory database: grab_before_stored_search=True; immediate tracking reported zero grabbed; tracking after expiry reported one unconfirmed_expired despite returning the same matching grab. The added integration test avoids this case by calling _set_row_age(..., 10) while its grab is only five minutes old, so it passes despite the incorrect production timestamp. The same timestamp boundary is used for Sonarr and Lidarr.",
+      "suggested_fix": "Capture the search dispatch time before awaiting the command and persist it as the correlation start for the unconfirmed row. Add a real-client regression test whose transport records a grab before raising ReadTimeout, without rewriting the stored timestamp, and assert tracking credits it.",
+      "reproduced": true,
+      "reproduction_command": "Run the successful .venv/bin/python -B -c in-memory reproduction recorded in commands_run; it prints the missed grab and final unconfirmed_expired row.",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "Full-suite results were supplied by the harness for the exact inspected head; independently executed only 214 targeted tests.",
+    "Initial pytest file capture and heredoc invocations were blocked by the read-only sandbox; both checks were successfully retried without temporary files.",
+    "Reproduction used MockTransport and an in-memory database, not a live *arr server. No browser visual check was performed.",
+    "No files were edited, committed, pushed, or published."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}
