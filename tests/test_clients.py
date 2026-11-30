@@ -1740,6 +1740,7 @@ async def test_post_unconfirmed_transport_error_sent_once(err: Exception) -> Non
     assert len(calls) == 1
     sleep_mock.assert_not_awaited()
     assert ei.value.reason == _sanitize_exc(err)
+    assert ei.value.http_5xx is False
 
 
 @pytest.mark.parametrize("status", [500, 501, 502, 503, 504, 505, 520, 521, 522, 523, 524, 599])
@@ -1752,6 +1753,17 @@ async def test_post_unconfirmed_gateway_status_sent_once(status: int) -> None:
     assert len(calls) == 1
     sleep_mock.assert_not_awaited()
     assert ei.value.reason == f"HTTP {status}"
+    assert ei.value.http_5xx is True
+
+
+async def test_post_unconfirmed_5xx_on_retry_is_flagged_http_5xx() -> None:
+    from triggarr.clients.base import CommandDeliveryUnconfirmed
+
+    client, calls = _script_client([httpx.ConnectError("x"), 503])
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(CommandDeliveryUnconfirmed) as ei:
+        await client.post("/api/v3/command", {})
+    assert len(calls) == 2
+    assert ei.value.http_5xx is True
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 409, 422, 429])

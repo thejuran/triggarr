@@ -232,6 +232,7 @@ async def test_read_timeout_command_sent_once_and_recorded_unconfirmed(app, tmp_
     assert len(fake.posts) == 1
     assert fake.posts[0][1] == APPS[app]["command"]
     _assert_unconfirmed_cycle(state, app)
+    assert state[app]["Default"]["last_cycle"]["unconfirmed_http_5xx"] == 0
     assert [r["outcome"] for r in rows] == ["unconfirmed"]
     assert rows[0]["item_id"] == APPS[app]["item_id"]
 
@@ -324,6 +325,7 @@ async def test_5xx_command_sent_once_and_recorded_unconfirmed(app, status, tmp_p
         await db.close()
     assert len(fake.posts) == 1
     _assert_unconfirmed_cycle(state, app)
+    assert state[app]["Default"]["last_cycle"]["unconfirmed_http_5xx"] == 1
     assert [r["outcome"] for r in rows] == ["unconfirmed"]
     assert rows[0]["detail"] == f"search command unconfirmed (HTTP {status})"
 

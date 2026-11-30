@@ -14,6 +14,9 @@ from triggarr.search.outcome import (
     GRADE_SUCCESS,
     CycleTally,
     active_queues,
+    CounterAction,
+    as_count,
+    cycle_alert_verdict,
     cycle_view,
     grade_cycle,
 )
@@ -995,3 +998,85 @@ def test_cycle_view_failed_grade_with_unconfirmed_has_no_eligible_backstop_row()
     view = cycle_view(record, "Radarr")
     assert view is not None
     assert [r["kind"] for r in view["reasons"]] == ["unconfirmed"]
+
+
+# --- D-18 (revised): which cycles count toward the consecutive-failure alert ---
+
+
+def _alert_record(**tally_calls) -> dict:
+    tally = CycleTally()
+    for _ in range(tally_calls.get("accepted", 0)):
+        tally.record_accepted()
+    for _ in range(tally_calls.get("failed", 0)):
+        tally.record_failed("HTTP 400")
+    for _ in range(tally_calls.get("timeouts", 0)):
+        tally.record_unconfirmed("request timeout")
+    for _ in range(tally_calls.get("http_5xx", 0)):
+        tally.record_unconfirmed("HTTP 503", http_5xx=True)
+    if tally_calls.get("malformed"):
+        tally.record_malformed("missing", tally_calls["malformed"])
+    if tally_calls.get("unevaluated"):
+        tally.mark_unevaluated("missing", "tag lookup failed")
+    return dict(tally.to_record(active_queues=["missing"], finished_at="2026-01-01T00:00:00Z"))
+
+
+def test_tally_counts_http_5xx_unconfirmed_separately() -> None:
+    record = _alert_record(timeouts=2, http_5xx=3)
+    assert record["unconfirmed"] == 5
+    assert record["unconfirmed_http_5xx"] == 3
+    assert {entry["reason"] for entry in record["unconfirmed_reasons"]} == {"request timeout", "HTTP 503"}
+
+
+def test_tally_http_5xx_defaults_to_zero() -> None:
+    assert _alert_record(timeouts=1)["unconfirmed_http_5xx"] == 0
+    assert _alert_record(accepted=1)["unconfirmed_http_5xx"] == 0
+
+
+@pytest.mark.parametrize(
+    ("calls", "action"),
+    [
+        ({"failed": 1, "timeouts": 1}, CounterAction.ADVANCE),  # confirmed failure + unconfirmed
+        ({"http_5xx": 2}, CounterAction.ADVANCE),  # all 5xx replies
+        ({"timeouts": 3}, CounterAction.UNCHANGED),  # timeouts / dropped connections only
+        ({"timeouts": 1, "malformed": 2}, CounterAction.UNCHANGED),  # malformed + unconfirmed, no failure/5xx
+        ({"timeouts": 1, "unevaluated": 1}, CounterAction.UNCHANGED),  # unevaluated + unconfirmed
+        ({"accepted": 1, "failed": 1, "http_5xx": 1}, CounterAction.RESET),  # an accepted command recovers
+        ({"accepted": 1}, CounterAction.RESET),
+        ({"failed": 2}, CounterAction.ADVANCE),  # plain Failed, unchanged behavior
+        ({}, CounterAction.RESET),  # nothing needed searching
+    ],
+)
+def test_cycle_alert_verdict_actions(calls: dict, action: CounterAction) -> None:
+    assert cycle_alert_verdict(_alert_record(**calls)).action is action
+
+
+def test_cycle_alert_verdict_failed_grade_with_fetch_error_advances() -> None:
+    record = {"grade": GRADE_FAILED, "fetch_error": "ConnectError"}
+    verdict = cycle_alert_verdict(record)
+    assert verdict.action is CounterAction.ADVANCE
+    assert verdict.fetch_failed is True
+
+
+def test_cycle_alert_verdict_old_record_without_5xx_field_leaves_counter_unchanged() -> None:
+    record = _alert_record(timeouts=2)
+    del record["unconfirmed_http_5xx"]
+    verdict = cycle_alert_verdict(record)
+    assert verdict.action is CounterAction.UNCHANGED
+    assert verdict.http_5xx == 0
+
+
+@pytest.mark.parametrize("garbage", [None, "x", [], {}, {"grade": "bogus"}])
+def test_cycle_alert_verdict_resets_for_missing_or_tampered_record(garbage: object) -> None:
+    assert cycle_alert_verdict(garbage).action is CounterAction.RESET
+
+
+def test_cycle_alert_verdict_tampered_counts_read_as_zero() -> None:
+    record = {"grade": GRADE_PARTIAL, "accepted": 0, "failed": True, "unconfirmed": 2, "unconfirmed_http_5xx": -4}
+    assert cycle_alert_verdict(record).action is CounterAction.UNCHANGED
+
+
+def test_as_count_is_public_and_tamper_safe() -> None:
+    assert as_count(3) == 3
+    assert as_count(-1) == 0
+    assert as_count(True) == 0
+    assert as_count("4") == 0

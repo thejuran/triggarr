@@ -3918,7 +3918,7 @@ async def test_failure_counter_stays_zero_after_all_unconfirmed_cycle(tmp_path):
     assert app.state.search_failures.get("radarr_Default_search", 0) == 0
 
 
-def _tally_cycle(*, accepted: int = 0, failed: int = 0, unconfirmed: int = 0):
+def _tally_cycle(*, accepted: int = 0, failed: int = 0, unconfirmed: int = 0, http_5xx: int = 0, malformed: int = 0):
     """Fake cycle whose last_cycle record is built by a real CycleTally with the given command outcomes."""
     from triggarr.search.outcome import CycleTally
 
@@ -3930,6 +3930,10 @@ def _tally_cycle(*, accepted: int = 0, failed: int = 0, unconfirmed: int = 0):
             tally.record_failed("HTTP 400")
         for _ in range(unconfirmed):
             tally.record_unconfirmed("request timeout")
+        for _ in range(http_5xx):
+            tally.record_unconfirmed("HTTP 503", http_5xx=True)
+        if malformed:
+            tally.record_malformed("missing", malformed)
         ist = state["radarr"][instance_name]
         ist["connected"] = True
         ist["last_cycle"] = tally.to_record(active_queues=["missing"], finished_at="2026-01-01T00:00:00Z")
@@ -4000,3 +4004,92 @@ async def test_failed_cycle_without_unconfirmed_still_increments_counter(tmp_pat
 
     assert grade == "failed"
     assert app.state.search_failures["radarr_Default_search"] == 2
+
+
+async def _run_jobs_logged(app, job, cycles, level="INFO"):
+    messages: list[tuple[str, str]] = []
+    sink_id = logger.add(lambda m: messages.append((m.record["level"].name, m.record["message"])), level=level)
+    try:
+        grade = await _run_jobs(app, job, cycles)
+    finally:
+        logger.remove(sink_id)
+    return grade, messages
+
+
+async def test_all_5xx_cycles_advance_counter_and_escalate_with_endpoint_error_wording(tmp_path):
+    """D-18 revised: 5xx replies with nothing accepted advance the counter without claiming a failed search."""
+    app, job = _build_fake_cycle_app(tmp_path, max_consecutive_failures=3)
+    grade, messages = await _run_jobs_logged(app, job, [_tally_cycle(http_5xx=2)] * 3, level="WARNING")
+
+    assert grade == "partial"
+    assert app.state.search_failures["radarr_Default_search"] == 3
+    errors = [text for level, text in messages if level == "ERROR"]
+    assert len(errors) == 1
+    assert "(3/3)" in errors[0]
+    assert "answered 2 search commands with server errors" in errors[0]
+    assert "failed" not in errors[0]
+    assert not any(level == "ERROR" and "(2/3)" in text for level, text in messages)
+
+
+async def test_mixed_failed_and_5xx_cycle_mentions_both(tmp_path):
+    app, job = _build_fake_cycle_app(tmp_path)
+    _, messages = await _run_jobs_logged(app, job, [_tally_cycle(failed=1, http_5xx=1)], level="WARNING")
+
+    assert app.state.search_failures["radarr_Default_search"] == 1
+    [text] = [t for _, t in messages if "(1/" in t]
+    assert "1 failed" in text
+    assert "1 search command with server errors" in text
+
+
+async def test_all_timeout_cycles_leave_counter_unchanged(tmp_path):
+    """D-18 revised: timeouts and dropped connections alone neither increment nor reset."""
+    app, job = _build_fake_cycle_app(tmp_path)
+    grade, messages = await _run_jobs_logged(
+        app, job, [_fake_cycle("failed"), _fake_cycle("failed"), _tally_cycle(unconfirmed=3)]
+    )
+
+    assert grade == "partial"
+    assert app.state.search_failures["radarr_Default_search"] == 2
+    unchanged = [text for _, text in messages if "left unchanged" in text]
+    assert len(unchanged) == 1
+    assert "3 unconfirmed" in unchanged[0]
+    assert not any("search cycle failed" in text and "(3/" in text for _, text in messages)
+
+
+async def test_malformed_plus_unconfirmed_without_failure_or_5xx_leaves_counter_unchanged(tmp_path):
+    app, job = _build_fake_cycle_app(tmp_path)
+    grade, messages = await _run_jobs_logged(
+        app, job, [_fake_cycle("failed"), _tally_cycle(unconfirmed=1, malformed=2)]
+    )
+
+    assert grade == "partial"
+    assert app.state.search_failures["radarr_Default_search"] == 1
+    unchanged = [text for _, text in messages if "left unchanged" in text]
+    assert len(unchanged) == 1
+    assert "2 malformed" in unchanged[0]
+    assert "1 unconfirmed" in unchanged[0]
+
+
+async def test_old_record_without_5xx_field_leaves_counter_unchanged(tmp_path):
+    """A pre-existing stored record that lacks the 5xx count reads as zero 5xx replies."""
+    app, job = _build_fake_cycle_app(tmp_path)
+
+    async def _old_cycle(client, state, instance_name, instance_config, settings, db, *, get_tags_fn=None):
+        ist = state["radarr"][instance_name]
+        ist["connected"] = True
+        ist["last_cycle"] = {
+            "grade": "partial", "accepted": 0, "failed": 0, "malformed_skipped": 0, "persistence_failed": 0,
+            "failure_reasons": [], "unevaluated": [], "eligible": {}, "fetch_error": None,
+            "finished_at": "2026-01-01T00:00:00Z", "unconfirmed": 2,
+            "unconfirmed_reasons": [{"reason": "HTTP 503", "count": 2}],
+        }
+        return state
+
+    await _run_jobs(app, job, [_fake_cycle("failed"), _old_cycle])
+    assert app.state.search_failures["radarr_Default_search"] == 1
+
+
+async def test_accepted_with_5xx_resets_counter(tmp_path):
+    app, job = _build_fake_cycle_app(tmp_path)
+    await _run_jobs(app, job, [_fake_cycle("failed"), _tally_cycle(accepted=1, http_5xx=2)])
+    assert app.state.search_failures["radarr_Default_search"] == 0
