@@ -122,7 +122,8 @@ Evidence from installed source (`.venv/lib/python3.11/site-packages`):
 | `ReadError` | read maps `BrokenResourceError/ClosedResourceError/EndOfStream` | Yes | MAY HAVE REACHED |
 | `RemoteProtocolError` | h11 `RemoteProtocolError`; includes "Server disconnected without sending a response" (`http11.py:213-235`) | Yes, e.g. a stale keep-alive connection closed by the app/proxy | MAY HAVE REACHED |
 | `CloseError`, `ProxyError`, other `TransportError` subclasses | various | Unknown | Treat as MAY HAVE REACHED (fail safe) |
-| `UnsupportedProtocol`, `LocalProtocolError` | configuration or client-side protocol violation | No, but deterministic; a retry cannot help | Recommend: fail-safe unconfirmed is wrong (never sent); simplest is to leave them in the fail-safe bucket only if the planner accepts mislabeling, otherwise add `UnsupportedProtocol` to the never-sent tuple. See Open Question 2 |
+| `UnsupportedProtocol` | `AsyncConnectionPool.handle_async_request` scheme check, first statements of the method (`_async/connection_pool.py:205-213`), before the request is queued or assigned a connection | No. No connection exists yet | NEVER SENT (retry once, then failed). Deterministic, so the retry cannot help, but it is harmless. See Open Question 2 (RESOLVED) |
+| `LocalProtocolError` | client-side protocol violation; no single pre-send raise site | Unknown | Treat as MAY HAVE REACHED (fail safe). See Open Question 2 (RESOLVED) |
 
 **Hierarchy caveat:** `ConnectTimeout` is a `TimeoutException`, NOT a `ConnectError` (httpx `_exceptions.py`: `ConnectTimeout(TimeoutException)`, `ConnectError(NetworkError)`), so the allowlist must name both, plus `PoolTimeout`. `ReadTimeout`/`WriteTimeout` are also `TimeoutException` siblings, so never classify with `isinstance(exc, httpx.TimeoutException)`. [VERIFIED: `.venv/.../httpx/_exceptions.py`]
 
@@ -131,7 +132,7 @@ Evidence from installed source (`.venv/lib/python3.11/site-packages`):
 **Use an allowlist, not a denylist.** Define once in `base.py`:
 
 ```python
-_NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+_NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)
 _UNCONFIRMED_STATUSES = frozenset({502, 504})
 ```
 Any other `httpx.TransportError` on a command POST is "may have reached" (fail-safe toward not resending). Test the allowlist with a table-driven test over every httpx exception class.
@@ -377,12 +378,18 @@ async def test_post_retries_when_request_never_left(exc):
 | A1 | Real-world rate of stale-keepalive `RemoteProtocolError` on command POSTs is low enough that treating it as unconfirmed (not retry) is acceptable | Pitfall 6 | More unconfirmed rows than expected for users behind proxies with short idle timeouts; owner already chose fail-safe in D-00c |
 | A2 | "Partial at worst" (D-00b) is intended to also cover a cycle with failed AND unconfirmed commands and zero accepted | Grading | If owner wants Failed when failures exist alongside unconfirmed, the middle branch must be `unconfirmed >= 1 and failed == 0` |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Mixed failed + unconfirmed, zero accepted.** What we know: D-00b says a cycle containing any unconfirmed command grades Partial at worst. What's unclear: whether real failures in the same cycle should still be allowed to grade it Failed. Recommendation: follow the literal text (Partial), consistent with how "accepted >= 1 with failures" already grades Partial. Failure reasons still show on the card.
-2. **Non-connect "never sent" errors** (`UnsupportedProtocol`, `LocalProtocolError`). Both prove the request was not sent but a retry cannot help. Recommendation: add `UnsupportedProtocol` to the never-sent tuple (it can only come from a malformed configured URL; config validation already prevents it) and leave `LocalProtocolError` in the fail-safe bucket. Low impact either way.
-3. **Proxy/CDN 5xx other than 502/504** (for example Cloudflare 520-524, which can mean the origin timed out after connecting, or 408/499). D-02/D-03 are locked to 502/504 and "other 5xx retry once", so these retry once and are `failed` if they repeat. Flag for the owner as a known limit; no change recommended in this phase (could feed the README caveat).
-4. **History filter label capitalization** ("Unconfirmed" vs `unconfirmed` chip). Planner decision; default to match existing lowercase chips.
+All four questions are settled. Plans implement the resolutions below as fixed rules; nothing here is left for an executor to decide.
+
+1. **Mixed failed + unconfirmed, zero accepted.** What we know: D-00b says a cycle containing any unconfirmed command grades Partial at worst. What was unclear: whether real failures in the same cycle should still be allowed to grade it Failed. Failure reasons still show on the card.
+   **RESOLVED:** grades Partial. A cycle with failed and unconfirmed commands and zero accepted grades Partial, never Failed, and does not add to the consecutive-failure counter (D-00b, owner guidance 2026-11-15: any unconfirmed command means Partial at worst). This also settles assumption A2. Implemented in plan 91-01 Task 1.
+2. **Non-connect "never sent" errors** (`UnsupportedProtocol`, `LocalProtocolError`). Both look like the request was not sent, and a retry cannot help.
+   **RESOLVED:** `UnsupportedProtocol` IS in the never-sent allowlist; `LocalProtocolError` is NOT (it stays in the fail-safe "may have reached" bucket and is recorded unconfirmed). The allowlist is fixed as `(httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)`. Evidence, read from the installed source (httpx 0.28.1, httpcore 1.0.9) on 2026-11-29: `httpcore/_async/connection_pool.py` lines 205-213 raise `UnsupportedProtocol` as the first statements of `AsyncConnectionPool.handle_async_request`, when the URL scheme is empty or not one of http/https/ws/wss. That is before the request is wrapped and queued (`AsyncPoolRequest(request)`, lines ~219-221), before `wait_for_connection` (line ~232) and before `connection.handle_async_request` (line ~236), so no connection exists and no request bytes can have been written. It is raised nowhere else in httpcore or httpx; `httpx/_transports/default.py:88` maps it to `httpx.UnsupportedProtocol`, a direct `TransportError` subclass (`httpx/_exceptions.py:208`). Consequence: it gets the single never-sent retry and then counts as a plain failure, which is the honest label (the command provably did not run) and costs one harmless 2 s wait on a case config validation already prevents. `LocalProtocolError` has no such single pre-send raise site (h11 can raise it while a request is being written), so it keeps the fail-safe treatment. Implemented in plan 91-05 Task 1 with no executor-side conditional.
+3. **Proxy/CDN 5xx other than 502/504** (for example Cloudflare 520-524, which can mean the origin timed out after connecting, or 408/499).
+   **RESOLVED:** no change to the locked rules. 520-524 are 5xx codes outside D-02, so they retry once under D-03 and fail if the retry also errors; the README names this as a known limit (plan 91-07 Task 2, threat T-91-24). 408 and 499 are 4xx, so they fail immediately with no retry (D-01). Pinned by `test_classify_command_error_status_codes` in plan 91-05 Task 1.
+4. **History filter label capitalization** ("Unconfirmed" vs `unconfirmed` chip).
+   **RESOLVED:** the visible filter label is "Unconfirmed" (capital U), as D-14 words it. This overrides the earlier default of matching the lowercase chips. The query value stays `outcome=unconfirmed` and the D-11 badge text stays lowercase `unconfirmed`. Implemented in plan 91-06 Task 2.
 
 ## Environment Availability
 

@@ -2,7 +2,7 @@
 phase: 91
 slug: search-command-delivery-confidence
 status: draft
-nyquist_compliant: false
+nyquist_compliant: true
 wave_0_complete: true
 created: 2026-11-29
 ---
@@ -22,22 +22,37 @@ created: 2026-11-29
 | **Config file** | `pyproject.toml` `[tool.pytest.ini_options]` |
 | **Quick run command** | `uv run pytest tests/test_clients.py tests/test_outcome.py tests/test_tracking.py -x -q` |
 | **Full suite command** | `uv run pytest tests/ -x -q && uv run ruff check triggarr/ tests/` |
-| **Estimated runtime** | ~90 seconds (full suite) |
+| **Task-level runtime** | Under 30 seconds per task `<automated>` command. Measured 2026-11-29 on the pre-phase tree, running each command's files whole: slowest about 13 seconds (`tests/test_web.py tests/test_activity_rail.py`; `tests/test_search.py tests/test_scheduler.py`) |
+| **Full suite runtime** | ~90 seconds; wave gate only, never part of a task-level verify |
 
 ---
 
 ## Sampling Rate
 
-- **After every task commit:** Run the quick run command for the touched layer
-- **After every plan wave:** Run the full suite command
+- **After every task commit:** Run that task's focused `<automated>` command (the touched layer's test files only; under 30 seconds)
+- **After every plan wave:** Run the full suite command (each plan's `<verification>` plan-end gate; plans run one per wave, so plan end is wave end)
 - **Before `/bm:verify-work`:** Full suite must be green
-- **Max feedback latency:** 90 seconds
+- **Max task-level feedback latency:** 30 seconds
+- **Wave gate latency:** ~90 seconds (full suite plus ruff), once per wave
 
 ---
 
 ## Per-Task Verification Map
 
-Task IDs are filled in by the planner; requirement-to-test mapping below is the contract.
+Requirement-to-test mapping below is the contract. Task IDs (plan-task) that deliver each row:
+
+| Requirement | Tasks |
+|-------------|-------|
+| DELIV-01 | 91-05-T1, 91-05-T2, 91-07-T1 |
+| DELIV-02 | 91-05-T1, 91-05-T2, 91-07-T1 |
+| DELIV-03 | 91-01-T1, 91-02-T1, 91-02-T2, 91-03-T1, 91-03-T2, 91-04-T1, 91-06-T2, 91-07-T1 |
+| DELIV-04 | 91-01-T1, 91-04-T2 |
+| DELIV-05 | 91-01-T2, 91-06-T1 |
+| DELIV-06 | 91-04-T3 |
+| DELIV-07 | 91-07-T2 |
+| D-16 | 91-04-T2, 91-05-T2 (log hygiene), 91-07-T1 (end to end) |
+
+Every task has a focused automated verify command (no task-level command runs the full suite); the one manual check (visual legibility) is carried as a human-check on 91-06-T2. Additional end-to-end file not in the original map: `tests/test_delivery_client_path.py` (91-07-T1).
 
 | Requirement | Behavior | Test Type | Automated Command | File Exists | Status |
 |-------------|----------|-----------|-------------------|-------------|--------|
@@ -56,7 +71,7 @@ Task IDs are filled in by the planner; requirement-to-test mapping below is the 
 
 ## Wave 0 Requirements
 
-Existing infrastructure covers all phase requirements (pytest, `httpx.MockTransport`, AsyncMock client patterns, `_last_cycle_record` helper). Per D-00a and `tdd_mode`, each regression test is written first and confirmed failing on the unfixed code.
+Existing infrastructure covers all phase requirements (pytest, `httpx.MockTransport`, AsyncMock client patterns, `_last_cycle_record` helper). Per D-00a and `tdd_mode`, each regression test for behavior a task changes is written first and confirmed failing on the unfixed code. Tests that pin behavior a task leaves unchanged are tagged PASS pin in the plans (including individual parametrized cases); they are expected to pass before and after the change.
 
 ---
 
@@ -74,7 +89,7 @@ Existing infrastructure covers all phase requirements (pytest, `httpx.MockTransp
 - [ ] Sampling continuity: no 3 consecutive tasks without automated verify
 - [ ] Wave 0 covers all MISSING references
 - [ ] No watch-mode flags
-- [ ] Feedback latency < 90s
+- [ ] Task-level feedback latency < 30s; full suite (~90s) runs as the wave gate only
 - [ ] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** pending

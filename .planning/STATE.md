@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: "Phase 91 context gathered — planning next (Phases 87-90 merged and deployed)"
-stopped_at: "Phase 91 context gathered (91-CONTEXT.md); next is /bm:plan-phase 91"
-last_updated: "2026-11-30T03:03:09.000Z"
-last_activity: 2026-11-30 -- Phase 91 discuss-phase: context captured (17 decisions)
+status: "Phase 91 planned, ready to execute (7 plans in 7 waves)"
+stopped_at: "Phase 91 planned (7 plans, plan check passed); next is /bm:execute-phase 91"
+last_updated: "2026-11-30T04:07:30.000Z"
+last_activity: 2026-11-30 -- Phase 91 planned: research, 7 plans, plan check passed
 progress:
   total_phases: 6
   completed_phases: 4
-  total_plans: 15
+  total_plans: 22
   completed_plans: 15
   percent: 67
 ---
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-15)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** Phase 91 (search-command delivery confidence) — context gathered, planning next
+**Current focus:** Phase 91 (search-command delivery confidence) — planned, execution next
 
 > **Releases:** latest release v2.12.1 (2026-11-15, tag on `3cede40`, PR #60): security updates, the Refresh-counts and card-label fixes, lockfile-installed image dependencies. Production runs `main` at `80665224` since 2026-11-30 (PR #67; Phases 87-90 included); the compose service tracks the `:main` tag. The latest tagged release is still v2.12.1. v2.13 closed as a milestone on 2026-11-14; its work shipped to users in v2.12.1, there is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-11-15)
 
 ## Current Position
 
-Phase: 91 (search-command-delivery-confidence) — context gathered
-Plan: not yet planned
-Status: discuss-phase finished; decisions in `.planning/phases/91-search-command-delivery-confidence/91-CONTEXT.md`. Phase 90 merged (PR #65, F2 fix PR #67 `80665224`) and deployed 2026-11-30; UAT 3/3 pass
-Last activity: 2026-11-30 -- Phase 91 context captured
+Phase: 91 (search-command-delivery-confidence) — planned
+Plan: 0 of 7 executed (91-01 … 91-07, one plan per wave, strictly serial)
+Status: ready to execute; research, validation strategy and 7 plans in `.planning/phases/91-search-command-delivery-confidence/`; plan check passed after 3 revision rounds plus one owner-approved targeted fix to 91-03. Phase 90 merged (PR #65, F2 fix PR #67 `80665224`) and deployed 2026-11-30; UAT 3/3 pass
+Last activity: 2026-11-30 -- Phase 91 planned
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.
 
@@ -179,7 +179,7 @@ Resume file: none
 
 ## Operator Next Steps
 
-- Plan Phase 91 next (`/bm:discuss-phase 91` or `/bm:plan-phase 91`), on a new branch cut from main at `80665224`; it carries the held Phase 90 closeout records (PR #67 head review 90-F2-REVIEW-6.md, Codex `26e6ba2d70e9-pr67-a1`, checkpoint copy, this STATE update)
+- Execute Phase 91 next (`/bm:execute-phase 91`) on branch `phase-91-search-command-delivery-confidence` (cut from main at `80665224`); the phase PR carries the held Phase 90 closeout records (PR #67 head review 90-F2-REVIEW-6.md, Codex `26e6ba2d70e9-pr67-a1`, checkpoint copy, this STATE update)
 - Backlog from the F2 fix: validate instance names when the config loads (empty and line-break names) -- see backlog/MAINTENANCE.md
 - Production runs v2.12.1 (deployed and walked through 2026-11-15). The production compose service tracks the `:main` tag on purpose (owner, 2026-11-15: "main is fine"), so a later recreate after a merge to main runs main, not the last release. The held branch `planning/post-v2.12.1` is pushed with the next substantive push, not on its own (no docs-only PRs)
 - Decide BM SA-01 (pin the uv version CI installs) -- see backlog/MAINTENANCE.md. SA-12 is in v2.14 scope in reduced form (startup is not affected; regression check plus an "unsupported" note)

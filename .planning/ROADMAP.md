@@ -340,7 +340,28 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
   3. Unconfirmed commands never grade a cycle Failed and never add to the consecutive-failure counter; a cycle containing any unconfirmed command grades Partial at worst.
   4. The instance card shows how many commands in the last cycle were unconfirmed.
   5. An item whose search command was unconfirmed counts as attempted for queue ordering, and the documentation states plainly that a duplicate search is made unlikely (not impossible) and that an unconfirmed command may or may not have run.
-**Plans**: TBD
+**Plans**: 7 plans in 7 waves (one plan per wave, run strictly in order in a single working tree)
+
+**Wave 1**
+- [ ] 91-01-PLAN.md — the cycle result gets a third bucket, unconfirmed, that can never grade Failed; saved with the cycle record and readable by the card (DELIV-03, DELIV-04, DELIV-05)
+
+**Wave 2** *(blocked on Wave 1: 91-01)*
+- [ ] 91-02-PLAN.md — History's two unconfirmed states join the shared pending rule and the pending limit; grab rate leaves uncertain rows out; the History filter finds both states (DELIV-03)
+
+**Wave 3** *(blocked on Wave 2: 91-02)*
+- [ ] 91-03-PLAN.md — grab tracking resolves a watched unconfirmed search to grabbed like an accepted one, or to its own final state when nothing was downloaded, for all three apps (DELIV-03)
+
+**Wave 4** *(blocked on Wave 3: 91-03)*
+- [ ] 91-04-PLAN.md — the search engine counts an unconfirmed command, saves its History row and carries on; one warning per affected cycle, connection status and last successful search untouched; queue-ordering pin (DELIV-03, DELIV-04, DELIV-06)
+
+**Wave 5** *(blocked on Wave 4: 91-04)*
+- [ ] 91-05-PLAN.md — search commands are resent only when the request provably never left; lost replies and 502/504 become unconfirmed, 4xx fails at once, read requests keep their retry (DELIV-01, DELIV-02)
+
+**Wave 6** *(blocked on Wave 5: 91-05)*
+- [ ] 91-06-PLAN.md — unconfirmed count on the instance card, amber "unconfirmed" badge, tooltips and filter option in History, and the activity rail (DELIV-05, DELIV-03)
+
+**Wave 7** *(blocked on Wave 6: 91-06)*
+- [ ] 91-07-PLAN.md — end-to-end delivery tests through the real Radarr, Sonarr and Lidarr clients, and the README's plain statement of delivery limits (DELIV-01, DELIV-02, DELIV-03, DELIV-07)
 
 ### Phase 92: Built-Image Recovery Demonstration
 **Goal**: CI proves, on the real built image, that Triggarr actually recovers from a corrupted state file and that repeated failed upgrades don't pile up backups.
