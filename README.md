@@ -58,6 +58,15 @@ Run `docker compose up -d`, then visit [http://localhost:8484](http://localhost:
 4. It polls *arr's history to track which searches resulted in a grabbed release (closed-loop)
 5. Results appear on the web dashboard in real time; history is persisted in SQLite
 
+### Search delivery limits
+
+Triggarr makes a duplicate search unlikely, not impossible. It cannot always tell whether an app received a search command.
+
+- **Unconfirmed searches.** When Triggarr sends a search command and cannot tell whether the app received it (the reply timed out, the connection dropped after sending, or a proxy answered 502 or 504), it does not resend the command. It records the search as "unconfirmed". An unconfirmed command may or may not have run.
+- **What happens next.** Triggarr keeps watching for a download for the normal tracking window. If a download appears, the search shows as grabbed. If not, it stays "unconfirmed" in History. The instance card shows how many commands in the last cycle were unconfirmed. An unconfirmed command does not count as a failure, and it does not count toward the grab rate unless a download is detected.
+- **When a command is sent again.** A command is sent a second time only when the request provably never left Triggarr (the connection could not be established), or when the app answered with a server error other than 502 or 504, in which case it is tried once more.
+- **What can still repeat.** A server-error reply (for example HTTP 500 or 503, or a CDN-specific code such as 520-524) is retried once on the assumption that the app did not start the search. If it actually did, the app may run that search twice. Triggarr does not ask the app afterwards whether the command arrived.
+
 ## Install
 
 ### Docker (recommended)
