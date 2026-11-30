@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import asyncio
 import html
-import time
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -357,21 +356,43 @@ async def test_unconfirmed_row_resolves_to_grabbed_and_counts_in_grab_rate(app, 
     assert stats[f"{app}_rate"] == 100.0
 
 
-class _GrabBeforeTimeoutArr(_FakeArr):
-    """The *arr grabs while handling the command, then the reply times out."""
+class _DispatchClock(datetime):
+    """``datetime`` stand-in that remembers the most recent ``now()`` reading."""
+
+    last: datetime | None = None
+
+    @classmethod
+    def now(cls, tz=None):
+        cls.last = datetime.now(tz)
+        return cls.last
+
+
+class _GrabAfterDispatchArr(_FakeArr):
+    """The *arr grabs while handling the command, just after the dispatch time the engine captured.
+
+    The grab date is derived from the engine's own last clock reading (the dispatch time), so the
+    ordering "dispatch, then grab, then row saved" holds without depending on wall-clock timing.
+    """
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
-            self.grabs = [_grab_record(self.app, datetime.now(UTC))]
-            time.sleep(0.05)  # the reply is lost after the grab happened
+            assert _DispatchClock.last is not None
+            self.grabs = [_grab_record(self.app, _DispatchClock.last + timedelta(microseconds=1))]
         return super().handler(request)
 
 
+@pytest.fixture
+def dispatch_clock(monkeypatch):
+    _DispatchClock.last = None
+    monkeypatch.setattr("triggarr.search.engine.datetime", _DispatchClock)
+    return _DispatchClock
+
+
 @pytest.mark.parametrize("app", ALL_APPS)
-async def test_unconfirmed_row_window_starts_at_dispatch_so_grab_before_timeout_counts(app, tmp_path):
+async def test_unconfirmed_row_window_starts_at_dispatch_so_grab_before_timeout_counts(app, tmp_path, dispatch_clock):
     # No timestamp rewrite: the stored row must already cover a grab made
     # after dispatch but before the response timed out.
-    fake = _GrabBeforeTimeoutArr(app, post_script=[_timeout()])
+    fake = _GrabAfterDispatchArr(app, post_script=[_timeout()])
     client = _client(app, fake)
     db = await _db(tmp_path)
     try:
@@ -388,6 +409,26 @@ async def test_unconfirmed_row_window_starts_at_dispatch_so_grab_before_timeout_
     assert counts.get("grabbed", 0) == 1
     assert [r["outcome"] for r in rows] == ["grabbed"]
     assert found == 1
+
+
+@pytest.mark.parametrize("app", ALL_APPS)
+async def test_accepted_row_window_starts_at_dispatch_so_grab_before_slow_reply_counts(app, tmp_path, dispatch_clock):
+    # D-22: an accepted search whose reply is slow starts its window at dispatch, not at row save.
+    fake = _GrabAfterDispatchArr(app)
+    client = _client(app, fake)
+    db = await _db(tmp_path)
+    try:
+        await _run_cycle(app, client, db)
+        [row] = await _rows(db, app)
+        counts = await _track(app, client, db)
+        rows = await _rows(db, app)
+    finally:
+        await client.close()
+        await db.close()
+    assert row["outcome"] == "searched"
+    assert row["timestamp"] <= fake.grabs[0]["date"]
+    assert counts.get("grabbed", 0) == 1
+    assert [r["outcome"] for r in rows] == ["grabbed"]
 
 
 @pytest.mark.parametrize("app", ALL_APPS)
