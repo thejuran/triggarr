@@ -33,6 +33,19 @@ def _sanitize_exc(exc: Exception) -> str:
     return type(exc).__name__
 
 
+class CommandDeliveryUnconfirmed(Exception):
+    """A search command may or may not have reached the *arr app.
+
+    ``reason`` is already sanitized (the output of ``_sanitize_exc``) and is
+    the only text callers may log or store. Deliberately NOT an
+    ``httpx.HTTPError`` so no generic handler can mistake it for a failure.
+    """
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 class ArrClient(ABC):
     """Base httpx async client wrapping *arr API communication.
 

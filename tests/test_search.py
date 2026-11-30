@@ -7813,3 +7813,229 @@ def test_cap_and_log_logs_only_when_capped():
     output = sink.getvalue()
     assert "Lidarr: Hard max 4 applied -- missing=2, cutoff=2" in output
     assert output.count("Hard max") == 1
+
+
+# ---------------------------------------------------------------------------
+# Unconfirmed search commands (engine accounting)
+# ---------------------------------------------------------------------------
+
+
+async def _history_rows(db):
+    async with db.execute(
+        "SELECT outcome, detail, item_id, season_number, missing_count, instance_id, instance_stable_id "
+        "FROM search_history ORDER BY id"
+    ) as cur:
+        return await cur.fetchall()
+
+
+async def _open_db(tmp_path):
+    db_path = tmp_path / "test.db"
+    db = await aiosqlite.connect(db_path)
+    await init_db(db, db_path)
+    return db
+
+
+async def test_search_and_record_unconfirmed_tallies_and_inserts_row(tmp_path):
+    from triggarr.clients.base import CommandDeliveryUnconfirmed
+    from triggarr.search.engine import _search_and_record
+    from triggarr.search.outcome import CycleTally
+
+    db = await _open_db(tmp_path)
+    try:
+        tally = CycleTally()
+        command = AsyncMock(side_effect=CommandDeliveryUnconfirmed("request timeout"))
+        result = await _search_and_record(
+            command=command, tally=tally, db=db, app_label="Sonarr", queue="missing",
+            item_name="Show - Season 2", instance_name="Default", max_rows=100,
+            item_id=7, season_number=2, missing_count=4, instance_stable_id="stable-1",
+        )
+        assert result is False
+        assert command.await_count == 1
+        assert tally.unconfirmed == 1
+        assert tally.accepted == 0
+        assert tally.failed == 0
+        assert tally.unconfirmed_reasons == {"request timeout": 1}
+        assert tally.failure_reasons == {}
+        rows = await _history_rows(db)
+        assert rows == [
+            ("unconfirmed", "search command unconfirmed (request timeout)", 7, 2, 4, "Default", "stable-1")
+        ]
+    finally:
+        await db.close()
+
+
+async def test_unconfirmed_never_recorded_as_failed_row(tmp_path):
+    from triggarr.clients.base import CommandDeliveryUnconfirmed
+    from triggarr.search.engine import _search_and_record
+    from triggarr.search.outcome import CycleTally
+
+    db = await _open_db(tmp_path)
+    try:
+        await _search_and_record(
+            command=AsyncMock(side_effect=CommandDeliveryUnconfirmed("request timeout")),
+            tally=CycleTally(), db=db, app_label="Radarr", queue="missing",
+            item_name="Movie A", instance_name="Default", max_rows=100, item_id=1,
+        )
+        outcomes = [r[0] for r in await _history_rows(db)]
+        assert outcomes == ["unconfirmed"]
+    finally:
+        await db.close()
+
+
+async def test_failed_and_accepted_paths_unchanged(tmp_path):
+    from triggarr.search.engine import _search_and_record
+    from triggarr.search.outcome import CycleTally
+
+    db = await _open_db(tmp_path)
+    try:
+        request = httpx.Request("POST", "http://radarr:7878/api/v3/command")
+        response = httpx.Response(400, request=request)
+        failed_tally = CycleTally()
+        ok = await _search_and_record(
+            command=AsyncMock(side_effect=httpx.HTTPStatusError("bad", request=request, response=response)),
+            tally=failed_tally, db=db, app_label="Radarr", queue="missing",
+            item_name="Movie F", instance_name="Default", max_rows=100, item_id=1,
+        )
+        assert ok is False
+        assert failed_tally.failed == 1
+        accepted_tally = CycleTally()
+        ok = await _search_and_record(
+            command=AsyncMock(), tally=accepted_tally, db=db, app_label="Radarr", queue="missing",
+            item_name="Movie S", instance_name="Default", max_rows=100, item_id=2,
+        )
+        assert ok is True
+        assert accepted_tally.accepted == 1
+        rows = await _history_rows(db)
+        assert (rows[0][0], rows[0][1]) == ("failed", "HTTP 400")
+        assert (rows[1][0], rows[1][1]) == ("searched", "search triggered")
+    finally:
+        await db.close()
+
+
+async def test_run_radarr_cycle_unconfirmed_command_cycle_continues(tmp_path):
+    from triggarr.clients.base import CommandDeliveryUnconfirmed
+
+    db = await _open_db(tmp_path)
+    try:
+        client = AsyncMock()
+        client.get_wanted_missing = AsyncMock(
+            return_value=[
+                {"id": 1, "title": "Movie A", "monitored": True},
+                {"id": 2, "title": "Movie B", "monitored": True},
+            ]
+        )
+        client.get_wanted_cutoff = AsyncMock(return_value=[])
+        client.search_movies = AsyncMock(side_effect=[CommandDeliveryUnconfirmed("request timeout"), None])
+        result = await run_radarr_cycle(
+            client, _make_test_state(), "Default", _cycle_instance_config(2, 2), _cycle_settings(2, 2), db
+        )
+        assert client.search_movies.call_count == 2
+        cycle = result["radarr"]["Default"]["last_cycle"]
+        assert (cycle["accepted"], cycle["failed"], cycle["unconfirmed"]) == (1, 0, 1)
+        assert cycle["grade"] == "partial"
+        assert sorted(r[0] for r in await _history_rows(db)) == ["searched", "unconfirmed"]
+    finally:
+        await db.close()
+
+
+async def test_run_sonarr_cycle_unconfirmed_command_records_row_and_claims_season(tmp_path):
+    from triggarr.clients.base import CommandDeliveryUnconfirmed
+
+    db = await _open_db(tmp_path)
+    try:
+        client = AsyncMock()
+        client.get_wanted_missing = AsyncMock(
+            return_value=[_make_sonarr_episode(series_id=10, season_number=3, series_title="Show A", episode_id=100)]
+        )
+        client.get_wanted_cutoff = AsyncMock(return_value=[])
+        client.search_season = AsyncMock(side_effect=CommandDeliveryUnconfirmed("request timeout"))
+        result = await run_sonarr_cycle(
+            client, _make_test_state(), "Default", _cycle_instance_config(1, 0), _cycle_settings(1, 0), db
+        )
+        rows = await _history_rows(db)
+        assert len(rows) == 1
+        assert rows[0][0] == "unconfirmed"
+        assert rows[0][3] == 3
+        assert rows[0][4] is not None
+        ist = result["sonarr"]["Default"]
+        assert ist["last_cycle"]["unconfirmed"] == 1
+        # Season claimed: either logged as searched or the pass completed and the log cleared.
+        assert client.search_season.call_count == 1
+    finally:
+        await db.close()
+
+
+async def test_run_lidarr_cycle_unconfirmed_command_records_row(tmp_path):
+    from triggarr.clients.base import CommandDeliveryUnconfirmed
+
+    db = await _open_db(tmp_path)
+    try:
+        client = AsyncMock()
+        client.get_wanted_missing = AsyncMock(return_value=[{"id": 101, "title": "Album A", "monitored": True}])
+        client.get_wanted_cutoff = AsyncMock(return_value=[])
+        client.get_library_count = AsyncMock(return_value=50)
+        client.search_albums = AsyncMock(side_effect=CommandDeliveryUnconfirmed("request timeout"))
+        result = await run_lidarr_cycle(
+            client, _make_test_state(), "Default", _cycle_instance_config(1, 0), _cycle_settings(1, 0), db
+        )
+        rows = await _history_rows(db)
+        assert len(rows) == 1
+        assert rows[0][0] == "unconfirmed"
+        assert rows[0][2] == 101
+        assert result["lidarr"]["Default"]["last_cycle"]["unconfirmed"] == 1
+    finally:
+        await db.close()
+
+
+async def test_unconfirmed_row_pending_cap_exceeded_counts_persistence_failure(tmp_path):
+    from unittest.mock import patch
+
+    from triggarr.clients.base import CommandDeliveryUnconfirmed
+    from triggarr.db import PendingCapExceeded
+    from triggarr.search.engine import _search_and_record
+    from triggarr.search.outcome import CycleTally
+
+    db = await _open_db(tmp_path)
+    try:
+        tally = CycleTally()
+        cap_exc = PendingCapExceeded(
+            app="Radarr", instance_id="Default", item_name="Movie A", pending_count=10, cap=10,
+        )
+        with patch("triggarr.search.engine.insert_search_entry", AsyncMock(side_effect=cap_exc)):
+            result = await _search_and_record(
+                command=AsyncMock(side_effect=CommandDeliveryUnconfirmed("request timeout")),
+                tally=tally, db=db, app_label="Radarr", queue="missing",
+                item_name="Movie A", instance_name="Default", max_rows=100, item_id=1,
+            )
+        assert result is False
+        assert tally.persistence_failed == 1
+        assert tally.unconfirmed == 1
+    finally:
+        await db.close()
+
+
+@pytest.mark.parametrize(
+    "insert_error",
+    [aiosqlite.OperationalError("database is locked"), OSError("disk full")],
+)
+async def test_unconfirmed_row_db_error_counts_persistence_failure(tmp_path, insert_error):
+    from unittest.mock import patch
+
+    from triggarr.clients.base import CommandDeliveryUnconfirmed
+    from triggarr.search.engine import _search_and_record
+    from triggarr.search.outcome import CycleTally
+
+    db = await _open_db(tmp_path)
+    try:
+        tally = CycleTally()
+        with patch("triggarr.search.engine.insert_search_entry", AsyncMock(side_effect=insert_error)):
+            result = await _search_and_record(
+                command=AsyncMock(side_effect=CommandDeliveryUnconfirmed("request timeout")),
+                tally=tally, db=db, app_label="Radarr", queue="missing",
+                item_name="Movie A", instance_name="Default", max_rows=100, item_id=1,
+            )
+        assert result is False
+        assert tally.persistence_failed == 1
+        assert tally.unconfirmed == 1
+    finally:
+        await db.close()
