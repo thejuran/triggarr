@@ -388,7 +388,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) Â
 - [x] 92-03-PLAN.md â€” six failed upgrade attempts on a real v9 database leave the original plus three backups, as a new step of the image-smoke run, with wiring and failure-propagation tests and a local built-image run (SMOKE-02)
 
 **Wave 4** *(blocked on Wave 3: 92-03)*
-- [ ] 92-04-PLAN.md â€” one-time local demonstrations that each check fails without its fix, recorded with patches, image IDs and logs, plus Recipes 6 and 7 in the negative-demonstrations guide (SMOKE-03)
+- [x] 92-04-PLAN.md â€” one-time local demonstrations that each check fails without its fix, recorded with patches, image IDs and logs, plus Recipes 6 and 7 in the negative-demonstrations guide (SMOKE-03)
 
 ## Progress
 
@@ -415,7 +415,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) Â
 | 89. Startup & Shutdown Resource Cleanup | 2/2 | Complete (merged PR #64) | 2026-11-19 |
 | 90. Removed-Instance Pending-Search Lifecycle | 8/8 | Complete (merged PR #65; UAT fix F2 merged PR #67) | 2026-11-30 |
 | 91. Search-Command Delivery Confidence | 7/7 | In review; verification and UAT passed, PR #68 open | - |
-| 92. Built-Image Recovery Demonstration | 3/4 | In progress | - |
+| 92. Built-Image Recovery Demonstration | 4/4 | In progress | - |
 
 ## Next milestone: Authentication Safety & Responsiveness
 
