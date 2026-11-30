@@ -1891,7 +1891,7 @@ async def test_post_retry_never_sent_twice_fails() -> None:
     assert len(calls) == 2
 
 
-@pytest.mark.parametrize("status", [503, 400])
+@pytest.mark.parametrize("status", [400, 404])
 async def test_post_retry_never_sent_then_error_reply_fails(status: int) -> None:
     client, calls = _script_client([httpx.ConnectError("x"), status])
     with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(httpx.HTTPStatusError):
@@ -1900,28 +1900,30 @@ async def test_post_retry_never_sent_then_error_reply_fails(status: int) -> None
 
 
 @pytest.mark.parametrize("status", [500, 503])
-async def test_post_retry_5xx_then_success(status: int) -> None:
+async def test_post_5xx_is_not_resent_even_if_a_resend_would_succeed(status: int) -> None:
+    from triggarr.clients.base import CommandDeliveryUnconfirmed
+
     client, calls = _script_client([status, 200])
-    with patch("asyncio.sleep", new_callable=AsyncMock) as sleep_mock:
-        response = await client.post("/api/v3/command", {})
-    assert response.status_code == 200
-    assert len(calls) == 2
-    sleep_mock.assert_awaited_once_with(2)
+    with patch("asyncio.sleep", new_callable=AsyncMock) as sleep_mock, pytest.raises(CommandDeliveryUnconfirmed):
+        await client.post("/api/v3/command", {})
+    assert len(calls) == 1
+    sleep_mock.assert_not_awaited()
 
 
-@pytest.mark.parametrize("steps", [[500, 500], [500, 404]], ids=["500-500", "500-404"])
-async def test_post_retry_5xx_twice_fails(steps: list) -> None:
-    client, calls = _script_client(steps)
+async def test_post_never_sent_then_4xx_fails_after_two_requests() -> None:
+    client, calls = _script_client([httpx.ConnectError("x"), 404])
     with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(httpx.HTTPStatusError):
         await client.post("/api/v3/command", {})
     assert len(calls) == 2
 
 
-async def test_post_retry_5xx_then_never_sent_fails() -> None:
+async def test_post_5xx_then_never_sent_script_makes_one_request() -> None:
+    from triggarr.clients.base import CommandDeliveryUnconfirmed
+
     client, calls = _script_client([500, httpx.ConnectError("x")])
-    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(httpx.ConnectError):
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(CommandDeliveryUnconfirmed):
         await client.post("/api/v3/command", {})
-    assert len(calls) == 2
+    assert len(calls) == 1
 
 
 async def test_post_never_makes_a_third_request() -> None:

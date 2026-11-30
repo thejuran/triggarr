@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from abc import ABC, abstractmethod
+from enum import StrEnum
 from typing import Any
 
 import httpx
@@ -54,29 +55,37 @@ class CommandDeliveryUnconfirmed(Exception):
 #     connection assigned.
 #   UnsupportedProtocol: raised at the top of handle_async_request, before the
 #     request is queued or given a connection.
-_NEVER_SENT: tuple[type[httpx.TransportError], ...] = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)  # noqa: E501
+_NEVER_SENT: tuple[type[httpx.TransportError], ...] = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.PoolTimeout,
+    httpx.UnsupportedProtocol,
+)
 
-# Gateway replies where the upstream app may already have run the command.
-_UNCONFIRMED_STATUSES: frozenset[int] = frozenset({502, 504})
+
+class CommandErrorKind(StrEnum):
+    """How a failed search-command request is handled."""
+
+    NEVER_SENT = "never_sent"  # provably never left Triggarr: safe to send once more
+    REJECTED = "rejected"  # the app answered 4xx (or a redirect): a definite failure
+    UNCONFIRMED = "unconfirmed"  # may have reached the app (every 5xx reply included): never resend
 
 
-def _classify_command_error(exc: httpx.HTTPError) -> str:
-    """Classify a failed search-command request as never_sent, unconfirmed, retryable_5xx or rejected.
+def _classify_command_error(exc: httpx.HTTPError) -> CommandErrorKind:
+    """Classify a failed search-command request as never sent, rejected or unconfirmed.
 
     The decision is made from the ORIGINAL exception object (type and status
     code), never from sanitized or message text. The default is the fail-safe
-    direction: when unsure, do not resend.
+    direction: when unsure, do not resend. Every 5xx reply counts as
+    unconfirmed because the app may already have started the search.
     """
     if isinstance(exc, httpx.HTTPStatusError):
-        status = exc.response.status_code
-        if status in _UNCONFIRMED_STATUSES:
-            return "unconfirmed"
-        if status >= 500:
-            return "retryable_5xx"
-        return "rejected"
+        if exc.response.status_code >= 500:
+            return CommandErrorKind.UNCONFIRMED
+        return CommandErrorKind.REJECTED
     if isinstance(exc, _NEVER_SENT):
-        return "never_sent"
-    return "unconfirmed"
+        return CommandErrorKind.NEVER_SENT
+    return CommandErrorKind.UNCONFIRMED
 
 
 class ArrClient(ABC):
@@ -151,13 +160,14 @@ class ArrClient(ABC):
     async def post(self, path: str, json_data: dict[str, Any]) -> httpx.Response:
         """Send a search command to the *arr API without ever blindly resending it.
 
-        Rules (D-00c, D-01..D-03): a request that provably never left
+        Rules (D-00c, D-01, D-03): a request that provably never left
         Triggarr (connect failure, connect or pool timeout) is retried once
         after 2s; a request that may have reached the app (read/write errors,
-        protocol errors, HTTP 502/504) is never resent and raises
-        ``CommandDeliveryUnconfirmed``; other 4xx fail at once; other 5xx are
-        retried once. At most two requests are made. Any new caller that is
-        not a command with delivery side effects needs its own review.
+        protocol errors, any HTTP 5xx reply) is never resent and raises
+        ``CommandDeliveryUnconfirmed``; 4xx fail at once. At most two requests
+        are made, and the second only follows a never-sent failure. Any new
+        caller that is not a command with delivery side effects needs its own
+        review.
         """
         try:
             response = await self._client.request("POST", path, json=json_data)
@@ -165,12 +175,12 @@ class ArrClient(ABC):
             return response
         except httpx.HTTPError as exc:
             kind = _classify_command_error(exc)
-            if kind == "rejected":
+            if kind is CommandErrorKind.REJECTED:
                 raise
-            if kind == "unconfirmed":
+            if kind is not CommandErrorKind.NEVER_SENT:
                 raise CommandDeliveryUnconfirmed(_sanitize_exc(exc)) from None
             logger.debug(
-                "{app}: Search command to {path} not delivered ({exc}), retrying once in 2s",
+                "{app}: Search command to {path} never left Triggarr ({exc}), retrying once in 2s",
                 app=self._app_name,
                 path=path,
                 exc=_sanitize_exc(exc),
@@ -181,7 +191,7 @@ class ArrClient(ABC):
             response.raise_for_status()
             return response
         except httpx.HTTPError as exc:
-            if _classify_command_error(exc) == "unconfirmed":
+            if _classify_command_error(exc) not in (CommandErrorKind.NEVER_SENT, CommandErrorKind.REJECTED):
                 raise CommandDeliveryUnconfirmed(_sanitize_exc(exc)) from None
             logger.warning(
                 "{app}: Retry failed for {path}: {exc}",

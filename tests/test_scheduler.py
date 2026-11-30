@@ -800,14 +800,14 @@ async def test_failure_counter_increments_on_real_arr_command_rejection(tmp_path
     """OUTCOME-04: a reachable *arr that rejects every command still grades Failed.
 
     200 wanted/missing with one monitored movie, but POST /api/v3/command
-    returns 500 for every attempt -- the engine's real per-item failure path
+    returns 400 for every attempt -- the engine's real per-item failure path
     (not a patched cycle fn) must still grade Failed and increment the counter.
     """
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/v3/tag":
             return httpx.Response(200, json=[])
         if request.method == "POST" and request.url.path == "/api/v3/command":
-            return httpx.Response(500, json={"error": "Internal Server Error"})
+            return httpx.Response(400, json={"error": "Bad Request"})
         if request.url.path == "/api/v3/wanted/missing":
             return httpx.Response(
                 200,
