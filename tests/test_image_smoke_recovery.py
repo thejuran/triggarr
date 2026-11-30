@@ -288,6 +288,45 @@ def test_step_f_port_lookup_failure_after_injection_is_state_recovery_crash(monk
     assert error.reason == "state-recovery-crash"
 
 
+def _docker_run_failure(returncode: int) -> subprocess.CalledProcessError:
+    return subprocess.CalledProcessError(
+        returncode, ["/usr/bin/docker", "run", "-d", "--name", "x", "img"], "RAW-STDOUT", "RAW-STDERR"
+    )
+
+
+@pytest.mark.parametrize(
+    "returncode",
+    [
+        125,  # daemon/create error: no container was created
+        127,  # created but the runtime could not start it
+    ],
+)
+@pytest.mark.parametrize("suffix", ["recovered", "again"])
+def test_step_f_docker_run_failure_is_a_setup_error_not_a_crash(
+    monkeypatch: pytest.MonkeyPatch, returncode: int, suffix: str
+) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    script.start_raises[suffix] = _docker_run_failure(returncode)
+    error = _step_error(script)
+
+    assert error.reason == "state-recovery-start-failed"
+    assert "list" in error.detail
+    assert str(returncode) in error.detail
+    assert "RAW-STDOUT" not in error.detail
+    assert "RAW-STDERR" not in error.detail
+    # No exit-wait on a container that may not exist (would end as exit-timeout).
+    assert ("wait_for_exit", suffix) not in script.events
+    # The possibly-created container is still force-removed in cleanup.
+    assert any(call[:3] == ["docker", "rm", "-f"] and call[3].endswith(f"-{suffix}") for call in script.docker_calls)
+
+
+def test_step_f_port_lookup_called_process_error_is_state_recovery_crash(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_scripted_stack(monkeypatch)
+    script.start_raises["recovered"] = subprocess.CalledProcessError(1, ["/usr/bin/docker", "port", "x", "8080/tcp"])
+    error = _step_error(script)
+    assert error.reason == "state-recovery-crash"
+
+
 def test_step_f_collects_logs_then_removes_on_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     script = _install_scripted_stack(monkeypatch)
     script.health_raises["recovered"] = _exited()

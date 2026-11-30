@@ -231,11 +231,25 @@ def _has_crash_markers(logs: str) -> bool:
 def _start_recovered(
     session: stack.HarnessSession, image: str, role: str, volume: str, label: str, phase_word: str
 ) -> tuple[str, str]:
-    """Start the app on the injected volume; report a crash as ``state-recovery-crash``, never as a timeout."""
+    """Start the app on the injected volume; report a crash as ``state-recovery-crash``, never as a timeout.
+
+    A failed ``docker run`` (container never created, or created but never
+    started) is a setup error, reported as ``state-recovery-start-failed``
+    without Docker's output, so it is never mistaken for the recovery defect (D-02).
+    """
     name = session.name(role)
     try:
         _name, port = stack.start_triggarr(session, role=role, image=image, volume=volume, network=None)
-    except (subprocess.CalledProcessError, IndexError):
+    except subprocess.CalledProcessError as exc:
+        if list(exc.cmd[1:2]) == ["run"]:
+            raise checks.SmokeCheckError(
+                "state-recovery-start-failed",
+                f"value {label}: docker run failed {phase_word} with exit code {exc.returncode}; "
+                "setup error, not a recovery crash",
+            ) from None
+        # The container already exited, so Docker has no published port to read.
+        _raise_recovery_crash(name, label, phase_word)
+    except IndexError:
         # The container already exited, so Docker has no published port to read.
         _raise_recovery_crash(name, label, phase_word)
     base = f"http://127.0.0.1:{port}"
