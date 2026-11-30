@@ -655,7 +655,9 @@ async def _search_and_record(
     return True
 
 
-def _finalize_cycle(ist: AppState, tally: CycleTally, instance_config: InstanceConfig) -> None:
+def _finalize_cycle(
+    ist: AppState, tally: CycleTally, instance_config: InstanceConfig, *, app_label: str
+) -> None:
     """Grade the cycle and stamp its timestamps (R-04/R-05/OUTCOME-01/02).
 
     Writes ``ist["last_cycle"]`` (graded via ``CycleTally.to_record`` per
@@ -664,6 +666,11 @@ def _finalize_cycle(ist: AppState, tally: CycleTally, instance_config: InstanceC
     accepted this cycle. Never writes the legacy ``ist["last_success"]``
     field (R-05) -- it stays frozen at its pre-upgrade value for the
     "Last success (legacy)" label and the documented downgrade fallback.
+
+    When any command was unconfirmed this logs exactly one count warning. That
+    warning is the whole of the response: no connection-status write, no
+    failure counter and no escalation happens here or anywhere for
+    unconfirmed commands.
     """
     now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     ist["last_cycle"] = tally.to_record(
@@ -671,8 +678,16 @@ def _finalize_cycle(ist: AppState, tally: CycleTally, instance_config: InstanceC
         finished_at=now_iso,
     )
     ist["last_run"] = now_iso
+    # Unconfirmed commands are not accepted, so they never move this stamp.
     if tally.accepted >= 1:
         ist["last_successful_search"] = now_iso
+    if tally.unconfirmed > 0:
+        logger.warning(
+            "{app}: {n} search command{s} unconfirmed this cycle -- not resent; watching for downloads",
+            app=app_label,
+            n=tally.unconfirmed,
+            s="" if tally.unconfirmed == 1 else "s",
+        )
 
 
 def _mark_unreachable(ist: AppState) -> None:
@@ -705,7 +720,7 @@ def _finish_both_inactive_unreachable(
         app=app_label,
     )
     _mark_unreachable(ist)
-    _finalize_cycle(ist, tally, instance_config)
+    _finalize_cycle(ist, tally, instance_config, app_label=app_label)
 
 
 def _cap_and_log(
@@ -1065,7 +1080,7 @@ async def run_radarr_cycle(
         _mark_unreachable(ist)
         ist["tag_warnings"] = []
         tally.record_fetch_failure(_sanitize_exc(exc))
-        _finalize_cycle(ist, tally, instance_config)
+        _finalize_cycle(ist, tally, instance_config, app_label="Radarr")
         return state
 
     if missing is None and cutoff is None:
@@ -1276,17 +1291,18 @@ async def run_radarr_cycle(
             )
 
     # --- Grade the cycle and stamp timestamps (R-04/R-05/OUTCOME-01/02) ---
-    _finalize_cycle(ist, tally, instance_config)
+    _finalize_cycle(ist, tally, instance_config, app_label="Radarr")
 
     # --- Diagnostic summary ---
     elapsed = time.monotonic() - cycle_start
     logger.info(
         "Radarr: Cycle completed in {elapsed:.1f}s -- {fetched} fetched, {accepted} accepted, "
-        "{failed} failed, {unsaved} history not saved -- grade {grade}",
+        "{failed} failed, {unconfirmed} unconfirmed, {unsaved} history not saved -- grade {grade}",
         elapsed=elapsed,
         fetched=(ist.get("missing_count") or 0) + (ist.get("cutoff_count") or 0),
         accepted=tally.accepted,
         failed=tally.failed,
+        unconfirmed=tally.unconfirmed,
         unsaved=tally.persistence_failed,
         grade=ist["last_cycle"]["grade"],
     )
@@ -1350,7 +1366,7 @@ async def run_sonarr_cycle(
         _mark_unreachable(ist)
         ist["tag_warnings"] = []
         tally.record_fetch_failure(_sanitize_exc(exc))
-        _finalize_cycle(ist, tally, instance_config)
+        _finalize_cycle(ist, tally, instance_config, app_label="Sonarr")
         return state
 
     if missing_episodes is None and cutoff_episodes is None:
@@ -1603,17 +1619,18 @@ async def run_sonarr_cycle(
             )
 
     # --- Grade the cycle and stamp timestamps (R-04/R-05/OUTCOME-01/02) ---
-    _finalize_cycle(ist, tally, instance_config)
+    _finalize_cycle(ist, tally, instance_config, app_label="Sonarr")
 
     # --- Diagnostic summary ---
     elapsed = time.monotonic() - cycle_start
     logger.info(
         "Sonarr: Cycle completed in {elapsed:.1f}s -- {fetched} fetched, {accepted} accepted, "
-        "{failed} failed, {unsaved} history not saved -- grade {grade}",
+        "{failed} failed, {unconfirmed} unconfirmed, {unsaved} history not saved -- grade {grade}",
         elapsed=elapsed,
         fetched=(ist.get("missing_count") or 0) + (ist.get("cutoff_count") or 0),
         accepted=tally.accepted,
         failed=tally.failed,
+        unconfirmed=tally.unconfirmed,
         unsaved=tally.persistence_failed,
         grade=ist["last_cycle"]["grade"],
     )
@@ -1680,7 +1697,7 @@ async def run_lidarr_cycle(
         _mark_unreachable(ist)
         ist["tag_warnings"] = []
         tally.record_fetch_failure(_sanitize_exc(exc))
-        _finalize_cycle(ist, tally, instance_config)
+        _finalize_cycle(ist, tally, instance_config, app_label="Lidarr")
         return state
 
     if missing is None and cutoff is None:
@@ -1889,17 +1906,18 @@ async def run_lidarr_cycle(
             )
 
     # --- Grade the cycle and stamp timestamps (R-04/R-05/OUTCOME-01/02) ---
-    _finalize_cycle(ist, tally, instance_config)
+    _finalize_cycle(ist, tally, instance_config, app_label="Lidarr")
 
     # --- Diagnostic summary ---
     elapsed = time.monotonic() - cycle_start
     logger.info(
         "Lidarr: Cycle completed in {elapsed:.1f}s -- {fetched} fetched, {accepted} accepted, "
-        "{failed} failed, {unsaved} history not saved -- grade {grade}",
+        "{failed} failed, {unconfirmed} unconfirmed, {unsaved} history not saved -- grade {grade}",
         elapsed=elapsed,
         fetched=(ist.get("missing_count") or 0) + (ist.get("cutoff_count") or 0),
         accepted=tally.accepted,
         failed=tally.failed,
+        unconfirmed=tally.unconfirmed,
         unsaved=tally.persistence_failed,
         grade=ist["last_cycle"]["grade"],
     )

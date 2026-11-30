@@ -8111,7 +8111,7 @@ async def test_cycle_without_unconfirmed_logs_no_unconfirmed_warning(tmp_path):
         _, log = await _run_cycle_with_commands("radarr", db, [None, None], count=2)
     finally:
         await db.close()
-    assert "unconfirmed" not in log
+    assert not [ln for ln in log.splitlines() if ln.startswith("WARNING|") and "unconfirmed" in ln]
 
 
 @pytest.mark.parametrize("app", ["radarr", "sonarr", "lidarr"])
