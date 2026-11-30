@@ -593,8 +593,9 @@ async def _search_and_record(
     whether its history insert succeeded), False when it failed or its
     delivery was unconfirmed.
     """
-    # The *arr may act on the command (and grab) before its reply is lost, so
-    # an unconfirmed row's tracking window starts at dispatch, not at insert.
+    # The *arr may act on the command (and grab) before its reply arrives or is
+    # lost, so an accepted or unconfirmed row's tracking window starts at
+    # dispatch, not at insert.
     dispatched_at = datetime.now(UTC)
     try:
         await command()
@@ -658,6 +659,7 @@ async def _search_and_record(
         outcome="searched", detail="search triggered",
         saved_log="{app}: Searched {name} ({queue})",
         unsaved_log="{app}: Search accepted but history not saved for {name}: {exc}",
+        timestamp=dispatched_at,
     )
     return True
 
