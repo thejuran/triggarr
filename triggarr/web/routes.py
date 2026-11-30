@@ -11,7 +11,6 @@ import asyncio
 import concurrent.futures
 import contextlib
 import hashlib
-import hmac
 import html
 import json
 import os
@@ -706,6 +705,15 @@ def _settings_from_form(form, current_settings: SettingsModel) -> SettingsModel 
             # Multi-instance form data present -- parse all instances
             for inst_name, fields in parsed_instances[name].items():
                 current_cfg = current_instances.get(inst_name)
+                if current_cfg is None:
+                    # The settings page only shows existing instances; new ones
+                    # come from Add Instance and its name checks (owner decision
+                    # 2026-11-29). The name is not logged: it is request input.
+                    logger.warning(
+                        "{name}: settings save refused -- the form names an instance that does not exist",
+                        name=name.title(),
+                    )
+                    return None
 
                 url = fields.get("url", "").strip()
                 valid, err = validate_arr_url(url)
@@ -715,11 +723,11 @@ def _settings_from_form(form, current_settings: SettingsModel) -> SettingsModel 
 
                 submitted_key = fields.get("api_key", "").strip()
                 # Preserve API key when field is empty (keep SecretStr for validation)
-                if not submitted_key and current_cfg:
+                if not submitted_key:
                     submitted_key = current_cfg.api_key
 
                 new_config[name][inst_name] = {
-                    "id": current_cfg.id if current_cfg else new_instance_id(),
+                    "id": current_cfg.id,
                     "url": url,
                     "api_key": submitted_key,
                     "enabled": fields.get("enabled") == "on",
@@ -763,10 +771,13 @@ async def save_settings(request: Request) -> RedirectResponse:
         # a form rendered before an instance was added or removed elsewhere is
         # refused whole (owner decision 2026-11-29). A form with no token -- for
         # example a tab loaded before this check existed -- is stale too.
+        # Compared as bytes: a hand-edited token may hold any characters, and
+        # compare_digest refuses non-ASCII str arguments with a TypeError.
         submitted_token = form.get(INSTANCE_LIST_FIELD)
-        if not isinstance(submitted_token, str) or not hmac.compare_digest(
-            submitted_token, _instance_list_token(current_settings)
-        ):
+        if not isinstance(submitted_token, str):
+            logger.warning("Settings save refused: the form carries no instance-list fingerprint")
+            return RedirectResponse(url=str(request.url_for("settings_page")) + "?stale=1", status_code=303)
+        if not secrets.compare_digest(submitted_token.encode(), _instance_list_token(current_settings).encode()):
             logger.warning("Settings save refused: the instance list changed since the settings page was loaded")
             return RedirectResponse(url=str(request.url_for("settings_page")) + "?stale=1", status_code=303)
         new_settings = _settings_from_form(form, current_settings)

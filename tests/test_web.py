@@ -1773,10 +1773,12 @@ async def test_general_settings_save_during_removal_write_does_not_resurrect_rem
     the settings file must not bring the removed instance back.
 
     Sequence: the removal holds search_lock with its writer paused; the
-    settings save (log_level only, so every instance is preserved from the
-    current settings) queues on the lock; the writer is released. Afterwards
-    the removed instance is absent from the settings file, live settings, the
-    client registry and the scheduler.
+    settings save (log_level only, rendered while 4K still existed) queues on
+    the lock; the writer is released. The save is refused as stale under the
+    lock (F2: its instance-list fingerprint predates the removal), so it never
+    rebuilds settings at all. Afterwards the removed instance is absent from
+    the settings file, live settings, the client registry and the scheduler,
+    and the save changed nothing.
     """
     import threading
     import tomllib
@@ -1816,7 +1818,7 @@ async def test_general_settings_save_during_removal_write_does_not_resurrect_rem
                 assert writer_started.is_set(), "the removal's settings write must be in progress"
                 assert "4K" in multi_instance_app.state.settings.radarr
 
-                save = asyncio.create_task(ac.post("/settings", data=_with_list_token(ac, {"log_level": "info"})))
+                save = asyncio.create_task(ac.post("/settings", data=_with_list_token(ac, {"log_level": "debug"})))
                 for _ in range(2000):
                     if len(getattr(lock, "_waiters", None) or ()) == 1:
                         break
@@ -1833,10 +1835,13 @@ async def test_general_settings_save_during_removal_write_does_not_resurrect_rem
 
     assert removal_response.status_code == 303
     assert save_response.status_code == 303
+    assert save_response.headers["location"].endswith("/settings?stale=1")
+    assert write_count == 1, "the refused save must not write the settings file"
 
     on_disk = tomllib.loads(multi_instance_app.state.config_path.read_text())
     assert "4K" not in on_disk["radarr"]
     assert "Default" in on_disk["radarr"]
+    assert on_disk["general"]["log_level"] == "info"
 
     live = multi_instance_app.state.settings.radarr
     assert "4K" not in live
@@ -3539,8 +3544,12 @@ def test_save_settings_preserves_id_without_instance_fields(test_app, tmp_path):
     assert test_app.state.settings.sonarr["Default"].id == sonarr_id
 
 
-def test_save_settings_new_form_instance_gets_id(test_app, tmp_path):
-    """A sonarr instance name submitted via form but absent from current settings gets a fresh id (ATTR-03)."""
+def test_save_settings_refuses_form_naming_unknown_instance(test_app, tmp_path):
+    """A form naming an instance absent from current settings is refused, never created.
+
+    New instances come only from Add Instance and its name checks (F2 review round 2,
+    owner decision 2026-11-29); the settings page never submits an unknown name.
+    """
     sonarr_id = "b" * 32
     test_app.state.settings = Settings(
         general=GeneralConfig(skip_unreleased=True, tracking_delay_seconds=90),
@@ -3578,16 +3587,9 @@ def test_save_settings_new_form_instance_gets_id(test_app, tmp_path):
             follow_redirects=False,
         )
     assert response.status_code == 303
-
-    import tomllib
-    with open(test_app.state.config_path, "rb") as f:
-        written = tomllib.load(f)
-
-    assert written["sonarr"]["Default"]["id"] == sonarr_id
-    new_id = written["sonarr"]["NewOne"]["id"]
-    assert re.fullmatch(r"[0-9a-f]{32}", new_id)
-    assert new_id != sonarr_id
-    assert test_app.state.settings.sonarr["NewOne"].id == new_id
+    assert "NewOne" not in test_app.state.settings.sonarr
+    assert test_app.state.settings.sonarr["Default"].id == sonarr_id
+    assert not test_app.state.config_path.exists()
 
 
 def test_save_settings_uses_atomic_toml_write(test_app, tmp_path):
@@ -4704,6 +4706,24 @@ async def test_save_settings_refuses_form_without_instance_list_token(multi_inst
     async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         response = await ac.post("/settings", data=_multi_form_data(page_size="25"), follow_redirects=False)
 
+    assert response.headers["location"].endswith("/settings?stale=1")
+    assert app.state.settings.general.page_size != 25
+    assert not app.state.config_path.exists()
+
+
+@pytest.mark.parametrize("token", ["é" * 64, "0" * 64, ""], ids=["non-ascii", "wrong-hex", "empty"])
+async def test_save_settings_refuses_malformed_or_wrong_instance_list_token(multi_instance_app, token):
+    """Any token other than the current fingerprint is refused with the notice, never a 500."""
+    from triggarr.web.routes import INSTANCE_LIST_FIELD
+
+    app = multi_instance_app
+    _give_radarr_ids(app)
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        response = await ac.post(
+            "/settings", data={**_multi_form_data(page_size="25"), INSTANCE_LIST_FIELD: token}, follow_redirects=False
+        )
+
+    assert response.status_code == 303
     assert response.headers["location"].endswith("/settings?stale=1")
     assert app.state.settings.general.page_size != 25
     assert not app.state.config_path.exists()
