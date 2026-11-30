@@ -20,7 +20,7 @@ import httpx
 import pydantic
 from loguru import logger
 
-from triggarr.clients.base import CommandDeliveryUnconfirmed, _sanitize_exc
+from triggarr.clients.base import CommandDeliveryUnconfirmed, _sanitize_exc, command_attempt_hook
 from triggarr.clients.lidarr import LidarrClient
 from triggarr.clients.radarr import RadarrClient
 from triggarr.clients.sonarr import SonarrClient
@@ -595,10 +595,21 @@ async def _search_and_record(
     """
     # The *arr may act on the command (and grab) before its reply arrives or is
     # lost, so an accepted or unconfirmed row's tracking window starts at
-    # dispatch, not at insert.
+    # dispatch, not at insert. The client reports each attempt, so after a
+    # retry the window starts at the attempt that may have reached the app,
+    # never at a first attempt that provably did not.
     dispatched_at = datetime.now(UTC)
+
+    def _mark_attempt() -> None:
+        nonlocal dispatched_at
+        dispatched_at = datetime.now(UTC)
+
+    hook_token = command_attempt_hook.set(_mark_attempt)
     try:
-        await command()
+        try:
+            await command()
+        finally:
+            command_attempt_hook.reset(hook_token)
     except CommandDeliveryUnconfirmed as unc:
         tally.record_unconfirmed(unc.reason, http_5xx=unc.http_5xx)
         logger.warning(
