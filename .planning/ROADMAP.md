@@ -376,7 +376,19 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
   1. The built-image CI check restarts the container with a non-object state file in place and confirms it comes back healthy.
   2. The built-image CI check simulates repeated failed upgrade attempts and confirms a bounded number of backups remain, with the original still present.
   3. Each recovery demonstration injects a real fault and fails on a build that lacks the corresponding fix.
-**Plans**: TBD
+**Plans**: 4 plans in 4 waves (one plan per wave, run strictly in order in a single working tree)
+
+**Wave 1**
+- [ ] 92-01-PLAN.md — Docker helpers for the recovery checks: inject a file under any name, wait for "healthy or exited", start without a published port, list and hash a volume after its container exited (SMOKE-01, SMOKE-02)
+
+**Wave 2** *(blocked on Wave 1: 92-01)*
+- [ ] 92-02-PLAN.md — non-object state file check (`[]`, `42`, `null`) as a new step of the image-smoke run, with wiring and failure-propagation tests and a local built-image run (SMOKE-01)
+
+**Wave 3** *(blocked on Wave 2: 92-02)*
+- [ ] 92-03-PLAN.md — six failed upgrade attempts on a real v9 database leave the original plus three backups, as a new step of the image-smoke run, with wiring and failure-propagation tests and a local built-image run (SMOKE-02)
+
+**Wave 4** *(blocked on Wave 3: 92-03)*
+- [ ] 92-04-PLAN.md — one-time local demonstrations that each check fails without its fix, recorded with patches, image IDs and logs, plus Recipes 6 and 7 in the negative-demonstrations guide (SMOKE-03)
 
 ## Progress
 
@@ -403,7 +415,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
 | 89. Startup & Shutdown Resource Cleanup | 2/2 | Complete (merged PR #64) | 2026-11-19 |
 | 90. Removed-Instance Pending-Search Lifecycle | 8/8 | Complete (merged PR #65; UAT fix F2 merged PR #67) | 2026-11-30 |
 | 91. Search-Command Delivery Confidence | 7/7 | In review; verification and UAT passed, PR #68 open | - |
-| 92. Built-Image Recovery Demonstration | TBD | Not started | - |
+| 92. Built-Image Recovery Demonstration | 0/4 | Planned | - |
 
 ## Next milestone: Authentication Safety & Responsiveness
 

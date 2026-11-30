@@ -334,13 +334,17 @@ _BACKUP_NAME = re.compile(r"triggarr\.v9-backup(?:-[0-9]{8}T[0-9]{12}Z)?")
 
 All other claims were verified by running the experiments locally on 2026-11-30.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Should the v9 staging script live as a string constant or a fixture file?**
    - Known: it must travel as `python -c` argv (no host mount). A file under `tests/harness/fixtures/` read at runtime and passed as the argument keeps it lintable.
    - Recommendation: fixture file `tests/harness/fixtures/stage_v9_blocked_db.py`, read by the step; lint with ruff like the rest.
+
+   **RESOLVED:** fixture file. The staging script is the static repository file `tests/harness/fixtures/stage_v9_blocked_db.py`. The failed-upgrade step reads it as text and passes it as the single `python -c` argument to a helper container (no host mount); it is linted with the rest of `tests/`. Plan 92-03 Task 1 creates the file and its tests; plan 92-03 Task 2 (step 2 of the step body) delivers it to the helper container.
 2. **Where to log the durable evidence?**
    - Recommendation: `92-DEMONSTRATIONS.md` (mirrors `82-DEMONSTRATIONS.md`) plus raw logs in a `logs/` subfolder of this phase folder; recipes 6 and 7 in the docs link to them (D-04). Planning commits ride in the phase PR (no docs-only PR).
+
+   **RESOLVED:** `92-DEMONSTRATIONS.md` in this phase folder, with the raw logs in its `logs/` subfolder and the two patch files (`prefix-87-state.patch`, `prefix-88-db.patch`) beside it. Recipes 6 and 7 in `docs/ci-negative-demonstrations.md` link to that record (D-04), and the evidence commits ride in the phase pull request. Plan 92-04 Task 1 captures the logs and patches; plan 92-04 Task 2 writes the record and the recipes.
 
 ## Environment Availability
 
@@ -363,7 +367,7 @@ No blocking gaps.
 | Config file | `pyproject.toml` |
 | Quick run command | `uv run pytest tests/test_image_smoke_recovery.py tests/test_ci_harness_stack.py -x -q` |
 | Full suite command | `uv run pytest tests/ -x -q` and `uv run ruff check triggarr/ tests/` |
-| Built-image run (needs Docker) | `docker build -t triggarr:local . && docker image inspect triggarr:local --format '{{.Id}}' > /tmp/id.txt && uv run python -m tests.harness.image_smoke run --image triggarr:local --expected-image-id-file /tmp/id.txt` |
+| Built-image run (needs Docker) | `docker build -t triggarr:local . && docker image inspect triggarr:local --format '{{.Id}}' > <scratch>/id.txt && uv run python -m tests.harness.image_smoke run --image triggarr:local --expected-image-id-file <scratch>/id.txt` (see 92-VALIDATION.md for the scratch placeholder) |
 
 ### Phase Requirements -> Test Map
 | Req ID | Behavior | Test Type | Automated Command | File Exists? |
