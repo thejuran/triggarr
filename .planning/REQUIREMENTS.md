@@ -64,7 +64,7 @@ Requirements for this milestone. Each maps to exactly one roadmap phase.
 
 ### Recovery Demonstration
 
-- [x] **SMOKE-01**: The built-image check in CI demonstrates recovery after a restart with a non-object state file: the container comes back healthy.
+- [ ] **SMOKE-01**: The built-image check in CI demonstrates recovery after a restart with a non-object state file: the container comes back healthy.
 - [ ] **SMOKE-02**: The built-image check in CI demonstrates that repeated failed upgrade attempts leave a bounded number of backups, with the original still present.
 - [ ] **SMOKE-03**: Each recovery demonstration injects a real fault and fails when the corresponding fix is absent.
 
@@ -120,7 +120,7 @@ Which phases cover which requirements.
 | DELIV-05 | Phase 91 | Pending |
 | DELIV-06 | Phase 91 | Pending |
 | DELIV-07 | Phase 91 | Pending |
-| SMOKE-01 | Phase 92 | Complete |
+| SMOKE-01 | Phase 92 | Pending |
 | SMOKE-02 | Phase 92 | Pending |
 | SMOKE-03 | Phase 92 | Pending |
 

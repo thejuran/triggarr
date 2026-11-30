@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: "Phase 92 executing (4/4 plans written up; verification and review pending); Phase 91 in review — PR #68 open, owner acceptance pending"
-stopped_at: "Phase 92 plan 04 finished on branch phase-92-built-image-recovery-demonstration (local pre-fix demonstrations recorded, Recipes 6 and 7 written); phase verification and review come next; Phase 91 PR #68 open (head 03a0246b), owner acceptance pending"
-last_updated: "2026-11-30T23:55:00.000Z"
-last_activity: 2026-11-30 -- Phase 92 plan 04 executed
+status: "Phase 92 in review — executed (4/4), reviewed (4 rounds, owner stopping rule), verified human_needed (first CI run pending); not pushed. Phase 91 in review — PR #68 open, owner acceptance pending"
+stopped_at: "Phase 92 executed (4/4 plans), phase-end review stopped by owner rule after 4 rounds (last reviewed head ecb29a4a: BM 0 warnings, Codex complete with 1 low finding backlogged), verification human_needed 28/28 (92-HUMAN-UAT.md: first CI run of steps F/G and the Recipe 1 decision pending); branch phase-92-built-image-recovery-demonstration not pushed; Phase 91 PR #68 open (head 03a0246b), owner acceptance pending"
+last_updated: "2026-11-30T23:35:00.000Z"
+last_activity: 2026-11-30 -- Phase 92 reviewed (4 rounds) and verified (human_needed)
 progress:
   total_phases: 6
   completed_phases: 4
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-11-15)
 
 ## Current Position
 
-Phase: 92 (built-image-recovery-demonstration) — EXECUTING
+Phase: 92 (built-image-recovery-demonstration) — IN REVIEW
 Plan: 4 of 4 executed
-Status: Phase 92 plans executed (4/4); verification and review pending. Phase 91 remains in review — PR #68 open (head `03a0246b`), owner acceptance pending; milestone audit gaps_found until Phase 92 is verified.
-Last activity: 2026-11-30 -- Phase 92 plan 04 executed
+Status: Phase 92 in review — 4/4 plans executed; phase-end review ran BM + paired Codex over 4 rounds (fix round 1 fixed WR-01/WR-02 in the harness; rounds 2-3 aligned plan text; owner stopping rule after round 4; info items and Codex low F001 in `.planning/backlog/MAINTENANCE.md`); risk moderate, no vibe-check required. Verification `human_needed` 28/28 (92-VERIFICATION.md): pre-fix demonstrations repeated on the post-fix code and recorded; pending the first GitHub Actions run of steps F/G and the owner's Recipe 1 decision (92-HUMAN-UAT.md). Not pushed. Phase 91 remains in review — PR #68 open (head `03a0246b`), owner acceptance pending; milestone audit gaps_found until Phase 92 is verified.
+Last activity: 2026-11-30 -- Phase 92 reviewed (4 rounds) and verified (human_needed)
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.
 

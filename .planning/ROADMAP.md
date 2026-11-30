@@ -415,7 +415,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) Â
 | 89. Startup & Shutdown Resource Cleanup | 2/2 | Complete (merged PR #64) | 2026-11-19 |
 | 90. Removed-Instance Pending-Search Lifecycle | 8/8 | Complete (merged PR #65; UAT fix F2 merged PR #67) | 2026-11-30 |
 | 91. Search-Command Delivery Confidence | 7/7 | In review; verification and UAT passed, PR #68 open | - |
-| 92. Built-Image Recovery Demonstration | 4/4 | In progress | - |
+| 92. Built-Image Recovery Demonstration | 4/4 | In review | - |
 
 ## Next milestone: Authentication Safety & Responsiveness
 

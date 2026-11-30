@@ -185,6 +185,18 @@ No demonstration behaved differently from its expectation.
 
 The three `triggarr-demo:*` images were removed after capture; `docker images -q triggarr-demo` printed nothing. No labelled container or volume remained. Nothing was pushed or published (no `git push`, `docker push` or `docker login`). The repository's `triggarr/` tree is unchanged and no pre-fix code is in `tests/harness/` or any test. The scratch directory held the pre-fix file copies, build contexts and the per-value script; all were deleted.
 
+## Repeat after review fix round 1 (2026-11-30)
+
+The review fixes WR-01 (`97660056`, upgrade-failure match on one line) and WR-02 (`bcca0f44`, failed `docker run` in step F reported as a setup error) changed both checks after the runs above, which meets this record's own repeat condition. Phase verification repeated Recipes 6 and 7 at `accdf887` (same check code as the last reviewed head `ecb29a4a`), with the same two patches, which still apply cleanly, and the unchanged driver:
+
+| Image | Driver exit | Result | Log |
+|---|---|---|---|
+| fixed (control) | 0 | `SMOKE PASSED` | `logs/postfix-fixed-control.log` |
+| without the Phase 87 guard | 1 | `SMOKE FAILED [state-recovery-crash]` (value list, exit code 3, crash markers present); each value also fails on its own | `logs/postfix-prefix-87.log` |
+| with backup pruning disabled | 1 | `SMOKE FAILED [upgrade-backup-cap] expected 4 backups, found 6` | `logs/postfix-prefix-88.log` |
+
+Every Python file in the fixed image matched the tracked tree. Throwaway images were removed and no labelled containers or volumes remained. The logs passed the publication gate (gitleaks, the 32-hex key-shape scan, and a scan for local account, path and host names) before commit.
+
 ## What this record does not show
 
 - No GitHub gate evidence: no broken pull request was pushed, so nothing here shows GitHub turning `CI ready` red (D-01).
