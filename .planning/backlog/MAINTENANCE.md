@@ -385,3 +385,9 @@ fix pass.
 - **Round 4 IN-02: plan 92-02 step 2 (first start) does not say to record the container in
   `live` before starting**, though the code does; only steps 4 and 8 say so. Worst case a
   container from a failed first `docker run` is removed at session teardown instead.
+- **Codex `codex:ecb29a4abb76:a1:F001` (low): a half-started step G container leaks.**
+  If `docker run` creates the upgrade container but fails to start it, neither
+  `start_triggarr_unpublished` nor step G registers the name, so the container and its
+  volume are left behind (the job still fails; only local leftovers). Candidate fix:
+  register the name in `live`/session before starting, as WR-02 did for step F, plus a
+  regression test. Owner decision 2026-11-30: backlog it and stop the review loop here.
