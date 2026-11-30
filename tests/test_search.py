@@ -8193,3 +8193,94 @@ async def test_unconfirmed_cycle_logs_contain_no_secret_or_url(tmp_path):
         assert "SECRETKEY123" not in str(row)
         assert "radarr.local" not in str(row)
     assert rows and rows[0][0] == "unconfirmed"
+
+
+async def _dispatch_sequence(app, tmp_path, *, queue="missing", cycles=3):
+    """Run ``cycles`` real cycles over one state; the first command is unconfirmed.
+
+    Returns (dispatched ids per cycle, state after the first cycle's searched-log).
+    """
+    from triggarr.clients.base import CommandDeliveryUnconfirmed
+
+    db = await _open_db(tmp_path)
+    try:
+        client = AsyncMock()
+        client.get_library_count = AsyncMock(return_value=100)
+        client.get_tags = AsyncMock(return_value=[])
+        client.get_grab_history = AsyncMock(return_value=[])
+        dispatched: list[object] = []
+        calls = {"n": 0}
+
+        async def _command(*args):
+            calls["n"] += 1
+            dispatched.append(args)
+            if calls["n"] == 1:
+                raise CommandDeliveryUnconfirmed("request timeout")
+
+        if app == "sonarr":
+            items = [
+                _make_sonarr_episode(series_id=10 + i, season_number=1, series_title=f"Show {i}", episode_id=100 + i)
+                for i in range(3)
+            ]
+            client.search_season = AsyncMock(side_effect=_command)
+        elif app == "lidarr":
+            items = [{"id": 100 + i, "title": f"Album {i}", "monitored": True} for i in range(3)]
+            client.search_albums = AsyncMock(side_effect=_command)
+        else:
+            items = [{"id": 1 + i, "title": f"Movie {i}", "monitored": True} for i in range(3)]
+            client.search_movies = AsyncMock(side_effect=_command)
+        empty: list = []
+        client.get_wanted_missing = AsyncMock(return_value=items if queue == "missing" else empty)
+        client.get_wanted_cutoff = AsyncMock(return_value=items if queue == "cutoff" else empty)
+        counts = (1, 0) if queue == "missing" else (0, 1)
+        settings = _cycle_settings(*counts)
+        instance_config = _cycle_instance_config(*counts)
+        runner = {"radarr": run_radarr_cycle, "sonarr": run_sonarr_cycle, "lidarr": run_lidarr_cycle}[app]
+        state = _make_test_state()
+        per_cycle: list[object] = []
+        first_log: list[str] = []
+        for i in range(cycles):
+            before = len(dispatched)
+            state = await runner(client, state, "Default", instance_config, settings, db)
+            per_cycle.append(dispatched[before:])
+            if i == 0:
+                first_log = list(state[app]["Default"][f"{queue}_searched"])
+        return per_cycle, first_log
+    finally:
+        await db.close()
+
+
+def _assert_unconfirmed_first_then_never_tried(per_cycle, first_log):
+    assert len(per_cycle) == 3
+    assert all(len(c) == 1 for c in per_cycle)
+    first = per_cycle[0][0]
+    # The unconfirmed item is recorded as attempted straight away.
+    assert len(first_log) == 1
+    # It is not picked again until the other two have been tried.
+    assert per_cycle[1][0] != first
+    assert per_cycle[2][0] != first
+    assert per_cycle[1][0] != per_cycle[2][0]
+
+
+async def test_unconfirmed_attempted_item_not_researched_before_never_tried(tmp_path):
+    per_cycle, first_log = await _dispatch_sequence("radarr", tmp_path)
+    _assert_unconfirmed_first_then_never_tried(per_cycle, first_log)
+    assert first_log == [str(per_cycle[0][0][0][0])]
+
+
+async def test_unconfirmed_attempted_sonarr_season_not_researched_before_never_tried(tmp_path):
+    per_cycle, first_log = await _dispatch_sequence("sonarr", tmp_path)
+    _assert_unconfirmed_first_then_never_tried(per_cycle, first_log)
+    assert first_log == [f"{per_cycle[0][0][0]}:{per_cycle[0][0][1]}"]
+
+
+async def test_unconfirmed_attempted_lidarr_album_not_researched_before_never_tried(tmp_path):
+    per_cycle, first_log = await _dispatch_sequence("lidarr", tmp_path)
+    _assert_unconfirmed_first_then_never_tried(per_cycle, first_log)
+    assert first_log == [str(per_cycle[0][0][0][0])]
+
+
+async def test_unconfirmed_attempted_cutoff_queue(tmp_path):
+    per_cycle, first_log = await _dispatch_sequence("radarr", tmp_path, queue="cutoff")
+    _assert_unconfirmed_first_then_never_tried(per_cycle, first_log)
+    assert first_log == [str(per_cycle[0][0][0][0])]
