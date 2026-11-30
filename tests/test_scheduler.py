@@ -3826,3 +3826,62 @@ def test_revalidate_queued_instance_rejects_stale_work(mutate):
     assert (
         _revalidate_queued_instance(app, "radarr", "Main", expected_stable_id="sid-a", expected_client=client) is None
     )
+
+
+_LEGACY_TRACKING_RESULT_WITH_GRAB = {
+    "grabbed": 1, "partial": 0, "partial_expired": 0, "unresolved": 0, "errors": 0, "identity_skipped": 0,
+}
+
+
+async def _run_tracking_summary_job(tmp_path, tracking_result):
+    """Run one Sonarr job with a mocked tracking result; return (captured log lines, tracking mock)."""
+    sonarr_client = AsyncMock()
+    app, db, state_path = await _make_app_with_db(tmp_path, sonarr_client=sonarr_client)
+    captured_messages: list[str] = []
+    sink_id = logger.add(lambda m: captured_messages.append(str(m)), level="INFO")
+    tracking_mock = AsyncMock(return_value=tracking_result)
+    try:
+        with (
+            patch(
+                "triggarr.search.scheduler.run_sonarr_cycle",
+                new=AsyncMock(return_value=app.state.triggarr_state),
+            ),
+            patch("triggarr.search.scheduler.save_state", new=MagicMock()),
+            patch("triggarr.search.scheduler.run_tracking_check", new=tracking_mock),
+        ):
+            job = make_search_job(app, "sonarr", "Default", state_path)
+            await job()
+    finally:
+        logger.remove(sink_id)
+        await db.close()
+    return captured_messages, tracking_mock
+
+
+async def test_tracking_summary_logs_unconfirmed_expired(tmp_path):
+    """An unconfirmed_expired resolution is counted as resolved and logged."""
+    result = {
+        "grabbed": 0, "partial": 0, "partial_expired": 0, "unresolved": 0,
+        "unconfirmed_expired": 2, "errors": 0, "identity_skipped": 0,
+    }
+    messages, _ = await _run_tracking_summary_job(tmp_path, result)
+    lines = [m for m in messages if "Tracking:" in m]
+    assert len(lines) == 1
+    assert "2 unconfirmed_expired" in lines[0]
+
+
+async def test_tracking_summary_tolerates_result_without_unconfirmed_expired(tmp_path):
+    """A result lacking the key neither crashes the job nor drops the summary."""
+    messages, tracking_mock = await _run_tracking_summary_job(tmp_path, _LEGACY_TRACKING_RESULT_WITH_GRAB)
+    lines = [m for m in messages if "Tracking:" in m]
+    assert tracking_mock.await_count == 1
+    assert len(lines) == 1
+    assert "1 grabbed" in lines[0]
+    assert not any("Tracking: check failed" in m for m in messages)
+
+
+async def test_tracking_summary_reports_zero_unconfirmed_expired_for_legacy_result(tmp_path):
+    """The summary reports 0 unconfirmed_expired when the result lacks the key."""
+    messages, _ = await _run_tracking_summary_job(tmp_path, _LEGACY_TRACKING_RESULT_WITH_GRAB)
+    lines = [m for m in messages if "Tracking:" in m]
+    assert len(lines) == 1
+    assert "0 unconfirmed_expired" in lines[0]
