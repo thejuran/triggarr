@@ -397,7 +397,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) Â
 | 88. Bounded Upgrade Backups & Telemetry Regression | 2/2 | Complete (merged PR #63) | 2026-11-17 |
 | 89. Startup & Shutdown Resource Cleanup | 2/2 | Executed; verifier 22/22; in review, PR #64 open | - |
 | 90. Removed-Instance Pending-Search Lifecycle | 7/8 | In Progress|  |
-| 91. Search-Command Delivery Confidence | 7/7 | Executed; verification pending | - |
+| 91. Search-Command Delivery Confidence | 7/7 | In review; human UAT pending | - |
 | 92. Built-Image Recovery Demonstration | TBD | Not started | - |
 
 ## Next milestone: Authentication Safety & Responsiveness

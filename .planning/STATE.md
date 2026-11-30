@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: executing
-stopped_at: "Phase 90 complete; PR #67 merged and deployed, production UAT re-test passed"
-last_updated: "2026-11-30T04:44:51.306Z"
-last_activity: 2026-11-30 -- Phase 91 execution started
+status: "Phase 91 in review — owner decision pending"
+stopped_at: "Phase 91 executed (7/7 plans) and reviewed (BM + Codex + vibe-check, 4 owner-directed fix rounds, final round clean under the stopping rule); verification human_needed: 2 UI UAT items; DELIV-04 wording decision pending; branch not pushed"
+last_updated: "2026-11-30T18:42:32.000Z"
+last_activity: 2026-11-30 -- Phase 91 executed, reviewed and verified (human UAT pending)
 progress:
   total_phases: 7
   completed_phases: 5
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-11-15)
 
 ## Current Position
 
-Phase: 91 (search-command-delivery-confidence) — EXECUTING
-Plan: 7 of 7
-Status: Executing Phase 91
-Last activity: 2026-11-30 -- Phase 91 execution started
+Phase: 91 (search-command-delivery-confidence) — IN REVIEW
+Plan: 7 of 7 executed
+Status: Phase 91 in review — owner decision pending. All 7 plans executed; phase-end review ran BM + paired Codex + required vibe-check (high risk) over 5 checkpoints with 4 owner-directed fix rounds; final round (3d947ce0) clean under the owner's stopping rule. Verification `human_needed` (91-VERIFICATION.md): 7/7 DELIV requirements satisfied in code, 2 UI items in 91-HUMAN-UAT.md. Open owner items: DELIV-04 / success-criterion-3 wording vs D-18; backlog of non-runtime review leftovers. Branch `phase-91-search-command-delivery-confidence` not pushed; no PR yet.
+Last activity: 2026-11-30 -- Phase 91 executed, reviewed and verified (human UAT pending)
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.
 
