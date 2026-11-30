@@ -432,6 +432,8 @@ def _run(image: str, expected_image_id_file: Path) -> int:
 
         _step_d_missing_static_asset(app2_name, app2_base)
 
+        _step_f_state_recovery(session, image, username, disposable_password, collected_logs)
+
         _step_e_log_hygiene(known_names, collected_logs, secret_values)
 
         logger.info("SMOKE PASSED")
