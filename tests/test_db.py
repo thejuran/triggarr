@@ -4330,8 +4330,38 @@ async def test_unconfirmed_cap_is_scoped_per_instance(tmp_path, stable):
     await db.close()
 
 
-async def test_removed_instance_close_out_covers_unconfirmed_rows(tmp_path):
-    from triggarr.db import INSTANCE_REMOVED_DETAIL
+async def test_removed_instance_close_out_closes_unconfirmed_rows_as_unconfirmed_expired(tmp_path):
+    from triggarr.db import INSTANCE_REMOVED_DETAIL, UNCONFIRMED_INSTANCE_REMOVED_DETAIL
+
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Radarr", "missing", "Watching", outcome="unconfirmed", item_id=1, instance_id="Main",
+        instance_stable_id="sid-old", detail="search command unconfirmed (HTTP 502)", max_rows=100,
+    )
+    await insert_search_entry(
+        db, "Radarr", "missing", "Expired", outcome="unconfirmed_expired", item_id=2, instance_id="Main",
+        instance_stable_id="sid-old", detail="no download seen", max_rows=100,
+    )
+    await insert_search_entry(
+        db, "Radarr", "missing", "Searched", outcome="searched", item_id=3, instance_id="Main",
+        instance_stable_id="sid-old", max_rows=100,
+    )
+    closed = await close_out_removed_instance_searches(db, **_REMOVED)
+    assert closed == 2
+    async with db.execute("SELECT item_name, outcome, detail, resolved_at FROM search_history ORDER BY id") as cur:
+        rows = {r[0]: (r[1], r[2], r[3]) for r in await cur.fetchall()}
+    assert UNCONFIRMED_INSTANCE_REMOVED_DETAIL == (
+        "Watching stopped because the instance was removed; whether the search ran remains unknown."
+    )
+    assert rows["Watching"][:2] == ("unconfirmed_expired", UNCONFIRMED_INSTANCE_REMOVED_DETAIL)
+    assert rows["Watching"][2] is not None
+    assert rows["Searched"][:2] == (OUTCOME_INSTANCE_REMOVED, INSTANCE_REMOVED_DETAIL)
+    assert rows["Expired"] == ("unconfirmed_expired", "no download seen", None)
+    await db.close()
+
+
+async def test_orphan_sweep_closes_unconfirmed_rows_as_unconfirmed_expired(tmp_path):
+    from triggarr.db import UNCONFIRMED_INSTANCE_REMOVED_DETAIL
 
     db, _ = await _init_test_db(tmp_path)
     await insert_search_entry(
@@ -4339,15 +4369,38 @@ async def test_removed_instance_close_out_covers_unconfirmed_rows(tmp_path):
         instance_stable_id="sid-old", max_rows=100,
     )
     await insert_search_entry(
-        db, "Radarr", "missing", "Expired", outcome="unconfirmed_expired", item_id=2, instance_id="Main",
+        db, "Radarr", "missing", "Partial", outcome="partial", item_id=2, instance_id="Main",
         instance_stable_id="sid-old", max_rows=100,
     )
-    closed = await close_out_removed_instance_searches(db, **_REMOVED)
-    assert closed == 1
+    assert await close_out_orphaned_pending_searches(db, configured=set()) == 2
     async with db.execute("SELECT item_name, outcome, detail FROM search_history ORDER BY id") as cur:
         rows = {r[0]: (r[1], r[2]) for r in await cur.fetchall()}
-    assert rows["Watching"] == (OUTCOME_INSTANCE_REMOVED, INSTANCE_REMOVED_DETAIL)
-    assert rows["Expired"][0] == "unconfirmed_expired"
+    assert rows["Watching"] == ("unconfirmed_expired", UNCONFIRMED_INSTANCE_REMOVED_DETAIL)
+    assert rows["Partial"][0] == OUTCOME_INSTANCE_REMOVED
+    await db.close()
+
+
+async def test_instance_removed_unconfirmed_rows_stay_out_of_stats_and_flag_watch_stopped(tmp_path):
+    from triggarr.db import get_search_history
+
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Radarr", "missing", "Watching", outcome="unconfirmed", item_id=1, instance_id="Main",
+        instance_stable_id="sid-old", max_rows=100,
+    )
+    await insert_search_entry(
+        db, "Radarr", "missing", "Normal expiry", outcome="unconfirmed_expired", item_id=2, instance_id="Main",
+        instance_stable_id="sid-old", detail="no download detected within tracking window; search command unconfirmed",
+        max_rows=100,
+    )
+    await close_out_removed_instance_searches(db, **_REMOVED)
+    entries = {e["name"]: e for e in (await get_search_history(db))["entries"]}
+    assert entries["Watching"]["outcome"] == "unconfirmed_expired"
+    assert entries["Watching"]["watch_stopped"] is True
+    assert entries["Normal expiry"]["watch_stopped"] is False
+    stats = await get_dashboard_stats(db)
+    assert stats["overall_rate"] is None
+    assert stats["radarr_rate"] is None
     await db.close()
 
 

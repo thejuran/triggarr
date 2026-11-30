@@ -5516,6 +5516,40 @@ async def test_history_unconfirmed_badge_and_tooltip(test_app, name, tip):
     assert badge["title"] == tip
 
 
+_WATCH_STOPPED_DETAIL = "Watching stopped because the instance was removed; whether the search ran remains unknown."
+
+
+async def test_history_watch_stopped_row_shows_stored_detail_not_expiry_tooltip(test_app):
+    db = test_app.state.db
+    await insert_search_entry(
+        db, "Radarr", "missing", "Removed Movie", outcome="unconfirmed_expired", detail=_WATCH_STOPPED_DETAIL,
+    )
+    with TestClient(test_app) as tc:
+        response = tc.get("/partials/history-results")
+    badge = _history_badge(response.text, "Removed Movie")
+    assert badge["text"] == "unconfirmed"
+    assert badge["title"] == _WATCH_STOPPED_DETAIL
+    assert "bg-amber-500/20" in badge["classes"]
+    assert "Instance removed" not in badge["text"]
+
+
+async def test_activity_rail_watch_stopped_row_shows_stored_detail_not_expiry_tooltip(test_app):
+    from html import unescape
+
+    db = test_app.state.db
+    await insert_search_entry(
+        db, "Radarr", "missing", "Removed Movie", outcome="unconfirmed_expired", detail=_WATCH_STOPPED_DETAIL,
+    )
+    await insert_search_entry(
+        db, "Radarr", "missing", "Expired Movie", outcome="unconfirmed_expired",
+        detail="no download detected within tracking window; search command unconfirmed",
+    )
+    with TestClient(test_app) as tc:
+        html = unescape(tc.get("/partials/activity-rail").text)
+    assert f'title="{_WATCH_STOPPED_DETAIL}"' in html
+    assert html.count(_UNCONFIRMED_EXPIRED_TIP) == 1
+
+
 async def test_history_unconfirmed_never_shown_as_other_outcome(test_app):
     await _seed_unconfirmed_rows(test_app)
     with TestClient(test_app) as tc:
