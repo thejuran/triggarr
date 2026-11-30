@@ -893,6 +893,7 @@ async def insert_search_entry(
           resolution timeout). Closes SAFETY-01b.
 
     Raises:
+        ValueError: when ``timestamp`` is given but timezone-naive.
         PendingCapExceeded: when ``outcome`` is a pending outcome (searched, partial,
             unconfirmed) and the
             pending row count is already >= PENDING_CAP_MULTIPLIER *
@@ -927,6 +928,8 @@ async def insert_search_entry(
             Defaults to now. An unconfirmed command passes its dispatch time
             so a grab made before its response timed out still correlates.
     """
+    if timestamp is not None and timestamp.tzinfo is None:
+        raise ValueError("timestamp must be timezone-aware")
     # SAFETY-01b: bound pending rows (any pending outcome: searched, partial,
     # unconfirmed) so a stalled tracker cannot grow
     # the table unboundedly. Resolved inserts bypass this guard -- they
