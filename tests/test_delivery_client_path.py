@@ -218,6 +218,11 @@ def _assert_unconfirmed_cycle(state: dict, app: str) -> None:
 # ---------------------------------------------------------------------------
 
 
+
+def _parse_iso(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
 @pytest.mark.parametrize("app", ALL_APPS)
 async def test_read_timeout_command_sent_once_and_recorded_unconfirmed(app, tmp_path):
     fake = _FakeArr(app, post_script=[_timeout(), _timeout()])
@@ -407,7 +412,7 @@ async def test_unconfirmed_row_window_starts_at_dispatch_so_grab_before_timeout_
         await client.close()
         await db.close()
     assert row["outcome"] == "unconfirmed"
-    assert row["timestamp"] <= fake.grabs[0]["date"]
+    assert _parse_iso(row["timestamp"]) <= _parse_iso(fake.grabs[0]["date"])
     assert counts.get("grabbed", 0) == 1
     assert [r["outcome"] for r in rows] == ["grabbed"]
     assert found == 1
@@ -428,7 +433,7 @@ async def test_accepted_row_window_starts_at_dispatch_so_grab_before_slow_reply_
         await client.close()
         await db.close()
     assert row["outcome"] == "searched"
-    assert row["timestamp"] <= fake.grabs[0]["date"]
+    assert _parse_iso(row["timestamp"]) <= _parse_iso(fake.grabs[0]["date"])
     assert counts.get("grabbed", 0) == 1
     assert [r["outcome"] for r in rows] == ["grabbed"]
 
