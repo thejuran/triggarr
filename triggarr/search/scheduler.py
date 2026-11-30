@@ -10,7 +10,8 @@ Phase 65 hardening layered on top of the original wiring:
 - SAFETY-02 (65-01): narrow-tuple cycle except + EVENT_JOB_ERROR listener so
   code-bug exceptions escape APScheduler's default silence.
 - SAFETY-03 (65-02): per-job consecutive-failure counter on
-  ``app.state.search_failures`` driven by the engine's ``connected`` flag;
+  ``app.state.search_failures`` driven by the graded cycle outcome
+  (``outcome.cycle_alert_verdict``);
   split persistence branch with ``app.state.persistence_degraded`` flag.
 - RES-01 (65-03): configurable shutdown drain (``_SHUTDOWN_DRAIN_TIMEOUT``,
   env-overridable via ``TRIGGARR_SHUTDOWN_DRAIN_TIMEOUT``) + holder identity
@@ -446,8 +447,9 @@ def _evaluate_cycle_outcome(app: FastAPI, app_name: str, instance_name: str, job
             count=app.state.search_failures.get(job_id, 0),
         )
         return True
-    # Success / Partial / Nothing needed searching / unknown-or-missing record
-    # (pre-first-cycle) -- all reset the counter per spec Sec 3.3.
+    # Success / Nothing needed searching / Partial with an accepted command /
+    # unknown-or-missing record (pre-first-cycle) -- all reset the counter per
+    # spec Sec 3.3.
     app.state.search_failures[job_id] = 0
     return True
 

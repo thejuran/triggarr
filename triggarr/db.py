@@ -1615,7 +1615,7 @@ def _is_watch_stopped(outcome: str | None, detail: str | None) -> bool:
 async def close_out_removed_instance_searches(
     db: aiosqlite.Connection, *, app: str, instance_stable_id: str, instance_id: str,
 ) -> int:
-    """Give every pending search of a removed instance the final ``instance_removed`` outcome.
+    """Close every pending search of a removed instance, normally as ``instance_removed``.
 
     A still-watched ``unconfirmed`` search closes as ``unconfirmed_expired``
     instead, with ``UNCONFIRMED_INSTANCE_REMOVED_DETAIL``: whether it ran stays unknown.
@@ -1660,7 +1660,7 @@ async def close_out_removed_instance_searches(
 async def close_out_orphaned_pending_searches(
     db: aiosqlite.Connection, *, configured: Collection[tuple[str, str]],
 ) -> int:
-    """Give every pending search that no configured instance owns the ``instance_removed`` outcome.
+    """Close every pending search that no configured instance owns, normally as ``instance_removed``.
 
     A search is an orphan when its stable ID is missing or its (stored title-case
     app, stable ID) pair is not in ``configured``. Legacy rows, finished rows and
@@ -1707,7 +1707,7 @@ async def close_out_orphaned_pending_searches(
             per_app[app] = per_app.get(app, 0) + count
         for app, count in per_app.items():
             logger.info(
-                "Startup: closing {n} pending search(es) of {app} as Instance removed "
+                "Startup: closing {n} pending search(es) of {app} "
                 "(no configured instance owns them)",
                 n=count, app=app,
             )

@@ -4131,17 +4131,17 @@ async def test_orphan_sweep_logs_per_app_counts_before_closing(tmp_path, log_lin
     await _add_row(db, "Lidarr", "sid-gone2", "l a")
     await _add_row(db, "Sonarr", "sid-s", "configured")
     assert await close_out_orphaned_pending_searches(db, configured=_CONFIGURED) == 4
-    per_app = [m for level, m in log_lines if level == "INFO" and "as Instance removed" in m]
+    per_app = [m for level, m in log_lines if level == "INFO" and "Startup: closing" in m]
     assert sorted(per_app) == [
-        "Startup: closing 1 pending search(es) of Lidarr as Instance removed (no configured instance owns them)",
-        "Startup: closing 3 pending search(es) of Radarr as Instance removed (no configured instance owns them)",
+        "Startup: closing 1 pending search(es) of Lidarr (no configured instance owns them)",
+        "Startup: closing 3 pending search(es) of Radarr (no configured instance owns them)",
     ]
     messages = [m for _level, m in log_lines]
     first_write = next(i for i, m in enumerate(messages) if m.startswith("Orphan sweep: closed"))
     assert all(messages.index(m) < first_write for m in per_app)
     log_lines.clear()
     assert await close_out_orphaned_pending_searches(db, configured=_CONFIGURED) == 0
-    assert not [m for _level, m in log_lines if "as Instance removed" in m]
+    assert not [m for _level, m in log_lines if "Startup: closing" in m]
     await db.close()
 
 
