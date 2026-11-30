@@ -362,6 +362,260 @@ def test_step_f_next_restart_crash_is_state_recovery_crash(monkeypatch: pytest.M
 
 
 # ---------------------------------------------------------------------------
+# step G: failed-upgrade backups (scripted observations, not product logic)
+# ---------------------------------------------------------------------------
+
+_BASE_FILES = ["triggarr.db", "triggarr.toml"]
+_GOOD_DIGEST = "a" * 64
+_BAD_DIGEST = "b" * 64
+
+
+def _listing(*backups: str) -> list[str]:
+    return sorted([*_BASE_FILES, *backups])
+
+
+def _capped_listings() -> list[list[str]]:
+    return [
+        _listing(),
+        _listing(_ORIGINAL),
+        _listing(_ORIGINAL, T1),
+        _listing(_ORIGINAL, T1, T2),
+        _listing(_ORIGINAL, T1, T2, T3),
+        _listing(_ORIGINAL, T2, T3, T4),
+        _listing(_ORIGINAL, T3, T4, T5),
+    ]
+
+
+@dataclass
+class _GScript:
+    listings: list[list[str]] = field(default_factory=_capped_listings)
+    events: list[tuple[str, ...]] = field(default_factory=list)
+    start_calls: list[dict[str, str]] = field(default_factory=list)
+    helper_calls: list[dict[str, Any]] = field(default_factory=list)
+    docker_calls: list[list[str]] = field(default_factory=list)
+    exit_codes: dict[int, int] = field(default_factory=dict)
+    wait_raises: dict[int, Exception] = field(default_factory=dict)
+    logs: dict[int, str] = field(default_factory=dict)
+    digests: dict[str, str] = field(default_factory=dict)  # keyed by sha role
+    staging_exit: int = 0
+    listing_index: int = 0
+    volumes: list[str] = field(default_factory=list)
+    collected: dict[str, str] = field(default_factory=dict)
+
+
+def _attempt_number(name: str) -> int:
+    return int(name.rsplit("-", 1)[-1])
+
+
+def _install_step_g_stack(monkeypatch: pytest.MonkeyPatch) -> _GScript:
+    script = _GScript()
+    ev = script.events
+
+    def create_volume(session: stack.HarnessSession, role: str) -> str:
+        name = session.name(role)
+        script.volumes.append(name)
+        return name
+
+    def seed_volume(session: stack.HarnessSession, role: str, **kwargs: Any) -> None:
+        ev.append(("seed", role))
+
+    def start_triggarr_unpublished(session: stack.HarnessSession, *, role: str, image: str, volume: str) -> str:
+        script.start_calls.append({"role": role, "volume": volume})
+        ev.append(("start", role))
+        return session.name(role)
+
+    def wait_for_exit(name: str, timeout: float, *, poll_interval: float = 0.5) -> int:
+        attempt = _attempt_number(name)
+        ev.append(("wait_for_exit", name))
+        if attempt in script.wait_raises:
+            raise script.wait_raises[attempt]
+        return script.exit_codes.get(attempt, 3)
+
+    def container_logs(name: str) -> str:
+        ev.append(("container_logs", name))
+        return script.logs.get(_attempt_number(name), _BLOCKED_LINE + "\nApplication startup failed. Exiting.\n")
+
+    def run_volume_helper(
+        session: stack.HarnessSession, role: str, **kwargs: Any
+    ) -> subprocess.CompletedProcess[str]:
+        script.helper_calls.append({"role": role, **kwargs})
+        ev.append(("helper", role))
+        return subprocess.CompletedProcess([], script.staging_exit, "", "")
+
+    def list_volume_files(session: stack.HarnessSession, role: str, *, image: str, volume: str) -> list[str]:
+        ev.append(("list", role))
+        listing = script.listings[min(script.listing_index, len(script.listings) - 1)]
+        script.listing_index += 1
+        return list(listing)
+
+    def sha256_volume_file(
+        session: stack.HarnessSession, role: str, *, image: str, volume: str, file_name: str
+    ) -> str:
+        ev.append(("sha", role))
+        return script.digests.get(role, _GOOD_DIGEST)
+
+    def run_docker(args: list[str], *, check: bool = True, timeout: float | None = None) -> Any:
+        script.docker_calls.append(list(args))
+        ev.append(("run_docker", *args))
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    def refuse_published_start(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("step G must not publish a port")
+
+    monkeypatch.setattr(image_smoke.stack, "create_volume", create_volume)
+    monkeypatch.setattr(image_smoke.stack, "seed_volume", seed_volume)
+    monkeypatch.setattr(image_smoke.stack, "start_triggarr_unpublished", start_triggarr_unpublished)
+    monkeypatch.setattr(image_smoke.stack, "start_triggarr", refuse_published_start)
+    monkeypatch.setattr(image_smoke.stack, "wait_for_exit", wait_for_exit)
+    monkeypatch.setattr(image_smoke.stack, "container_logs", container_logs)
+    monkeypatch.setattr(image_smoke.stack, "run_volume_helper", run_volume_helper)
+    monkeypatch.setattr(image_smoke.stack, "list_volume_files", list_volume_files)
+    monkeypatch.setattr(image_smoke.stack, "sha256_volume_file", sha256_volume_file)
+    monkeypatch.setattr(image_smoke.stack, "run_docker", run_docker)
+    return script
+
+
+def _run_step_g(script: _GScript) -> dict[str, str]:
+    session = stack.new_session("smoke")
+    script.collected = {}
+    image_smoke._step_g_failed_upgrade_backups(session, "img", script.collected)
+    return script.collected
+
+
+def _step_g_error(script: _GScript) -> checks.SmokeCheckError:
+    with pytest.raises(checks.SmokeCheckError) as excinfo:
+        _run_step_g(script)
+    return excinfo.value
+
+
+def test_step_g_passes_on_capped_listings(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    collected = _run_step_g(script)
+    assert len(script.start_calls) == 6
+    assert len({call["volume"] for call in script.start_calls}) == 1
+    assert len({call["role"] for call in script.start_calls}) == 6
+    assert len(collected) == 6
+
+
+def test_step_g_stages_with_the_fixture_script_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    _run_step_g(script)
+    staging = [call for call in script.helper_calls if call.get("entrypoint") == "python"]
+    assert len(staging) == 1
+    assert staging[0]["read_only"] is False
+    assert staging[0]["command"] == ["-c", _STAGE_FIXTURE.read_text(encoding="utf-8")]
+    assert script.events.index(("helper", staging[0]["role"])) < script.events.index(("start", "upgrade-attempt-1"))
+
+
+def test_step_g_fails_when_backups_exceed_the_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    script.listings[5] = _listing(_ORIGINAL, T1, T2, T3, T4)
+    script.listings[6] = _listing(_ORIGINAL, T1, T2, T3, T4, T5)
+    error = _step_g_error(script)
+    assert error.reason == "upgrade-backup-cap"
+    assert "4" in error.detail and "6" in error.detail
+
+
+def test_step_g_fails_when_an_attempt_exits_zero(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    script.exit_codes[2] = 0
+    assert _step_g_error(script).reason == "upgrade-exit-zero"
+
+
+def test_step_g_fails_on_an_unrelated_startup_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    script.exit_codes[1] = 1
+    script.logs[1] = "Default config written to /config/triggarr.toml"
+    assert _step_g_error(script).reason == "upgrade-wrong-failure"
+
+
+def test_step_g_fails_when_no_new_backup_name_appears(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    script.listings[3] = script.listings[2]
+    error = _step_g_error(script)
+    assert error.reason == "upgrade-backup-missing"
+    assert "3" in error.detail
+
+
+def test_step_g_fails_when_attempt_one_does_not_create_the_original(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    script.listings[1] = _listing(T1)
+    assert _step_g_error(script).reason == "upgrade-original-missing"
+
+
+def test_step_g_fails_when_original_differs_from_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    script.digests["upgrade-sha-original-1"] = _BAD_DIGEST
+    assert _step_g_error(script).reason == "upgrade-original-mismatch"
+
+
+def test_step_g_fails_when_original_changes_by_attempt_six(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    script.digests["upgrade-sha-original-6"] = _BAD_DIGEST
+    assert _step_g_error(script).reason == "upgrade-original-changed"
+
+
+def test_step_g_fails_when_original_is_gone_at_the_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    script.listings[6] = _listing(T3, T4, T5)
+    assert _step_g_error(script).reason == "upgrade-original-changed"
+
+
+def test_step_g_fails_when_source_database_changed(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    script.digests["upgrade-sha-source-6"] = _BAD_DIGEST
+    assert _step_g_error(script).reason == "upgrade-source-changed"
+
+
+def test_step_g_fails_when_staging_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    script.staging_exit = 1
+    assert _step_g_error(script).reason == "upgrade-staging-failed"
+    assert script.start_calls == []
+
+
+def test_step_g_collects_logs_then_removes_on_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    script.exit_codes[2] = 0
+    script.logs[2] = "attempt two log text"
+    error = _step_g_error(script)
+    assert error.reason == "upgrade-exit-zero"
+    role = "upgrade-attempt-2"
+    assert script.collected[role] == "attempt two log text"
+    name = next(e[1] for e in script.events if e[0] == "container_logs" and e[1].endswith("-2"))
+    removals = [call for call in script.docker_calls if call[:2] == ["docker", "rm"] and call[-1] == name]
+    assert removals == [["docker", "rm", name]]
+    assert script.events.index(("container_logs", name)) < script.events.index(("run_docker", "docker", "rm", name))
+    assert ["docker", "volume", "rm", "-f", script.volumes[0]] in script.docker_calls
+
+
+def test_step_g_force_removes_a_live_container_when_wait_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    script.wait_raises[2] = checks.SmokeCheckError("exit-timeout", "x")
+    error = _step_g_error(script)
+    assert error.reason == "exit-timeout"
+    assert "upgrade-attempt-2" in script.collected
+    names = {e[1] for e in script.events if e[0] == "container_logs"}
+    live_name = next(n for n in names if n.endswith("-2"))
+    first_name = next(n for n in names if n.endswith("-1"))
+    forced = ["docker", "rm", "-f", live_name]
+    assert forced in script.docker_calls
+    assert ["docker", "rm", "-f", first_name] not in script.docker_calls
+    assert script.events.index(("container_logs", live_name)) < script.events.index(("run_docker", *forced))
+    assert len(script.start_calls) == 2
+    volume_rm = ["docker", "volume", "rm", "-f", script.volumes[0]]
+    assert script.docker_calls.index(forced) < script.docker_calls.index(volume_rm)
+
+
+def test_step_g_never_reruns_a_successful_upgrade(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _install_step_g_stack(monkeypatch)
+    _run_step_g(script)
+    writable = [call for call in script.helper_calls if call.get("read_only") is False]
+    assert len(writable) == 1
+    assert len(script.start_calls) == 6
+
+
+# ---------------------------------------------------------------------------
 # wiring
 # ---------------------------------------------------------------------------
 
@@ -384,6 +638,7 @@ def _install_recorded_steps(monkeypatch: pytest.MonkeyPatch, calls: list[str]) -
     monkeypatch.setattr(image_smoke, "_step_c_restart", recorder("c", ("a2", "http://x")))
     monkeypatch.setattr(image_smoke, "_step_d_missing_static_asset", recorder("d"))
     monkeypatch.setattr(image_smoke, "_step_f_state_recovery", recorder("f"))
+    monkeypatch.setattr(image_smoke, "_step_g_failed_upgrade_backups", recorder("g"))
     monkeypatch.setattr(image_smoke, "_step_e_log_hygiene", recorder("e"))
     return seen
 
@@ -548,3 +803,71 @@ def test_stage_script_stops_below_migration_ten_for_any_later_migration() -> Non
     migrations = {version: object() for version in range(1, 13)}
     module.trim_migrations(migrations)
     assert sorted(migrations) == list(range(1, 10))
+
+
+def test_run_calls_failed_upgrade_backups_step(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls: list[str] = []
+    _install_recorded_steps(monkeypatch, calls)
+    assert image_smoke._run("img", _id_file(tmp_path)) == 0
+    assert "g" in calls
+
+
+def test_run_runs_failed_upgrade_backups_after_state_recovery_and_before_log_hygiene(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[str] = []
+    _install_recorded_steps(monkeypatch, calls)
+    image_smoke._run("img", _id_file(tmp_path))
+    assert calls.index("f") < calls.index("g") < calls.index("e")
+
+
+def test_run_passes_the_log_store_to_failed_upgrade_backups(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls: list[str] = []
+    seen = _install_recorded_steps(monkeypatch, calls)
+    image_smoke._run("img", _id_file(tmp_path))
+    assert len(seen["g"]) == 3
+    assert seen["g"][2] is seen["e"][1]
+
+
+def test_run_returns_1_when_failed_upgrade_backups_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls: list[str] = []
+    _install_recorded_steps(monkeypatch, calls)
+
+    def fail(*args: Any) -> None:
+        raise checks.SmokeCheckError("upgrade-backup-cap", "x")
+
+    monkeypatch.setattr(image_smoke, "_step_g_failed_upgrade_backups", fail)
+    assert image_smoke._run("img", _id_file(tmp_path)) == 1
+    assert "e" not in calls
+
+
+def test_main_returns_1_when_failed_upgrade_backups_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls: list[str] = []
+    _install_recorded_steps(monkeypatch, calls)
+
+    def fail(*args: Any) -> None:
+        raise checks.SmokeCheckError("upgrade-backup-cap", "x")
+
+    monkeypatch.setattr(image_smoke, "_step_g_failed_upgrade_backups", fail)
+    argv = ["run", "--image", "img", "--expected-image-id-file", str(_id_file(tmp_path))]
+    assert image_smoke.main(argv) == 1
+
+
+@pytest.mark.parametrize(
+    ("step_letter", "step_name", "reason"),
+    [
+        ("f", "_step_f_state_recovery", "state-recovery-crash"),
+        ("g", "_step_g_failed_upgrade_backups", "upgrade-backup-cap"),
+    ],
+)
+def test_run_returns_1_when_either_recovery_step_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, step_letter: str, step_name: str, reason: str
+) -> None:
+    calls: list[str] = []
+    _install_recorded_steps(monkeypatch, calls)
+
+    def fail(*args: Any) -> None:
+        raise checks.SmokeCheckError(reason, "x")
+
+    monkeypatch.setattr(image_smoke, step_name, fail)
+    assert image_smoke._run("img", _id_file(tmp_path)) == 1
