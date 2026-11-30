@@ -22,7 +22,7 @@ from triggarr.attribution import ensure_cutover_recorded
 from triggarr.db import OUTCOME_INSTANCE_REMOVED, get_owned_grabs, init_db, insert_search_entry
 from triggarr.models.arr import EpisodeSummary, GrabEvent
 from triggarr.search.engine import _sanitize_exc
-from triggarr.tracking import _lidarr_outcome, run_tracking_check
+from triggarr.tracking import _determine_outcome, _lidarr_outcome, run_tracking_check
 
 
 def _grab(
@@ -1583,3 +1583,327 @@ async def test_lidarr_name_reuse_through_real_client_keeps_card_consistent(tmp_p
     assert old_card["albums_found"] == 0
     assert old_card["lidarr_rate"] == 0.0
     await db.close()
+
+
+# ---------------------------------------------------------------------------
+# Watched unconfirmed searches (tracking resolves them like accepted ones)
+# ---------------------------------------------------------------------------
+
+_UNCONFIRMED_EXPIRED_DETAIL = "no download detected within tracking window; search command unconfirmed"
+
+
+async def test_radarr_unconfirmed_grabbed(tmp_path):
+    """A watched unconfirmed Radarr row with a grab resolves to 'grabbed' like an accepted one."""
+    db, _ = await _init_db(tmp_path)
+    searched_at = datetime.now(UTC) - timedelta(minutes=30)
+    row_id = await _insert_entry(db, app="Radarr", item_id=42, outcome="unconfirmed", timestamp=searched_at)
+    radarr = AsyncMock()
+    radarr.get_grab_history.return_value = [_grab(100, searched_at + timedelta(minutes=10), source="Movie.1080p")]
+
+    counts = await run_tracking_check(
+        db, radarr, "Radarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+
+    assert await _get_outcome(db, row_id) == "grabbed"
+    assert (await _get_detail(db, row_id)).startswith("grabbed: ")
+    assert await _get_stat(db, "Radarr", "movies_found") == 1
+    assert counts["grabbed"] == 1
+    await db.close()
+
+
+async def test_radarr_unconfirmed_cutoff_grabbed_updates_movies_updated(tmp_path):
+    """The cutoff queue credits movies_updated for an unconfirmed row."""
+    db, _ = await _init_db(tmp_path)
+    searched_at = datetime.now(UTC) - timedelta(minutes=30)
+    row_id = await _insert_entry(
+        db, app="Radarr", queue_type="cutoff", item_id=42, outcome="unconfirmed", timestamp=searched_at,
+    )
+    radarr = AsyncMock()
+    radarr.get_grab_history.return_value = [_grab(100, searched_at + timedelta(minutes=10))]
+
+    await run_tracking_check(
+        db, radarr, "Radarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+
+    assert await _get_outcome(db, row_id) == "grabbed"
+    assert await _get_stat(db, "Radarr", "movies_updated") == 1
+    await db.close()
+
+
+async def test_radarr_unconfirmed_within_window_no_grab_stays_unconfirmed(tmp_path):
+    """Inside the window with no download an unconfirmed row keeps waiting."""
+    db, _ = await _init_db(tmp_path)
+    searched_at = datetime.now(UTC) - timedelta(minutes=5)
+    row_id = await _insert_entry(db, app="Radarr", item_id=42, outcome="unconfirmed", timestamp=searched_at)
+    radarr = AsyncMock()
+    radarr.get_grab_history.return_value = []
+
+    await run_tracking_check(
+        db, radarr, "Radarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+
+    assert await _get_outcome(db, row_id) == "unconfirmed"
+    await db.close()
+
+
+async def test_radarr_unconfirmed_window_expired_is_unconfirmed_expired(tmp_path):
+    """Expiry with no download ends as unconfirmed_expired, never unresolved."""
+    db, _ = await _init_db(tmp_path)
+    searched_at = datetime.now(UTC) - timedelta(minutes=120)
+    row_id = await _insert_entry(db, app="Radarr", item_id=42, outcome="unconfirmed", timestamp=searched_at)
+    radarr = AsyncMock()
+    radarr.get_grab_history.return_value = []
+
+    counts = await run_tracking_check(
+        db, radarr, "Radarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+
+    assert await _get_outcome(db, row_id) == "unconfirmed_expired"
+    assert await _get_detail(db, row_id) == _UNCONFIRMED_EXPIRED_DETAIL
+    assert await _get_stat(db, "Radarr", "movies_found") == 0
+    async with db.execute("SELECT resolved_at FROM search_history WHERE id = ?", (row_id,)) as cur:
+        assert (await cur.fetchone())[0] is not None
+    assert counts["unconfirmed_expired"] == 1
+    assert counts["unresolved"] == 0
+    await db.close()
+
+
+async def test_lidarr_unconfirmed_grabbed(tmp_path):
+    """A watched unconfirmed Lidarr row with a grab resolves to 'grabbed'."""
+    db, _ = await _init_db(tmp_path)
+    searched_at = datetime.now(UTC) - timedelta(minutes=30)
+    row_id = await _insert_entry(db, app="Lidarr", item_id=7, outcome="unconfirmed", timestamp=searched_at)
+    lidarr = AsyncMock()
+    lidarr.get_grab_history.return_value = [_grab(100, searched_at + timedelta(minutes=10), source="Album.FLAC")]
+
+    await run_tracking_check(
+        db, lidarr, "Lidarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+
+    assert await _get_outcome(db, row_id) == "grabbed"
+    assert await _get_stat(db, "Lidarr", "albums_found") == 1
+    await db.close()
+
+
+async def test_lidarr_unconfirmed_window_expired_is_unconfirmed_expired(tmp_path):
+    """Lidarr expiry with no download ends as unconfirmed_expired."""
+    db, _ = await _init_db(tmp_path)
+    searched_at = datetime.now(UTC) - timedelta(minutes=120)
+    row_id = await _insert_entry(db, app="Lidarr", item_id=7, outcome="unconfirmed", timestamp=searched_at)
+    lidarr = AsyncMock()
+    lidarr.get_grab_history.return_value = []
+
+    counts = await run_tracking_check(
+        db, lidarr, "Lidarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+
+    assert await _get_outcome(db, row_id) == "unconfirmed_expired"
+    assert await _get_detail(db, row_id) == _UNCONFIRMED_EXPIRED_DETAIL
+    assert counts["unconfirmed_expired"] == 1
+    assert counts["unresolved"] == 0
+    await db.close()
+
+
+async def test_sonarr_unconfirmed_all_episodes_grabbed(tmp_path):
+    """All expected episodes grabbed resolves an unconfirmed Sonarr row to 'grabbed'."""
+    db, _ = await _init_db(tmp_path)
+    searched_at = datetime.now(UTC) - timedelta(minutes=30)
+    row_id = await _insert_entry(
+        db, app="Sonarr", item_id=100, missing_count=3, outcome="unconfirmed", timestamp=searched_at,
+    )
+    sonarr = AsyncMock()
+    sonarr.get_grab_history.return_value = [
+        _grab(10 + i, searched_at + timedelta(minutes=5 + i), series_id=100) for i in range(3)
+    ]
+
+    await run_tracking_check(
+        db, sonarr, "Sonarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+
+    assert await _get_outcome(db, row_id) == "grabbed"
+    assert await _get_stat(db, "Sonarr", "episodes_found") == 3
+    await db.close()
+
+
+async def test_sonarr_unconfirmed_partial_keeps_grab_ownership(tmp_path):
+    """A partially grabbed unconfirmed season becomes 'partial' and owns its grab."""
+    db, _ = await _init_db(tmp_path)
+    searched_at = datetime.now(UTC) - timedelta(minutes=10)
+    row_id = await _insert_entry(
+        db, app="Sonarr", item_id=100, missing_count=3, outcome="unconfirmed", timestamp=searched_at,
+    )
+    sonarr = AsyncMock()
+    sonarr.get_grab_history.return_value = [_grab(10, searched_at + timedelta(minutes=3), series_id=100)]
+
+    counts = await run_tracking_check(
+        db, sonarr, "Sonarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+
+    assert await _get_outcome(db, row_id) == "partial"
+    assert counts["partial"] == 1
+    owned = await get_owned_grabs(db, [row_id])
+    assert [o.grab_id for o in owned] == [10]
+
+    # A second check sees the same grab; it stays owned by this row only.
+    await run_tracking_check(
+        db, sonarr, "Sonarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+    owned = await get_owned_grabs(db, [row_id])
+    assert [o.grab_id for o in owned] == [10]
+    assert await _get_outcome(db, row_id) == "partial"
+    assert await _get_stat(db, "Sonarr", "episodes_found") == 0
+    await db.close()
+
+
+async def test_sonarr_unconfirmed_partial_then_complete_is_grabbed(tmp_path):
+    """Partial then complete credits stats once for an unconfirmed Sonarr row."""
+    db, _ = await _init_db(tmp_path)
+    searched_at = datetime.now(UTC) - timedelta(minutes=30)
+    row_id = await _insert_entry(
+        db, app="Sonarr", item_id=100, missing_count=3, outcome="unconfirmed", timestamp=searched_at,
+    )
+    sonarr = AsyncMock()
+    sonarr.get_grab_history.return_value = [_grab(10, searched_at + timedelta(minutes=5), series_id=100)]
+    await run_tracking_check(
+        db, sonarr, "Sonarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+    assert await _get_outcome(db, row_id) == "partial"
+
+    sonarr.get_grab_history.return_value = [
+        _grab(10 + i, searched_at + timedelta(minutes=5 + i), series_id=100) for i in range(3)
+    ]
+    await run_tracking_check(
+        db, sonarr, "Sonarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+
+    assert await _get_outcome(db, row_id) == "grabbed"
+    assert await _get_stat(db, "Sonarr", "episodes_found") == 3
+    await db.close()
+
+
+async def test_sonarr_unconfirmed_partial_window_expired_is_partial_expired(tmp_path):
+    """Partial then expiry ends as partial_expired with stats credited once."""
+    db, _ = await _init_db(tmp_path)
+    searched_at = datetime.now(UTC) - timedelta(minutes=30)
+    row_id = await _insert_entry(
+        db, app="Sonarr", item_id=100, missing_count=3, outcome="unconfirmed", timestamp=searched_at,
+    )
+    sonarr = AsyncMock()
+    sonarr.get_grab_history.return_value = [_grab(10, searched_at + timedelta(minutes=5), series_id=100)]
+    await run_tracking_check(
+        db, sonarr, "Sonarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+    assert await _get_outcome(db, row_id) == "partial"
+
+    # Age the row past its window.
+    old_at = datetime.now(UTC) - timedelta(minutes=120)
+    old = old_at.isoformat().replace("+00:00", "Z")
+    await db.execute("UPDATE search_history SET timestamp = ? WHERE id = ?", (old, row_id))
+    await db.commit()
+    sonarr.get_grab_history.return_value = [_grab(10, old_at + timedelta(minutes=5), series_id=100)]
+    await run_tracking_check(
+        db, sonarr, "Sonarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+
+    assert await _get_outcome(db, row_id) == "partial_expired"
+    assert await _get_stat(db, "Sonarr", "episodes_found") == 1
+    await db.close()
+
+
+@pytest.mark.parametrize("missing_count", [3, None], ids=["expected-3", "no-expected-count"])
+async def test_sonarr_unconfirmed_window_expired_no_grabs_is_unconfirmed_expired(tmp_path, missing_count):
+    """Sonarr zero-grab expiry ends as unconfirmed_expired with or without an expected count."""
+    db, _ = await _init_db(tmp_path)
+    searched_at = datetime.now(UTC) - timedelta(minutes=120)
+    row_id = await _insert_entry(
+        db, app="Sonarr", item_id=100, missing_count=missing_count, outcome="unconfirmed", timestamp=searched_at,
+    )
+    sonarr = AsyncMock()
+    sonarr.get_grab_history.return_value = []
+
+    counts = await run_tracking_check(
+        db, sonarr, "Sonarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+
+    assert await _get_outcome(db, row_id) == "unconfirmed_expired"
+    assert counts["unconfirmed_expired"] == 1
+    assert counts["unresolved"] == 0
+    await db.close()
+
+
+async def test_unconfirmed_expired_row_not_reprocessed(tmp_path):
+    """An expired unconfirmed row is final: a later check makes no client call and changes nothing."""
+    db, _ = await _init_db(tmp_path)
+    searched_at = datetime.now(UTC) - timedelta(minutes=120)
+    row_id = await _insert_entry(db, app="Radarr", item_id=42, outcome="unconfirmed", timestamp=searched_at)
+    radarr = AsyncMock()
+    radarr.get_grab_history.return_value = []
+    await run_tracking_check(
+        db, radarr, "Radarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+    assert await _get_outcome(db, row_id) == "unconfirmed_expired"
+    detail = await _get_detail(db, row_id)
+    radarr.get_grab_history.reset_mock()
+
+    counts = await run_tracking_check(
+        db, radarr, "Radarr", "Default", tracking_window_minutes=60, instance_stable_id="sid-test",
+    )
+
+    radarr.get_grab_history.assert_not_called()
+    assert counts["unconfirmed_expired"] == 0
+    assert await _get_outcome(db, row_id) == "unconfirmed_expired"
+    assert await _get_detail(db, row_id) == detail
+    assert await _get_stat(db, "Radarr", "movies_found") == 0
+    await db.close()
+
+
+_TRACKED_APPS = ["Radarr", "Sonarr", "Lidarr"]
+
+
+@pytest.mark.parametrize("app", _TRACKED_APPS)
+def test_determine_outcome_searched_expiry_still_unresolved(app):
+    """An accepted search still expires to 'unresolved'."""
+    outcome, _detail, stats = _determine_outcome(
+        app=app, queue_type="missing", current_outcome="searched", missing_count=3,
+        grab_count=0, matched_grabs=[], window_expired=True,
+    )
+    assert outcome == "unresolved"
+    assert stats is None
+
+
+def _outcome_cases():
+    cases = []
+    for app in _TRACKED_APPS:
+        for grab_count in (0, 1, 3):
+            for missing_count in (None, 3):
+                for expired in (False, True):
+                    zero_expired = grab_count == 0 and expired
+                    sonarr_first_partial = (
+                        app == "Sonarr" and grab_count == 1 and missing_count == 3 and not expired
+                    )
+                    cls = "RED" if (zero_expired or sonarr_first_partial) else "PIN"
+                    state = "expired" if expired else "open"
+                    cid = f"{cls}-{app}-grabs{grab_count}-missing{missing_count}-{state}"
+                    cases.append(pytest.param(app, grab_count, missing_count, expired, id=cid))
+    return cases
+
+
+@pytest.mark.parametrize(("app", "grab_count", "missing_count", "expired"), _outcome_cases())
+def test_determine_outcome_unconfirmed_matches_searched_except_zero_grab_expiry(
+    app, grab_count, missing_count, expired,
+):
+    """An unconfirmed row resolves as a searched one, except zero-grab expiry is unconfirmed_expired."""
+    grabs = [_grab(i + 1, datetime.now(UTC), source="R") for i in range(grab_count)]
+
+    def run(current: str):
+        return _determine_outcome(
+            app=app, queue_type="missing", current_outcome=current, missing_count=missing_count,
+            grab_count=grab_count, matched_grabs=grabs, window_expired=expired,
+        )
+
+    searched = run("searched")
+    unconfirmed = run("unconfirmed")
+    if searched[0] == "unresolved":
+        assert unconfirmed == ("unconfirmed_expired", _UNCONFIRMED_EXPIRED_DETAIL, None)
+    else:
+        assert unconfirmed == searched
