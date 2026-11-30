@@ -657,6 +657,219 @@ def test_wait_for_exit_times_out_while_running(monkeypatch: pytest.MonkeyPatch) 
 
 
 # ---------------------------------------------------------------------------
+# wait_for_health_or_exit
+# ---------------------------------------------------------------------------
+
+
+def _inspect_docker(monkeypatch: pytest.MonkeyPatch, *, running: str, exit_code: str = "0") -> list[list[str]]:
+    issued: list[list[str]] = []
+
+    def fake_run_docker(args: list[str], *, check: bool = True, timeout: float | None = None) -> Any:
+        issued.append(args)
+        if "{{.State.Running}}" in args:
+            return subprocess.CompletedProcess(args, 0, stdout=f"{running}\n", stderr="")
+        if "{{.State.ExitCode}}" in args:
+            return subprocess.CompletedProcess(args, 0, stdout=f"{exit_code}\n", stderr="")
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(stack, "run_docker", fake_run_docker)
+    return issued
+
+
+def test_wait_for_health_or_exit_returns_when_healthy(monkeypatch: pytest.MonkeyPatch) -> None:
+    issued = _inspect_docker(monkeypatch, running="true")
+    monkeypatch.setattr(stack.checks, "check_health", lambda base: None)
+    monkeypatch.setattr(stack.time, "sleep", lambda _seconds: None)
+
+    assert stack.wait_for_health_or_exit("app", "http://127.0.0.1:1", 5.0) is None
+    assert issued == []
+
+
+def test_wait_for_health_or_exit_raises_container_exited_with_exit_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    _inspect_docker(monkeypatch, running="false", exit_code="3")
+    sleeps: list[float] = []
+
+    def always_refused(base: str) -> None:
+        raise OSError("refused")
+
+    monkeypatch.setattr(stack.checks, "check_health", always_refused)
+    monkeypatch.setattr(stack.time, "sleep", sleeps.append)
+
+    with pytest.raises(stack.SmokeCheckError) as excinfo:
+        stack.wait_for_health_or_exit("app", "http://127.0.0.1:1", 5.0)
+    assert excinfo.value.reason == "container-exited"
+    assert "3" in excinfo.value.detail
+    assert len(sleeps) <= 1
+
+
+def test_wait_for_health_or_exit_keeps_polling_while_running(monkeypatch: pytest.MonkeyPatch) -> None:
+    _inspect_docker(monkeypatch, running="true")
+    calls = {"count": 0}
+
+    def fail_twice(base: str) -> None:
+        calls["count"] += 1
+        if calls["count"] < 3:
+            raise stack.checks.SmokeCheckError("health", "not ready")
+
+    monkeypatch.setattr(stack.checks, "check_health", fail_twice)
+    monkeypatch.setattr(stack.time, "sleep", lambda _seconds: None)
+
+    stack.wait_for_health_or_exit("app", "http://127.0.0.1:1", 5.0)
+    assert calls["count"] == 3
+
+
+def test_wait_for_health_or_exit_times_out_while_running(monkeypatch: pytest.MonkeyPatch) -> None:
+    _inspect_docker(monkeypatch, running="true")
+
+    def always_fail(base: str) -> None:
+        raise stack.checks.SmokeCheckError("health", "not ready")
+
+    monkeypatch.setattr(stack.checks, "check_health", always_fail)
+    monkeypatch.setattr(stack.time, "sleep", lambda _seconds: None)
+
+    with pytest.raises(stack.SmokeCheckError) as excinfo:
+        stack.wait_for_health_or_exit("app", "http://127.0.0.1:1", 0.05)
+    assert excinfo.value.reason == "health-timeout"
+
+
+# ---------------------------------------------------------------------------
+# volume helper runtime: run_volume_helper / list_volume_files / sha256_volume_file
+# ---------------------------------------------------------------------------
+
+_DIGEST = "ab" * 32
+
+
+def _helper_docker(
+    monkeypatch: pytest.MonkeyPatch, *, stdout: str = "", returncode: int = 0, raises: Exception | None = None
+) -> list[list[str]]:
+    issued: list[list[str]] = []
+
+    def fake_run_docker(args: list[str], *, check: bool = True, timeout: float | None = None) -> Any:
+        issued.append(args)
+        if raises is not None:
+            raise raises
+        return subprocess.CompletedProcess(args, returncode, stdout=stdout, stderr="secret-stderr-text")
+
+    monkeypatch.setattr(stack, "run_docker", fake_run_docker)
+    return issued
+
+
+def test_run_volume_helper_records_container_and_returns_result(monkeypatch: pytest.MonkeyPatch) -> None:
+    issued = _helper_docker(monkeypatch, stdout="ok\n")
+    session = stack.new_session("smoke")
+
+    result = stack.run_volume_helper(
+        session,
+        "reader",
+        image="triggarr:ci-test",
+        volume="vol",
+        entrypoint="ls",
+        command=["-1A", "/config"],
+        read_only=True,
+    )
+
+    assert result.stdout == "ok\n"
+    assert issued == [
+        stack.volume_helper_run_args(
+            image="triggarr:ci-test",
+            name=session.name("reader"),
+            volume="vol",
+            session_id=session.session_id,
+            entrypoint="ls",
+            command=["-1A", "/config"],
+            read_only=True,
+        )
+    ]
+    assert ("container", session.name("reader")) in session.created
+
+
+def test_run_volume_helper_records_container_even_when_the_run_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    _helper_docker(monkeypatch, raises=subprocess.TimeoutExpired(["docker"], 1.0))
+    session = stack.new_session("smoke")
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        stack.run_volume_helper(
+            session, "hung", image="triggarr:ci-test", volume="vol", entrypoint="python", command=["-c", "pass"]
+        )
+    assert ("container", session.name("hung")) in session.created
+
+
+def test_run_volume_helper_does_not_raise_on_nonzero_exit(monkeypatch: pytest.MonkeyPatch) -> None:
+    _helper_docker(monkeypatch, returncode=1)
+    session = stack.new_session("smoke")
+
+    result = stack.run_volume_helper(
+        session, "r", image="triggarr:ci-test", volume="vol", entrypoint="ls", command=["/config"]
+    )
+    assert result.returncode == 1
+
+
+def test_list_volume_files_returns_sorted_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    issued = _helper_docker(monkeypatch, stdout="triggarr.toml\ntriggarr.db\n\n")
+    session = stack.new_session("smoke")
+
+    names = stack.list_volume_files(session, "ls1", image="triggarr:ci-test", volume="vol")
+
+    assert names == ["triggarr.db", "triggarr.toml"]
+    argv = issued[0]
+    assert argv[argv.index("--entrypoint") + 1] == "ls"
+    assert argv[-2:] == ["-1A", "/config"]
+    assert argv[argv.index("-v") + 1] == "vol:/config:ro"
+
+
+def test_list_volume_files_raises_on_helper_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    _helper_docker(monkeypatch, returncode=2)
+    session = stack.new_session("smoke")
+
+    with pytest.raises(stack.SmokeCheckError) as excinfo:
+        stack.list_volume_files(session, "ls1", image="triggarr:ci-test", volume="vol")
+    assert excinfo.value.reason == "volume-read"
+
+
+def test_sha256_volume_file_parses_digest(monkeypatch: pytest.MonkeyPatch) -> None:
+    issued = _helper_docker(monkeypatch, stdout=f"{_DIGEST}  /config/triggarr.db\n")
+    session = stack.new_session("smoke")
+
+    digest = stack.sha256_volume_file(session, "h1", image="triggarr:ci-test", volume="vol", file_name="triggarr.db")
+
+    assert digest == _DIGEST
+    argv = issued[0]
+    assert argv[argv.index("--entrypoint") + 1] == "sha256sum"
+    assert argv[-1] == "/config/triggarr.db"
+    assert argv[argv.index("-v") + 1] == "vol:/config:ro"
+
+
+def test_sha256_volume_file_raises_when_file_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    _helper_docker(monkeypatch, stdout="leaked-stdout", returncode=1)
+    session = stack.new_session("smoke")
+
+    with pytest.raises(stack.SmokeCheckError) as excinfo:
+        stack.sha256_volume_file(session, "h1", image="triggarr:ci-test", volume="vol", file_name="triggarr.db")
+    assert excinfo.value.reason == "volume-read"
+    assert "triggarr.db" in excinfo.value.detail
+    assert "leaked-stdout" not in excinfo.value.detail
+    assert "secret-stderr-text" not in excinfo.value.detail
+
+
+def test_sha256_volume_file_rejects_malformed_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    _helper_docker(monkeypatch, stdout="not-a-hash  /config/x\n")
+    session = stack.new_session("smoke")
+
+    with pytest.raises(stack.SmokeCheckError) as excinfo:
+        stack.sha256_volume_file(session, "h1", image="triggarr:ci-test", volume="vol", file_name="x")
+    assert excinfo.value.reason == "volume-read"
+
+
+def test_sha256_volume_file_rejects_path_like_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    issued = _helper_docker(monkeypatch)
+    session = stack.new_session("smoke")
+
+    with pytest.raises(ValueError):
+        stack.sha256_volume_file(session, "h1", image="triggarr:ci-test", volume="vol", file_name="../etc/passwd")
+    assert issued == []
+
+
+# ---------------------------------------------------------------------------
 # exec_in / container_logs / stop_and_remove
 # ---------------------------------------------------------------------------
 
