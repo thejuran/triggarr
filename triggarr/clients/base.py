@@ -149,8 +149,47 @@ class ArrClient(ABC):
         return await self._request_with_retry("GET", path, params=params)
 
     async def post(self, path: str, json_data: dict[str, Any]) -> httpx.Response:
-        """Send a POST request to the *arr API."""
-        return await self._request_with_retry("POST", path, json=json_data)
+        """Send a search command to the *arr API without ever blindly resending it.
+
+        Rules (D-00c, D-01..D-03): a request that provably never left
+        Triggarr (connect failure, connect or pool timeout) is retried once
+        after 2s; a request that may have reached the app (read/write errors,
+        protocol errors, HTTP 502/504) is never resent and raises
+        ``CommandDeliveryUnconfirmed``; other 4xx fail at once; other 5xx are
+        retried once. At most two requests are made. Any new caller that is
+        not a command with delivery side effects needs its own review.
+        """
+        try:
+            response = await self._client.request("POST", path, json=json_data)
+            response.raise_for_status()
+            return response
+        except httpx.HTTPError as exc:
+            kind = _classify_command_error(exc)
+            if kind == "rejected":
+                raise
+            if kind == "unconfirmed":
+                raise CommandDeliveryUnconfirmed(_sanitize_exc(exc)) from None
+            logger.debug(
+                "{app}: Search command to {path} not delivered ({exc}), retrying once in 2s",
+                app=self._app_name,
+                path=path,
+                exc=_sanitize_exc(exc),
+            )
+        await asyncio.sleep(2)
+        try:
+            response = await self._client.request("POST", path, json=json_data)
+            response.raise_for_status()
+            return response
+        except httpx.HTTPError as exc:
+            if _classify_command_error(exc) == "unconfirmed":
+                raise CommandDeliveryUnconfirmed(_sanitize_exc(exc)) from None
+            logger.warning(
+                "{app}: Retry failed for {path}: {exc}",
+                app=self._app_name,
+                path=path,
+                exc=_sanitize_exc(exc),
+            )
+            raise
 
     # ------------------------------------------------------------------
     # Non-paginated list fetching

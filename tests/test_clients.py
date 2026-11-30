@@ -1736,9 +1736,8 @@ async def test_post_unconfirmed_transport_error_sent_once(err: Exception) -> Non
     from triggarr.clients.base import CommandDeliveryUnconfirmed, _sanitize_exc
 
     client, calls = _script_client([err])
-    with patch("asyncio.sleep", new_callable=AsyncMock) as sleep_mock:
-        with pytest.raises(CommandDeliveryUnconfirmed) as ei:
-            await client.post("/api/v3/command", {"name": "X"})
+    with patch("asyncio.sleep", new_callable=AsyncMock) as sleep_mock, pytest.raises(CommandDeliveryUnconfirmed) as ei:
+        await client.post("/api/v3/command", {"name": "X"})
     assert len(calls) == 1
     sleep_mock.assert_not_awaited()
     assert ei.value.reason == _sanitize_exc(err)
@@ -1749,9 +1748,8 @@ async def test_post_unconfirmed_gateway_status_sent_once(status: int) -> None:
     from triggarr.clients.base import CommandDeliveryUnconfirmed
 
     client, calls = _script_client([status])
-    with patch("asyncio.sleep", new_callable=AsyncMock) as sleep_mock:
-        with pytest.raises(CommandDeliveryUnconfirmed) as ei:
-            await client.post("/api/v3/command", {})
+    with patch("asyncio.sleep", new_callable=AsyncMock) as sleep_mock, pytest.raises(CommandDeliveryUnconfirmed) as ei:
+        await client.post("/api/v3/command", {})
     assert len(calls) == 1
     sleep_mock.assert_not_awaited()
     assert ei.value.reason == f"HTTP {status}"
@@ -1760,9 +1758,8 @@ async def test_post_unconfirmed_gateway_status_sent_once(status: int) -> None:
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 409, 422, 429])
 async def test_post_rejected_4xx_fails_without_retry(status: int) -> None:
     client, calls = _script_client([status])
-    with patch("asyncio.sleep", new_callable=AsyncMock) as sleep_mock:
-        with pytest.raises(httpx.HTTPStatusError):
-            await client.post("/api/v3/command", {})
+    with patch("asyncio.sleep", new_callable=AsyncMock) as sleep_mock, pytest.raises(httpx.HTTPStatusError):
+        await client.post("/api/v3/command", {})
     assert len(calls) == 1
     sleep_mock.assert_not_awaited()
 
@@ -1771,9 +1768,8 @@ async def test_post_retry_never_sent_then_may_have_reached_is_unconfirmed() -> N
     from triggarr.clients.base import CommandDeliveryUnconfirmed
 
     client, calls = _script_client([httpx.ConnectError("x"), httpx.ReadTimeout("x")])
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        with pytest.raises(CommandDeliveryUnconfirmed):
-            await client.post("/api/v3/command", {})
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(CommandDeliveryUnconfirmed):
+        await client.post("/api/v3/command", {})
     assert len(calls) == 2
 
 
@@ -1781,9 +1777,8 @@ async def test_post_retry_never_sent_then_gateway_is_unconfirmed() -> None:
     from triggarr.clients.base import CommandDeliveryUnconfirmed
 
     client, calls = _script_client([httpx.ConnectTimeout("x"), 504])
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        with pytest.raises(CommandDeliveryUnconfirmed):
-            await client.post("/api/v3/command", {})
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(CommandDeliveryUnconfirmed):
+        await client.post("/api/v3/command", {})
     assert len(calls) == 2
 
 
@@ -1792,9 +1787,8 @@ async def test_post_retry_5xx_then_may_have_reached_is_unconfirmed(steps: list) 
     from triggarr.clients.base import CommandDeliveryUnconfirmed
 
     client, calls = _script_client(steps)
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        with pytest.raises(CommandDeliveryUnconfirmed):
-            await client.post("/api/v3/command", {})
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(CommandDeliveryUnconfirmed):
+        await client.post("/api/v3/command", {})
     assert len(calls) == 2
 
 
@@ -1802,9 +1796,8 @@ async def test_post_unconfirmed_exception_has_no_cause_or_context_leak() -> None
     from triggarr.clients.base import CommandDeliveryUnconfirmed
 
     client, _ = _script_client([httpx.ReadTimeout(_SECRET_MSG)])
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        with pytest.raises(CommandDeliveryUnconfirmed) as ei:
-            await client.post("/api/v3/command", {})
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(CommandDeliveryUnconfirmed) as ei:
+        await client.post("/api/v3/command", {})
     assert ei.value.__cause__ is None
     assert ei.value.__suppress_context__ is True
     assert "SECRETKEY123" not in str(ei.value)
@@ -1857,9 +1850,8 @@ async def test_search_commands_use_delivery_aware_post(cls: type, call: typing.C
     from triggarr.clients.base import CommandDeliveryUnconfirmed
 
     client, calls = _script_client([httpx.ReadTimeout("x")], cls)
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        with pytest.raises(CommandDeliveryUnconfirmed):
-            await call(client)
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(CommandDeliveryUnconfirmed):
+        await call(client)
     assert len(calls) == 1
 
 
@@ -1882,18 +1874,16 @@ async def test_post_retry_when_request_never_left(err: Exception) -> None:
 
 async def test_post_retry_never_sent_twice_fails() -> None:
     client, calls = _script_client([httpx.ConnectError("x"), httpx.ConnectError("x")])
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        with pytest.raises(httpx.ConnectError):
-            await client.post("/api/v3/command", {})
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(httpx.ConnectError):
+        await client.post("/api/v3/command", {})
     assert len(calls) == 2
 
 
 @pytest.mark.parametrize("status", [503, 400])
 async def test_post_retry_never_sent_then_error_reply_fails(status: int) -> None:
     client, calls = _script_client([httpx.ConnectError("x"), status])
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        with pytest.raises(httpx.HTTPStatusError):
-            await client.post("/api/v3/command", {})
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(httpx.HTTPStatusError):
+        await client.post("/api/v3/command", {})
     assert len(calls) == 2
 
 
@@ -1910,25 +1900,22 @@ async def test_post_retry_5xx_then_success(status: int) -> None:
 @pytest.mark.parametrize("steps", [[500, 500], [500, 404]], ids=["500-500", "500-404"])
 async def test_post_retry_5xx_twice_fails(steps: list) -> None:
     client, calls = _script_client(steps)
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        with pytest.raises(httpx.HTTPStatusError):
-            await client.post("/api/v3/command", {})
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(httpx.HTTPStatusError):
+        await client.post("/api/v3/command", {})
     assert len(calls) == 2
 
 
 async def test_post_retry_5xx_then_never_sent_fails() -> None:
     client, calls = _script_client([500, httpx.ConnectError("x")])
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        with pytest.raises(httpx.ConnectError):
-            await client.post("/api/v3/command", {})
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(httpx.ConnectError):
+        await client.post("/api/v3/command", {})
     assert len(calls) == 2
 
 
 async def test_post_never_makes_a_third_request() -> None:
     client, calls = _script_client([httpx.ConnectError("x")])
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        with pytest.raises(httpx.ConnectError):
-            await client.post("/api/v3/command", {})
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(httpx.ConnectError):
+        await client.post("/api/v3/command", {})
     assert len(calls) == 2
 
 
@@ -1960,16 +1947,14 @@ async def test_get_retry_unchanged_on_gateway_and_4xx() -> None:
     assert len(calls) == 2
 
     client, calls = _script_client([404, 404])
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        with pytest.raises(httpx.HTTPStatusError):
-            await client.get("/x")
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(httpx.HTTPStatusError):
+        await client.get("/x")
     assert len(calls) == 2
 
 
 @pytest.mark.parametrize("err", _UNCONFIRMED_ERRORS, ids=lambda e: type(e).__name__)
 async def test_get_never_raises_command_delivery_unconfirmed(err: Exception) -> None:
     client, calls = _script_client([err])
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        with pytest.raises(type(err)):
-            await client.get("/x")
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(type(err)):
+        await client.get("/x")
     assert len(calls) == 2
