@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: "Phase 91 in review — PR being prepared"
-stopped_at: "Phase 91 executed (7/7 plans), reviewed (final round clean under the stopping rule), verified and UAT passed (2/2); DELIV-04 reworded to owner decision D-18 (2026-11-30); milestone audit gaps_found (Phase 92 not started); branch being pushed for the phase PR"
-last_updated: "2026-11-30T21:00:00.000Z"
+status: "Phase 91 in review — PR #68 open, owner acceptance pending"
+stopped_at: "Phase 91 executed (7/7 plans), reviewed (final round clean under the stopping rule), verified and UAT passed (2/2); DELIV-04 reworded to owner decision D-18 (2026-11-30); milestone audit gaps_found (Phase 92 not started); PR #68 open (head 0df7c270); doc follow-ups on branch phase-92-built-image-recovery-demonstration"
+last_updated: "2026-11-30T21:45:00.000Z"
 last_activity: 2026-11-30 -- v2.14 milestone audit (gaps_found); DELIV-04 reworded; planning records corrected
 progress:
   total_phases: 6
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-15)
 
 Phase: 91 (search-command-delivery-confidence) — IN REVIEW
 Plan: 7 of 7 executed
-Status: Phase 91 in review — PR being prepared. All 7 plans executed; phase-end review ran BM + paired Codex + required vibe-check (high risk) over 5 checkpoints with 4 owner-directed fix rounds; final round (3d947ce0) clean under the owner's stopping rule. Verification `human_needed` (91-VERIFICATION.md): 7/7 DELIV requirements satisfied in code; both UI items passed in UAT (91-UAT.md, 2/2). DELIV-04 and roadmap criterion 3 reworded to owner decision D-18 on 2026-11-30. Milestone audit 2026-11-30 (`.planning/v2.14-MILESTONE-AUDIT.md`): gaps_found, because Phase 92 has not started; integration across Phases 87-91 connected. v2.14 stays open until Phase 92 is verified and a re-run audit passes.
+Status: Phase 91 in review — PR #68 open, owner acceptance pending (head `0df7c270`: BM follow-up review, Codex complete with no findings). All 7 plans executed; phase-end review ran BM + paired Codex + required vibe-check (high risk) over 5 checkpoints with 4 owner-directed fix rounds; final round (3d947ce0) clean under the owner's stopping rule. Verification `human_needed` (91-VERIFICATION.md): 7/7 DELIV requirements satisfied in code; both UI items passed in UAT (91-UAT.md, 2/2). DELIV-04 and roadmap criterion 3 reworded to owner decision D-18 on 2026-11-30. Milestone audit 2026-11-30 (`.planning/v2.14-MILESTONE-AUDIT.md`): gaps_found, because Phase 92 has not started; integration across Phases 87-91 connected. v2.14 stays open until Phase 92 is verified and a re-run audit passes.
 Last activity: 2026-11-30 -- v2.14 milestone audit (gaps_found); DELIV-04 reworded; planning records corrected
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.
@@ -182,7 +182,7 @@ Resume file: none
 
 ## Operator Next Steps
 
-- Push Phase 91 and open its PR (branch `phase-91-search-command-delivery-confidence`, cut from main at `80665224`); it also carries the held Phase 90 closeout records and the v2.14 milestone audit
+- PR #68 (Phase 91) open: owner exact-commit acceptance, then merge on owner instruction. Branch `phase-92-built-image-recovery-demonstration` (cut from PR #68's head) carries the two documentation follow-ups from PR #68's review (DELIV-04 bullet rendering, README counter list)
 - Complete Phase 90's validation (`/bm:validate-phase 90`; 90-VALIDATION.md is still a draft)
 - Then Phase 92 (built-image recovery demonstration): discuss, plan, execute; re-run `/bm:audit-milestone` after it is verified
 - Backlog from the F2 fix: validate instance names when the config loads (empty and line-break names) -- see backlog/MAINTENANCE.md

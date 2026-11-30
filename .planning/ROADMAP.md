@@ -341,6 +341,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) Â
      - If any command was confirmed accepted, reset the counter.
      - If none was confirmed accepted, advance the counter if there were confirmed command failures (including explicit rejections such as HTTP 400), server-error responses (5xx), or confirmed queue configuration/data failures.
      - Otherwise, leave the counter unchanged.
+
      Timeouts and dropped connections alone remain neutral. Cycles without unconfirmed commands retain existing behavior.
   4. The instance card shows how many commands in the last cycle were unconfirmed.
   5. An item whose search command was unconfirmed counts as attempted for queue ordering, and the documentation states plainly that a duplicate search is made unlikely (not impossible) and that an unconfirmed command may or may not have run.
@@ -401,7 +402,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) Â
 | 88. Bounded Upgrade Backups & Telemetry Regression | 2/2 | Complete (merged PR #63) | 2026-11-17 |
 | 89. Startup & Shutdown Resource Cleanup | 2/2 | Complete (merged PR #64) | 2026-11-19 |
 | 90. Removed-Instance Pending-Search Lifecycle | 8/8 | Complete (merged PR #65; UAT fix F2 merged PR #67) | 2026-11-30 |
-| 91. Search-Command Delivery Confidence | 7/7 | In review; verification and UAT passed, PR pending | - |
+| 91. Search-Command Delivery Confidence | 7/7 | In review; verification and UAT passed, PR #68 open | - |
 | 92. Built-Image Recovery Demonstration | TBD | Not started | - |
 
 ## Next milestone: Authentication Safety & Responsiveness
