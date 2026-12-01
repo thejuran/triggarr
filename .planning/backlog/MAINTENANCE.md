@@ -476,3 +476,22 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   bad content. Not reachable for an existing file opened for reading.
 - **BM IN-03: the in-app changelog renders bullet lines only**, so a plain paragraph such as
   the v2.14.0 "There is no v2.13.0" note shows on GitHub but not in the app. Accepted.
+
+### Phase 93 review follow-up for Phase 94 (SA-01; owner decision 2026-12-01)
+
+- **SA-01: a login whose client already disconnected still waits for a hash slot and runs a
+  full password check** (`triggarr/web/routes.py` login handler, `triggarr/auth.py`
+  `_HashSlots`). Phase 94 follow-up: abort a disconnected request while it is still queued
+  for a slot, and still count it as a failed attempt (the attempt reservation is kept). Plan
+  it with the Phase 94 Basic-auth limiter work, which reuses the same reservation helper.
+
+### Phase 93 final review leftovers (93-REVIEW-FIX2.md, Info; stopping rule: only critical/warning fixed in-phase)
+
+- **IN-01: disconnect-watch `aclose()` returns before the cancelled watch task ends** when the
+  request handler itself is cancelled (`triggarr/web/disconnect.py`, after `2115e298`). Harmless
+  today because Starlette's `receive` stops promptly on cancel; if a future `receive` were slow,
+  a late watch failure would go uncollected and asyncio would log its full traceback. Fix: correct
+  the docstring and optionally add a done-callback that collects the late result. Not scheduled.
+- **IN-02: no test pins that `aclose()` still surfaces a non-cancellation watch failure** (the
+  `self._task.result()` line). Add a test where `receive()` raises a custom `BaseException`.
+  Not scheduled.

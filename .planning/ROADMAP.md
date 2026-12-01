@@ -311,6 +311,8 @@ Notes: the reservation helper is built reusable here so Phase 94 can apply it to
 
 Plan shape: a reproduce plan first (characterization tests and the verdict table, no production edits), then a fix plan covering reproduced items only. Built regardless of the verdicts, because they are owner decisions: the `Sec-Fetch-Site` rule (D-03, BNDRY-02), the Basic-auth limit (D-01, RLIM-02) and wrong-username counting with documented timing (D-02, RLIM-03). Items that do not reproduce are recorded as ruled out with their evidence. If the review finds an active credential exposure or exploitable bypass, its fix is pulled forward into its own early plan.
 
+Follow-up from the Phase 93 review (owner decision 2026-12-01, item SA-01): abort a login request whose client has disconnected while it is still queued for a hash slot, still counting it as a failed attempt. Details in `.planning/backlog/MAINTENANCE.md`. This is a follow-up note and does not change the committed scope above.
+
 ### Phase 95: Compatibility Verification
 
 **Goal**: Every supported way of reaching and signing in to Triggarr still works on the built image after this milestone's changes, and the owner's production deployment is checked live after merge as one real-world sample.
