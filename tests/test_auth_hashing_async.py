@@ -286,6 +286,33 @@ async def test_cancel_waiting_hash_holds_no_slot(monkeypatch):
     assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
 
 
+async def test_cancel_right_after_first_checkpoint_does_not_leak_slots():
+    limiter = auth_mod._get_hash_limiter()
+    for _ in range(2):
+        task = asyncio.create_task(auth_mod._run_bounded(lambda: 1))
+        await asyncio.sleep(0)
+        await _cancel_and_wait(task)
+    assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
+    assert limiter.statistics().tasks_waiting == 0
+    assert await asyncio.wait_for(auth_mod.verify_password_async(_PASSWORD, _HASH), timeout=10) is True
+    assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
+
+
+async def test_cancel_after_slot_handed_to_waiter_passes_it_on():
+    limiter = auth_mod._get_hash_limiter()
+    await limiter.acquire()
+    await limiter.acquire()
+    waiter = asyncio.create_task(limiter.acquire())
+    await asyncio.sleep(0)
+    assert limiter.statistics().tasks_waiting == 1
+    limiter.release()  # hands the freed slot to the waiter before it resumes
+    await _cancel_and_wait(waiter)
+    assert limiter.borrowed_tokens == 1
+    assert limiter.statistics().tasks_waiting == 0
+    limiter.release()
+    assert limiter.borrowed_tokens == 0
+
+
 def _failing_hashpw(monkeypatch) -> tuple[threading.Event, threading.Event]:
     started = threading.Event()
     proceed = threading.Event()
