@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
 status: executing
-stopped_at: "Completed 94-03-PLAN.md (cookie flags pinned; R1b, R8, R9 reproduced); next 94-04"
-last_updated: "2026-12-01T20:30:00.000Z"
-last_activity: 2026-12-01 -- Completed 94-03 (cookie flags pinned; R1b, R8, R9 reproduced as strict xfail)
+stopped_at: "Completed 94-04-PLAN.md (three-engine browser evidence; required browser-boundary CI job); next 94-05"
+last_updated: "2026-12-01T20:40:00.000Z"
+last_activity: 2026-12-01 -- Completed 94-04 (Chromium, Firefox and WebKit evidence for R1, R1b, R5, R6a; required browser-boundary CI job)
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 17
-  completed_plans: 8
+  completed_plans: 9
   percent: 0
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 ## Current Position
 
 Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTING
-Plan: 3 of 12 executed (94-01, 94-02 and 94-03 done)
+Plan: 4 of 12 executed (94-01, 94-02, 94-03 and 94-04 done)
 Status: Executing Phase 94
-Last activity: 2026-12-01 -- Completed 94-02 (public-route pin; R2b, R7, R6b, R6c reproduced as strict xfail)
+Last activity: 2026-12-01 -- Completed 94-04 (three-engine browser evidence; required browser-boundary CI job)
 
 ### v2.15 milestone shape
 
@@ -122,6 +122,7 @@ Full decision log in PROJECT.md Key Decisions table. v2.12 phasing decisions are
 - [Phase 88-02]: No code change to `triggarr/` and no new dependency (D-01); the telemetry regression test drives FastAPI's real ASGI lifespan via `TestClient` (not `async with lifespan_fn(app):`, which never reaches FastAPI's own telemetry wrapper), with an uncommitted negative control proving it would catch a regression (Run 1 FAIL, Run 2 PASS, recorded in 88-02-SUMMARY.md).
 - [Phase 91-05]: Search-command POST retries only never-sent errors (fixed allowlist); may-have-reached errors and 502/504 raise CommandDeliveryUnconfirmed; GET retry unchanged
 - [Phase 94]: 94-01: R4c limiter eviction reproduced in trusted-proxy config (F3); verdict deferred to 94-05
+- [Phase 94]: 94-04: browser-boundary is a required CI job; all three engines ran locally with strict identical assertions (no ENGINE_DEVIATIONS, ENGINES_WITHOUT_CI_EVIDENCE empty); first GitHub run happens on the phase PR
 
 ### Pending Todos
 
@@ -201,7 +202,7 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 ## Session Continuity
 
 Last session: 2026-12-01T20:07:20.211Z
-Stopped at: Completed 94-03-PLAN.md; next 94-04
+Stopped at: Completed 94-04-PLAN.md; next 94-05
 Resume file: .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-CONTEXT.md
 
 ## Operator Next Steps
