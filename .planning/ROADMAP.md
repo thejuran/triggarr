@@ -240,8 +240,8 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) Â
 - [x] **Phase 88: Bounded Upgrade Backups & Telemetry Regression** (merged 2026-11-17, PR #63) - Pre-upgrade backups stay capped through a crash loop, and a permanent test pins the telemetry-variable fix
 - [x] **Phase 89: Startup & Shutdown Resource Cleanup** (merged 2026-11-19 UTC, PR #64) - A partial startup closes what it opened, and one failed client close never blocks the rest from closing
 - [x] **Phase 90: Removed-Instance Pending-Search Lifecycle** (merged 2026-11-29, PR #65; UAT fix F2 merged 2026-11-30, PR #67) - A removed Sonarr, Radarr or Lidarr instance's leftover pending searches get a defined "Instance removed" outcome, never credited to a reused name
-- [ ] **Phase 91: Search-Command Delivery Confidence** - A timed-out search command is never blindly resent, and an unconfirmed outcome is tracked honestly instead of silently passing or failing
-- [ ] **Phase 92: Built-Image Recovery Demonstration** - CI proves on the real built image that state-file corruption and repeated failed upgrades both recover correctly
+- [x] **Phase 91: Search-Command Delivery Confidence** - A timed-out search command is never blindly resent, and an unconfirmed outcome is tracked honestly instead of silently passing or failing
+- [x] **Phase 92: Built-Image Recovery Demonstration** - CI proves on the real built image that state-file corruption and repeated failed upgrades both recover correctly
 
 **Done when:** targeted write-failure, malformed-state, partial-startup, shutdown and response-loss regressions pass with the existing suite, and an isolated built-image smoke test demonstrates restart/recovery behavior. Residual delivery limitations are recorded explicitly; exactly-once behavior is not claimed without evidence.
 
@@ -414,8 +414,8 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) Â
 | 88. Bounded Upgrade Backups & Telemetry Regression | 2/2 | Complete (merged PR #63) | 2026-11-17 |
 | 89. Startup & Shutdown Resource Cleanup | 2/2 | Complete (merged PR #64) | 2026-11-19 |
 | 90. Removed-Instance Pending-Search Lifecycle | 8/8 | Complete (merged PR #65; UAT fix F2 merged PR #67) | 2026-11-30 |
-| 91. Search-Command Delivery Confidence | 7/7 | In review; verification and UAT passed, PR #68 open | - |
-| 92. Built-Image Recovery Demonstration | 4/4 | In review | - |
+| 91. Search-Command Delivery Confidence | 7/7 | Complete (merged PR #68) | 2026-12-01 |
+| 92. Built-Image Recovery Demonstration | 4/4 | Complete (merged PR #69; image-smoke F/G green on main) | 2026-12-01 |
 
 ## Next milestone: Authentication Safety & Responsiveness
 

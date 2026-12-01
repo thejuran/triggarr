@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: "Phase 92 in review — PR #69 fix round 2 (Greptile P2: step F state-rewrite wait) pushed; its head needs BM + Codex + vibe-check + CI before owner acceptance. Phase 91 in review — PR #68 open, owner acceptance pending"
-stopped_at: "PR #69: fix round 1 (915d395d, container leak) reviewed clean at b8f3655f; the acceptance gate then blocked on Greptile 4747168825 (gate accepts only fixed/false-positive), so the owner chose to fix it: bd26d866 raises step F's state-rewrite wait to 150 s with a pinning test. The b8f3655f evidence commit (83ecb326, written as held) rides in this push. Next: BM + Codex + vibe-check + CI on the new head, register entries, re-run acceptance, owner approval. Phase 91 PR #68 open (head 03a0246b), owner acceptance pending"
-last_updated: "2026-12-01T01:10:00.000Z"
-last_activity: 2026-11-30 -- PR #69 fix round 2 (Greptile P2) committed
+status: "v2.14 Phases 87-92 all merged and verified (Phase 91 PR #68, Phase 92 PR #69, 2026-12-01); milestone audit re-run: tech_debt only, 24/24 requirements; milestone closeout next"
+stopped_at: "PR #68 (Phase 91, 31be9871) and PR #69 (Phase 92, 98bed220) merged 2026-12-01; main CI green including image-smoke steps F/G. Milestone audit re-run 24/24 requirements, status tech_debt; Phase 92 validated (nyquist compliant). Next: /bm:complete-milestone v2.14. Held local planning commits ride with the next substantive push"
+last_updated: "2026-12-01T02:30:00.000Z"
+last_activity: 2026-12-01 -- milestone audit re-run (tech_debt), Phase 92 validated, planning records corrected for the PR #68/#69 merges
 progress:
   total_phases: 6
-  completed_phases: 4
+  completed_phases: 6
   total_plans: 26
   completed_plans: 26
-  percent: 67
+  percent: 100
 ---
 
 # Project State
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-15)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** Phase 92: built-image-recovery-demonstration
+**Current focus:** v2.14 milestone closeout (`/bm:complete-milestone v2.14`); all six phases merged
 
 > **Releases:** latest release v2.12.1 (2026-11-15, tag on `3cede40`, PR #60): security updates, the Refresh-counts and card-label fixes, lockfile-installed image dependencies. Production runs `main` at `80665224` since 2026-11-30 (PR #67; Phases 87-90 included); the compose service tracks the `:main` tag. The latest tagged release is still v2.12.1. v2.13 closed as a milestone on 2026-11-14; its work shipped to users in v2.12.1, there is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-11-15)
 
 ## Current Position
 
-Phase: 92 (built-image-recovery-demonstration) — IN REVIEW
+Phase: 92 (built-image-recovery-demonstration) — MERGED (PR #69, `98bed220`, 2026-12-01)
 Plan: 4 of 4 executed
-Status: Phase 92 in review — PR #69 (targets main; its diff includes Phase 91 until PR #68 merges). Fix round 1 (`915d395d`) fixed the step G / start-helper container leak and was reviewed clean at `b8f3655f` (BM, Codex, vibe-check, CI). The acceptance gate then blocked on Greptile 4747168825, which it accepts only as fixed or false positive, so the owner chose to fix it: fix round 2 (`bd26d866`) raises step F's state-rewrite wait to 150 s with a pinning test. The new head needs its own BM + Codex + vibe-check + CI, register entries and a fresh acceptance attempt before owner approval. Remaining non-blocking items are in `.planning/backlog/MAINTENANCE.md`; 92-HUMAN-UAT resolved (CI pass; Recipe 1 skipped by owner). The commit `83ecb326` was written as held but rides in this push. Phase 91 remains in review — PR #68 open (head `03a0246b`), owner acceptance pending; milestone audit gaps_found until Phase 92 is verified.
-Last activity: 2026-11-30 -- Phase 92 reviewed (4 rounds) and verified (human_needed)
+Status: All v2.14 phases (87-92) merged and verified. Phase 91 merged as PR #68 (`31be9871`) and Phase 92 as PR #69 (`98bed220`), both on 2026-12-01 after owner acceptance. The post-merge `main` CI run 46552783129 is green, and its `image-smoke` job shows steps F and G passing on the built image (SMOKE-01/02). The milestone audit re-run (`.planning/v2.14-MILESTONE-AUDIT.md`) scores 24/24 requirements, 6/6 phases, 6/6 integration seams, status tech_debt with no blockers; `/bm:validate-phase 92` found 0 gaps and Phase 92 is now nyquist-compliant. Remaining items are planning/backlog tech debt listed in the audit. Next: milestone closeout. Local planning commits `abf62a2e`, `4ebd9d49`, `6b7a2d44` and this record update are held and ride with the next substantive push (no docs-only PRs).
+Last activity: 2026-12-01 -- milestone audit re-run, Phase 92 validated, planning records corrected
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.
 
@@ -177,15 +177,15 @@ Items acknowledged and deferred at milestone close on 2026-11-14:
 ## Session Continuity
 
 Last session: 2026-11-30T04:44:51.302Z
-Stopped at: Phase 90 complete; PR #67 merged and deployed, production UAT re-test passed
+Stopped at: All v2.14 phases merged (PR #68, PR #69 on 2026-12-01); milestone audit tech_debt; milestone closeout next
 Resume file: none
 
 ## Operator Next Steps
 
-- PR #68 (Phase 91) open: owner exact-commit acceptance, then merge on owner instruction. Branch `phase-92-built-image-recovery-demonstration` (cut from PR #68's head) carries the two documentation follow-ups from PR #68's review (DELIV-04 bullet rendering, README counter list)
-- Phase 92 (built-image recovery demonstration): context gathered (92-CONTEXT.md); next `/bm:plan-phase 92`, then execute; re-run `/bm:audit-milestone` after it is verified
+- Close the v2.14 milestone: `/bm:complete-milestone v2.14` (audit status tech_debt, no blockers; accept or schedule the debt listed in `.planning/v2.14-MILESTONE-AUDIT.md`)
+- Release planning for Phases 87-92 (planned v2.14.0): review open Dependabot alerts/PRs first; write the Phase 90 one-time "Instance removed" relabel release note (material in 90-08-SUMMARY.md)
 - Backlog from the F2 fix: validate instance names when the config loads (empty and line-break names) -- see backlog/MAINTENANCE.md
-- Production runs v2.12.1 (deployed and walked through 2026-11-15). The production compose service tracks the `:main` tag on purpose (owner, 2026-11-15: "main is fine"), so a later recreate after a merge to main runs main, not the last release. The held branch `planning/post-v2.12.1` is pushed with the next substantive push, not on its own (no docs-only PRs)
+- The latest release is v2.12.1 (deployed and walked through 2026-11-15); production runs `main` at `80665224` since 2026-11-30 (whether the NAS has been recreated on the `98bed220` `:main` image has not been checked). The production compose service tracks the `:main` tag on purpose (owner, 2026-11-15: "main is fine"), so a later recreate after a merge to main runs main, not the last release. The held branch `planning/post-v2.12.1` is pushed with the next substantive push, not on its own (no docs-only PRs)
 - Decide BM SA-01 (pin the uv version CI installs) -- see backlog/MAINTENANCE.md. SA-12 is in v2.14 scope in reduced form (startup is not affected; regression check plus an "unsupported" note)
 - Release follow-ups from v2.12.1: remove the temporary `zlib1g` Dockerfile step once the base image carries the fix; update the `idna` text in docs/ci-negative-demonstrations.md; add the "superseded by PILOT-03" note to the blueprint -- see backlog/MAINTENANCE.md and Deferred Items
 - Follow-up carried from v2.12: "Refresh counts" vs scheduled cycles on a malformed record -- owner decided 2026-10-30 to align (skip per record); delivered as a Phase 86 pilot PR (86-CONTEXT D-02)
