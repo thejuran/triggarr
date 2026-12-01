@@ -546,3 +546,48 @@ def test_rate_limit_check_and_record_match_existing_rules(monkeypatch):
     _set_clock(monkeypatch, 1301.0)
     assert limiter.check(_IP) == (False, 0)
     assert _IP not in limiter.failures
+
+
+def test_reserve_attempt_shares_state_with_existing_rate_limit_helpers():
+    import triggarr.web.routes as routes_mod
+
+    reservation, retry_after = routes_mod._reserve_attempt(_IP)
+    assert reservation is not None
+    assert retry_after == 0
+    assert len(routes_mod._login_failures[_IP]) == 1
+    for _ in range(9):
+        routes_mod._record_failure(_IP)
+    assert routes_mod._check_rate_limit(_IP)[0] is True
+    refused, retry_after = routes_mod._reserve_attempt(_IP)
+    assert refused is None
+    assert retry_after > 0
+
+
+def test_release_attempt_frees_only_its_own_unit_in_login_state():
+    import triggarr.web.routes as routes_mod
+
+    for _ in range(9):
+        routes_mod._record_failure(_IP)
+    reservation, _retry = routes_mod._reserve_attempt(_IP)
+    assert reservation is not None
+    routes_mod._release_attempt(reservation)
+    assert len(routes_mod._login_failures[_IP]) == 9
+    assert routes_mod._check_rate_limit(_IP)[0] is False
+
+
+def test_reset_rate_limiter_clears_reservations():
+    import triggarr.web.routes as routes_mod
+
+    for _ in range(10):
+        assert routes_mod._reserve_attempt(_IP)[0] is not None
+    routes_mod._reset_rate_limiter()
+    assert routes_mod._login_failures == {}
+    assert routes_mod._reserve_attempt(_IP)[0] is not None
+
+
+def test_login_failures_is_the_limiter_state():
+    import triggarr.web.routes as routes_mod
+
+    assert routes_mod._login_failures is routes_mod._login_limiter.failures
+    limiter = routes_mod._login_limiter
+    assert (limiter.max_attempts, limiter.window_seconds, limiter.max_tracked_ips) == (10, 300, 10000)
