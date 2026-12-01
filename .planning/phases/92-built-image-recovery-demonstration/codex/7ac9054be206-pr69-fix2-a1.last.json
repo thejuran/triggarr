@@ -1,0 +1,283 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "7ac9054be2062ec75956ff5bafe8faa2dc47e4e2",
+  "inspected_base_sha": "80665224a03eb288083bb317669fd15b94abf3c0",
+  "pr_url": "https://github.com/thejuran/triggarr/pull/69",
+  "scope": "Whole PR #69, including Phase 91 delivery changes, Phase 92 recovery demonstrations, tests, and all 11 changed phase plans, with the requested exclusions.",
+  "verdict": "findings",
+  "summary": "Two medium-severity findings remain in executable Phase 92 plans: following their instructions would restore container-cleanup and recovery-timeout regressions already fixed in the implementation. In-memory mutations reproduced both regression-test failures. No additional actionable runtime defect was identified. The focused outcome suite passed 177 tests; harness evidence reports 4086 passed and 1 skipped at the requested head.",
+  "coverage": [
+    "Inspected all 41 files in the requested non-markdown scope and all 11 changed PLAN.md files.",
+    "Reviewed POST delivery classification, retries, malformed responses, queue consumption, delivery persistence, and outcome aggregation.",
+    "Traced tracking attribution and instance ownership, pending-search retirement, scheduler locking, and manual-search/removal callers.",
+    "Reviewed activity, app-card, cycle-grade, and history rendering against persisted delivery states.",
+    "Reviewed state recovery, migration failure, backup retention, staged database fixture, Docker resource cleanup, timeout budgets, and negative-demonstration artifacts.",
+    "Reviewed all changed tests and their assertions, README and demonstration documentation, and relevant unchanged CI policy.",
+    "Confirmed HEAD before review and again afterward; confirmed the base object exists.",
+    "Inspected harness pytest evidence and ran 177 outcome tests locally.",
+    "Verified the two plan-induced regressions through in-memory mutations without changing files."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    ".planning/**/*.md except the explicitly included changed *-PLAN.md files",
+    "Files outside the working copy",
+    "Unrelated repository code beyond relevant callers and surrounding implementation"
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "First command; identify inspected head."
+    },
+    {
+      "command": "git cat-file -e 80665224a03eb288083bb317669fd15b94abf3c0",
+      "exit_code": 0,
+      "purpose": "Confirm base object exists."
+    },
+    {
+      "command": "git diff --stat 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory review scope."
+    },
+    {
+      "command": "git diff --name-only 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inventory changed executable plans."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- triggarr/clients/base.py triggarr/db.py triggarr/state.py triggarr/tracking.py",
+      "exit_code": 0,
+      "purpose": "Review client, persistence, state, and tracking changes."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- triggarr/search triggarr/templates",
+      "exit_code": 0,
+      "purpose": "Review search and presentation changes; truncated portions were read separately."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- triggarr/search/outcome.py",
+      "exit_code": 0,
+      "purpose": "Inspect complete outcome diff."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- tests/harness/stack.py tests/harness/fixtures/stage_v9_blocked_db.py",
+      "exit_code": 0,
+      "purpose": "Review Docker helpers and migration fixture."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- tests/harness/image_smoke.py README.md docs/ci-negative-demonstrations.md",
+      "exit_code": 0,
+      "purpose": "Review built-image recovery checks and documentation."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- tests/test_clients.py tests/test_delivery_client_path.py",
+      "exit_code": 0,
+      "purpose": "Review delivery client tests; truncated content was read separately."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Review plan changes; large output was supplemented by individual file reads."
+    },
+    {
+      "command": "wc -l .planning/phases/91-search-command-delivery-confidence/*-PLAN.md .planning/phases/92-built-image-recovery-demonstration/*-PLAN.md; ls -d .venv; sed -n '1,160p' tests/harness/stack.py; sed -n '570,700p' tests/harness/image_smoke.py; sed -n '1,110p' tests/test_delivery_client_path.py",
+      "exit_code": 0,
+      "purpose": "Size plans, locate environment, and inspect surrounding harness and client-test code."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 91 plan 02."
+    },
+    {
+      "command": "rg -n 'async def search_|response.json|follow_redirects|post\\(' triggarr/clients; sed -n '120,310p' triggarr/tracking.py; sed -n '1250,1345p' triggarr/search/engine.py; sed -n '1,180p' .github/workflows/ci.yml",
+      "exit_code": 0,
+      "purpose": "Trace callers, tracking, dispatch, and CI policy."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 91 plan 03."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 91 plan 04."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- tests/test_image_smoke_recovery.py | sed -n '1,510p'",
+      "exit_code": 0,
+      "purpose": "Review recovery regression tests."
+    },
+    {
+      "command": "sed -n '505,1000p' tests/test_image_smoke_recovery.py",
+      "exit_code": 0,
+      "purpose": "Finish recovery-test inspection."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 91 plan 05."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 91 plan 06."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 91 plan 07."
+    },
+    {
+      "command": "cat .planning/phases/92-built-image-recovery-demonstration/92-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 92 plan 01."
+    },
+    {
+      "command": "cat .planning/phases/92-built-image-recovery-demonstration/92-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 92 plan 02."
+    },
+    {
+      "command": "cat .planning/phases/92-built-image-recovery-demonstration/92-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 92 plan 03."
+    },
+    {
+      "command": "sed -n '1,155p' .planning/phases/92-built-image-recovery-demonstration/92-04-PLAN.md; sed -n '175,260p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Complete individual plan reads alongside the plan diff."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- tests/test_ci_harness_stack.py tests/test_activity_rail.py tests/test_app_cards.py tests/test_docs_accuracy.py tests/test_queue_malformed_matrix.py",
+      "exit_code": 0,
+      "purpose": "Review helper, UI, documentation, and malformed-queue tests."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- tests/test_db.py tests/test_web.py",
+      "exit_code": 0,
+      "purpose": "Review persistence and web tests."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- tests/test_tracking.py tests/test_scheduler.py",
+      "exit_code": 0,
+      "purpose": "Review tracking and scheduler tests."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- tests/test_search.py",
+      "exit_code": 0,
+      "purpose": "Review search engine tests."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- tests/test_outcome.py; sed -n '160,177p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md; sed -n '112,150p' tests/test_delivery_client_path.py",
+      "exit_code": 0,
+      "purpose": "Review outcome tests and finish earlier truncated reads."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- triggarr/search/engine.py | tail -90; git diff 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- triggarr/search/scheduler.py | head -65; git diff --name-only 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- .planning ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Finish search diff and inventory included planning artifacts."
+    },
+    {
+      "command": "cat .planning/phases/92-built-image-recovery-demonstration/logs/fixed-control.log .planning/phases/92-built-image-recovery-demonstration/logs/postfix-fixed-control.log .planning/phases/92-built-image-recovery-demonstration/logs/manifest-diff-87.txt .planning/phases/92-built-image-recovery-demonstration/logs/manifest-diff-88.txt .planning/phases/92-built-image-recovery-demonstration/logs/prefix-87-values.log .planning/phases/92-built-image-recovery-demonstration/prefix-87-state.patch .planning/phases/92-built-image-recovery-demonstration/prefix-88-db.patch .planning/phases/92-built-image-recovery-demonstration/logs/prefix-87.log .planning/phases/92-built-image-recovery-demonstration/logs/postfix-prefix-87.log",
+      "exit_code": 0,
+      "purpose": "Inspect committed controls, mutations, and negative-demonstration evidence."
+    },
+    {
+      "command": "awk '{line=$0; gsub(/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9](\\.[0-9]+)?/, \"<time>\", line); if (!seen[line]++) print FILENAME \":\" FNR \":\" line} END {print \"TOTAL_LINES\", NR}' .planning/phases/92-built-image-recovery-demonstration/logs/prefix-88.log .planning/phases/92-built-image-recovery-demonstration/logs/postfix-prefix-88.log",
+      "exit_code": 0,
+      "purpose": "Inspect all distinct failed-upgrade log content while collapsing repeated timestamped lines."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -m pytest tests/test_outcome.py -q -p no:cacheprovider",
+      "exit_code": 1,
+      "purpose": "Attempt focused tests; pytest capture failed before collection because no writable temporary directory was available."
+    },
+    {
+      "command": "rg -n 'request_timeout|records.*after the run succeeds|_STATE_REWRITE_TIMEOUT = 30|record the returned name' triggarr/models/config.py tests/harness/fixtures/triggarr-ci.toml .planning/phases/92-built-image-recovery-demonstration/*-PLAN.md; sed -n '140,170p' triggarr/clients/base.py; sed -n '790,862p' triggarr/search/engine.py; sed -n '480,555p' triggarr/search/scheduler.py; sed -n '310,355p' triggarr/state.py; sed -n '130,175p' triggarr/db.py; sed -n '295,395p' triggarr/db.py",
+      "exit_code": 0,
+      "purpose": "Verify timeout budget, plan instructions, cycle persistence, and migration behavior."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -m pytest tests/test_outcome.py -q -s -p no:cacheprovider",
+      "exit_code": 0,
+      "purpose": "Run focused tests without disk-backed capture: 177 passed."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B - <<'PY'\nimport inspect\nimport pytest\nfrom tests import test_image_smoke_recovery as recovery\nfrom tests import test_ci_harness_stack as helpers\nfrom tests.harness import image_smoke, stack\nrecovery.test_state_rewrite_wait_covers_a_failed_first_search_cycle()\nprint(\"Current timeout: PASS\")\nimage_smoke._STATE_REWRITE_TIMEOUT = 30.0\ntry:\n    recovery.test_state_rewrite_wait_covers_a_failed_first_search_cycle()\nexcept AssertionError:\n    print(\"Plan 92-02 timeout: regression assertion FAILS as expected\")\nelse:\n    raise AssertionError(\"timeout mutation escaped\")\nwith pytest.MonkeyPatch.context() as mp:\n    helpers.test_start_helpers_record_the_container_before_a_failed_run(mp, \"start_triggarr_unpublished\")\nprint(\"Current container registration: PASS\")\nsource = inspect.getsource(stack.start_triggarr_unpublished)\nsource = source.replace('    session.record(\"container\", name)\\n    run_docker(args)', '    run_docker(args)\\n    session.record(\"container\", name)')\nexec(compile(source, \"<plan-92-01-in-memory>\", \"exec\"), stack.__dict__)\nwith pytest.MonkeyPatch.context() as mp:\n    try:\n        helpers.test_start_helpers_record_the_container_before_a_failed_run(mp, \"start_triggarr_unpublished\")\n    except AssertionError:\n        print(\"Plan 92-01 registration: regression assertion FAILS as expected\")\n    else:\n        raise AssertionError(\"registration mutation escaped\")\nPY",
+      "exit_code": 1,
+      "purpose": "Attempt in-memory reproduction; shell could not create its heredoc temporary file, so Python did not execute."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -c 'import inspect\nimport pytest\nfrom tests import test_image_smoke_recovery as recovery\nfrom tests import test_ci_harness_stack as helpers\nfrom tests.harness import image_smoke, stack\nrecovery.test_state_rewrite_wait_covers_a_failed_first_search_cycle()\nprint(\"Current timeout: PASS\")\nimage_smoke._STATE_REWRITE_TIMEOUT = 30.0\ntry:\n    recovery.test_state_rewrite_wait_covers_a_failed_first_search_cycle()\nexcept AssertionError:\n    print(\"Plan 92-02 timeout: regression assertion FAILS as expected\")\nelse:\n    raise AssertionError(\"timeout mutation escaped\")\nwith pytest.MonkeyPatch.context() as mp:\n    helpers.test_start_helpers_record_the_container_before_a_failed_run(mp, \"start_triggarr_unpublished\")\nprint(\"Current container registration: PASS\")\nsource = inspect.getsource(stack.start_triggarr_unpublished)\nsource = source.replace('\\''    session.record(\"container\", name)\\n    run_docker(args)'\\'', '\\''    run_docker(args)\\n    session.record(\"container\", name)'\\'')\nexec(compile(source, \"<plan-92-01-in-memory>\", \"exec\"), stack.__dict__)\nwith pytest.MonkeyPatch.context() as mp:\n    try:\n        helpers.test_start_helpers_record_the_container_before_a_failed_run(mp, \"start_triggarr_unpublished\")\n    except AssertionError:\n        print(\"Plan 92-01 registration: regression assertion FAILS as expected\")\n    else:\n        raise AssertionError(\"registration mutation escaped\")\n'",
+      "exit_code": 0,
+      "purpose": "Reproduce both plan-induced regressions in memory: current assertions passed, and both plan mutations failed the corresponding regression assertion."
+    },
+    {
+      "command": "rg -n 'search_lock|close_out_removed_instance_searches|close_out_orphaned_pending_searches|_run_one_cycle|async def search_now' triggarr/web/routes.py triggarr/search/scheduler.py; sed -n '680,805p' triggarr/tracking.py; sed -n '585,635p' triggarr/db.py; sed -n '1060,1100p' triggarr/db.py; sed -n '1185,1250p' triggarr/db.py; cat tests/harness/fixtures/triggarr-ci.toml; git status --short; git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Finish caller/concurrency tracing, inspect fixture configuration, and confirm unchanged head and working tree."
+    },
+    {
+      "command": "nl -ba .planning/phases/92-built-image-recovery-demonstration/92-01-PLAN.md | sed -n '122,134p'\nnl -ba .planning/phases/92-built-image-recovery-demonstration/92-02-PLAN.md | sed -n '152,166p'\nnl -ba .planning/phases/92-built-image-recovery-demonstration/92-03-PLAN.md | sed -n '210,221p'",
+      "exit_code": 0,
+      "purpose": "Confirm finding locations."
+    },
+    {
+      "command": "git diff --name-only 80665224a03eb288083bb317669fd15b94abf3c0..7ac9054be2062ec75956ff5bafe8faa2dc47e4e2 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'\nsed -n '158,162p' .planning/phases/92-built-image-recovery-demonstration/92-02-PLAN.md\nrg -n '_STATE_REWRITE_TIMEOUT|test_state_rewrite_wait_covers|test_start_helpers_record|test_step_g_removes' tests/harness/image_smoke.py tests/test_image_smoke_recovery.py tests/test_ci_harness_stack.py",
+      "exit_code": 0,
+      "purpose": "Final scope reconciliation and confirmation of timeout and regression-test references."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "medium",
+      "title": "Executable plans restore registration after a potentially failing Docker start",
+      "file": ".planning/phases/92-built-image-recovery-demonstration/92-01-PLAN.md",
+      "line_start": 130,
+      "line_end": 130,
+      "trigger": "An executor follows the Phase 92 plans, then docker run creates a container but fails to start it.",
+      "execution_path": "92-01 instructs start_triggarr_unpublished to call run_docker before session.record. The companion instruction at 92-03-PLAN.md:217 records the local live entry only after that helper returns. A CalledProcessError therefore occurs before either cleanup registry receives the container name.",
+      "consequence": "Following the plans reintroduces leaked containers and attached volumes on failed starts. The current implementation has already corrected the ordering, but these still-active instructions undo that fix.",
+      "evidence": "The current helper passes test_start_helpers_record_the_container_before_a_failed_run. Moving session.record after run_docker in memory, exactly as line 130 instructs, makes that regression assertion fail. The step-G test test_step_g_removes_a_container_whose_start_failed separately protects local cleanup.",
+      "suggested_fix": "Update 92-01 to register the deterministic container name before run_docker, and update 92-03 to place that name in live before starting the container. Include both failed-start regression tests in the plan's required verification.",
+      "reproduced": true,
+      "reproduction_command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -c 'import inspect\nimport pytest\nfrom tests import test_image_smoke_recovery as recovery\nfrom tests import test_ci_harness_stack as helpers\nfrom tests.harness import image_smoke, stack\nrecovery.test_state_rewrite_wait_covers_a_failed_first_search_cycle()\nprint(\"Current timeout: PASS\")\nimage_smoke._STATE_REWRITE_TIMEOUT = 30.0\ntry:\n    recovery.test_state_rewrite_wait_covers_a_failed_first_search_cycle()\nexcept AssertionError:\n    print(\"Plan 92-02 timeout: regression assertion FAILS as expected\")\nelse:\n    raise AssertionError(\"timeout mutation escaped\")\nwith pytest.MonkeyPatch.context() as mp:\n    helpers.test_start_helpers_record_the_container_before_a_failed_run(mp, \"start_triggarr_unpublished\")\nprint(\"Current container registration: PASS\")\nsource = inspect.getsource(stack.start_triggarr_unpublished)\nsource = source.replace('\\''    session.record(\"container\", name)\\n    run_docker(args)'\\'', '\\''    run_docker(args)\\n    session.record(\"container\", name)'\\'')\nexec(compile(source, \"<plan-92-01-in-memory>\", \"exec\"), stack.__dict__)\nwith pytest.MonkeyPatch.context() as mp:\n    try:\n        helpers.test_start_helpers_record_the_container_before_a_failed_run(mp, \"start_triggarr_unpublished\")\n    except AssertionError:\n        print(\"Plan 92-01 registration: regression assertion FAILS as expected\")\n    else:\n        raise AssertionError(\"registration mutation escaped\")\n'",
+      "hypothesis": null
+    },
+    {
+      "id": "F002",
+      "severity": "medium",
+      "title": "Recovery plan still requires a timeout shorter than the first search cycle",
+      "file": ".planning/phases/92-built-image-recovery-demonstration/92-02-PLAN.md",
+      "line_start": 160,
+      "line_end": 160,
+      "trigger": "An executor applies the prescribed 30-second state-rewrite timeout while an initial arr request stalls until its configured timeout.",
+      "execution_path": "The recovery check waits for a valid state object to be persisted. Persistence follows the first search cycle. A single GET can consume two 30-second attempts plus the retry delay, exceeding the plan's 30-second rewrite deadline.",
+      "consequence": "Following the plan restores a false state-recovery-not-object failure for a healthy recovery under slow network or name-resolution conditions. The current implementation uses 150 seconds to cover the first-cycle budget.",
+      "evidence": "test_state_rewrite_wait_covers_a_failed_first_search_cycle passes with the current 150-second constant. Assigning the plan's 30.0 value in memory makes its timeout-budget assertion fail.",
+      "suggested_fix": "Update the plan to the implemented 150-second budget, or require a timeout derived from the configured request/retry budget with margin. Include the first-search-cycle timeout regression test in required verification.",
+      "reproduced": true,
+      "reproduction_command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -c 'import inspect\nimport pytest\nfrom tests import test_image_smoke_recovery as recovery\nfrom tests import test_ci_harness_stack as helpers\nfrom tests.harness import image_smoke, stack\nrecovery.test_state_rewrite_wait_covers_a_failed_first_search_cycle()\nprint(\"Current timeout: PASS\")\nimage_smoke._STATE_REWRITE_TIMEOUT = 30.0\ntry:\n    recovery.test_state_rewrite_wait_covers_a_failed_first_search_cycle()\nexcept AssertionError:\n    print(\"Plan 92-02 timeout: regression assertion FAILS as expected\")\nelse:\n    raise AssertionError(\"timeout mutation escaped\")\nwith pytest.MonkeyPatch.context() as mp:\n    helpers.test_start_helpers_record_the_container_before_a_failed_run(mp, \"start_triggarr_unpublished\")\nprint(\"Current container registration: PASS\")\nsource = inspect.getsource(stack.start_triggarr_unpublished)\nsource = source.replace('\\''    session.record(\"container\", name)\\n    run_docker(args)'\\'', '\\''    run_docker(args)\\n    session.record(\"container\", name)'\\'')\nexec(compile(source, \"<plan-92-01-in-memory>\", \"exec\"), stack.__dict__)\nwith pytest.MonkeyPatch.context() as mp:\n    try:\n        helpers.test_start_helpers_record_the_container_before_a_failed_run(mp, \"start_triggarr_unpublished\")\n    except AssertionError:\n        print(\"Plan 92-01 registration: regression assertion FAILS as expected\")\n    else:\n        raise AssertionError(\"registration mutation escaped\")\n'",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "The full pytest suite was not rerun inside the read-only sandbox. Harness evidence identifies the requested head and reports 4086 passed, 1 skipped, and 38 warnings; it was treated as test evidence, not approval.",
+    "The initial local pytest invocation failed before collection because capture required a writable temporary directory. Disabling capture allowed all 177 focused outcome tests to pass.",
+    "The initial heredoc reproduction could not start because the shell required a temporary file. The same reproduction subsequently succeeded through python -c.",
+    "No live Docker or built-image acceptance run was performed. Findings were reproduced through existing regression assertions and in-memory mutations, not actual leaked Docker resources or elapsed network timeouts.",
+    "Repeated failed-upgrade log lines were deduplicated after normalizing log timestamps; all distinct content was inspected.",
+    "GitHub metadata and files outside the working copy were not accessed."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

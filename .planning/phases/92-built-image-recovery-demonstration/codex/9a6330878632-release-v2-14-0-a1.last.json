@@ -1,0 +1,107 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "9a633087863243eb857c7d54d24e3785014102fc",
+  "inspected_base_sha": "98bed220fb3867f3848846a4c0bbbdcdd6592033",
+  "pr_url": "none",
+  "scope": "Full requested diff: release metadata, CHANGELOG.md, uv.lock, state recovery implementation and tests; separately checked changed phase plans.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. The added handler covers UnicodeDecodeError, integer-conversion ValueError and parser RecursionError, preserves existing recovery behavior, and avoids logging rejected contents. Harness evidence at the inspected head reports 4089 passed and 1 skipped.",
+  "coverage": [
+    "Inspected all six in-scope changed files and every lockfile change.",
+    "Confirmed no phase PLAN.md files changed.",
+    "Traced load_state through startup, configured-instance initialization and history migration.",
+    "Reviewed corrupt-file backup replacement, permission preservation, failed-copy cleanup and unreadable-file handling.",
+    "Reviewed new regression tests: real parser inputs and exception-type assertions distinguish intended recovery from unrelated fallback paths.",
+    "Checked version consistency across pyproject.toml, package initialization and uv.lock.",
+    "Reviewed dependency consumers, logging redaction, Docker lockfile enforcement and relevant CI commands; no policy changes occur in this diff."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed phase plans.",
+    "Raw transcripts and generated review artifacts under the specified .planning exclusions."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Confirm inspected checkout."
+    },
+    {
+      "command": "git cat-file -e 98bed220fb3867f3848846a4c0bbbdcdd6592033",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff 98bed220fb3867f3848846a4c0bbbdcdd6592033..9a633087863243eb857c7d54d24e3785014102fc -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inspect full scoped diff."
+    },
+    {
+      "command": "git diff 98bed220fb3867f3848846a4c0bbbdcdd6592033..9a633087863243eb857c7d54d24e3785014102fc -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Check changed executor plans; none found."
+    },
+    {
+      "command": "git status --short",
+      "exit_code": 0,
+      "purpose": "Check working-copy changes."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "cat pyproject.toml triggarr/state.py",
+      "exit_code": 0,
+      "purpose": "Read configuration and surrounding state implementation."
+    },
+    {
+      "command": "rg -n 'load_state|save_state|FASTAPI_OTEL|libzstd|unconfirmed|Instance removed' triggarr/startup.py triggarr/main.py Dockerfile README.md .github/workflows tests/test_state.py",
+      "exit_code": 2,
+      "purpose": "Locate integration and release context; triggarr/main.py does not exist."
+    },
+    {
+      "command": "sed -n '1,280p' tests/test_state.py",
+      "exit_code": 0,
+      "purpose": "Read existing migration and persistence tests."
+    },
+    {
+      "command": "sed -n '240,410p' triggarr/state.py",
+      "exit_code": 0,
+      "purpose": "Inspect recovery and persistence code without output truncation."
+    },
+    {
+      "command": "sed -n '380,710p' tests/test_state.py",
+      "exit_code": 0,
+      "purpose": "Inspect existing corrupt-file and filesystem-error regression coverage."
+    },
+    {
+      "command": "rg -n 'load_state|cleanup_orphaned_instances|save_state' triggarr; rg -n 'uv sync|frozen|pytest|ruff|playwright' Dockerfile .github/workflows; ls -d .venv",
+      "exit_code": 0,
+      "purpose": "Locate actual callers, dependency gates and local environment."
+    },
+    {
+      "command": "git diff --name-only 98bed220fb3867f3848846a4c0bbbdcdd6592033..9a633087863243eb857c7d54d24e3785014102fc",
+      "exit_code": 0,
+      "purpose": "Cross-check complete changed-file inventory."
+    },
+    {
+      "command": "sed -n '755,850p' triggarr/search/scheduler.py; sed -n '1,100p' Dockerfile; cat triggarr/logging.py",
+      "exit_code": 0,
+      "purpose": "Trace startup and inspect production dependency installation and logging."
+    },
+    {
+      "command": "rg -n 'backup|orphan|retir|removed|AsyncExitStack|aclose' triggarr/db.py triggarr/search/scheduler.py triggarr/web/routes.py; sed -n '1140,1245p' uv.lock; ls -l .venv/bin/python",
+      "exit_code": 0,
+      "purpose": "Check release context, locked project metadata and interpreter location."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Did not independently run pytest: the sandbox is read-only and the local interpreter resolves outside the permitted working copy. Test execution evidence is from the harness.",
+    "Did not independently download or verify upstream dependency artifacts, build the Docker image, or run browser tests.",
+    "The overlong-integer test assumes Python's default integer-string limit; the new tests omit explicit Lidarr-default assertions, and the nesting/integer tests check backup existence rather than exact contents. Existing shared-helper tests provide complementary coverage."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

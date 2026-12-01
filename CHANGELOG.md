@@ -1,5 +1,49 @@
 # Changelog
 
+## v2.14.0 (2026-12-01)
+
+Reliability: Triggarr keeps your settings, saved state and search history correct when a disk write fails, a reply from your *arr app is lost, or startup or shutdown goes wrong partway.
+
+There is no v2.13.0: the v2.13 work (CI and review process) reached users in v2.12.1.
+
+* Features:
+
+  * Unconfirmed searches. If Triggarr sends a search command and can't tell whether Radarr, Sonarr or Lidarr acted on it (the reply timed out, the connection dropped after sending, or the app or a proxy answered with a server error), it no longer sends the command again. The search is marked "unconfirmed" in History, and the instance card shows how many commands in the last cycle were unconfirmed. If a download shows up later, the search is credited as grabbed as usual. Unconfirmed commands never mark a cycle as Failed, though in a cycle where no command was accepted, server errors from the app still count toward the repeated-error alert (Max Consecutive Failures). A command that never left Triggarr because it could not connect is still retried once. See "What is still uncertain" in the README.
+
+  * Removed instances' searches. When you remove a Radarr, Sonarr or Lidarr instance, its searches that were still waiting for a grab are marked "Instance removed". They stay in History, stop counting toward the pending-search limit, and are never credited to a new instance you add under the same name. A search that was still unconfirmed when its instance was removed keeps showing "unconfirmed", because whether it ran stays unknown.
+
+* Fixes:
+
+  * Removing an instance no longer half-applies if the settings file can't be saved. The instance stays and keeps working, and its row shows an error saying it was not removed.
+
+  * A Save Settings from a browser tab opened before you added or removed an instance is now refused with a "Settings not saved" notice, instead of bringing back a removed instance or deleting one. A save rejected for a bad value now says so instead of looking successful. Instance names ending in `_` save correctly.
+
+  * A damaged `state.json` no longer stops Triggarr from starting. Valid JSON that isn't an object (for example `[]`, `42` or `null`), bytes that aren't valid text, an impossibly long number, and extremely deep nesting now reset to default state with a warning, like malformed JSON already did. The bad file is kept as `state.json.corrupt` before the reset.
+
+  * Database backups taken before an upgrade no longer pile up if the upgrade keeps failing and the container restarts in a loop. Triggarr keeps the original backup plus the 3 most recent.
+
+  * If startup fails partway, Triggarr closes the database and connections it had opened and exits promptly instead of hanging. At shutdown, one connection that fails to close no longer stops the others from closing.
+
+* Security:
+
+  * The Docker image upgrades `libzstd1` (CVE-2026-124851). The image build fails if the fixed version is not installed.
+
+* Upgrade notes:
+
+  * On first start after upgrading, Triggarr marks every still-pending search that can no longer be matched to a configured instance as "Instance removed". That includes old searches from instances you removed before this release, and a few very old searches that predate instance IDs, even if their instance still exists. The log shows one line per app with how many it closed. No backup is taken for this step, and these searches age out of History normally.
+
+  * Reload any Triggarr settings tab that was open before the upgrade. A save from it will otherwise be refused once.
+
+  * Instance `id` values in `triggarr.toml` are managed by Triggarr. Don't edit or remove them by hand.
+
+  * OpenTelemetry export is not supported. Setting `FASTAPI_OTEL_AUTO_CONFIGURE` or an OTLP endpoint does not stop Triggarr from starting, but nothing is exported (see the README).
+
+* Internal:
+
+  * CI now checks on the published image itself that Triggarr recovers from a state file that isn't a JSON object and from repeated failed upgrades. Each check was shown to fail when its fix is removed.
+
+  * Dependency updates: loguru 0.8.0 (was 0.7.3), FastAPI 0.162.5 (was 0.162.4).
+
 ## v2.12.1 (2026-11-14)
 
 Security updates for the Docker image and its dependencies, plus two small fixes to Refresh counts and the dashboard cards.

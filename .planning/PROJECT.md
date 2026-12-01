@@ -10,9 +10,17 @@ Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-
 
 ## Current State
 
-v2.13 CI & Review Workflow closed 2026-11-14. It is a CI and review-process milestone with no v2.13.0 release; its user-facing results shipped in the v2.12.1 patch release on 2026-11-15 (tag on `3cede40`): security updates (`opentelemetry-api` 1.45.2, `zlib1g`), two small fixes, and an image installed from the lockfile. The latest release is v2.12.1; production runs v2.12.1 (schema v10) since 2026-11-15. 3282 Python tests and 613 review/CI script tests passing, ruff clean. 87 phases, 278 plans completed across 19 milestones.
+v2.14 Reliability closed 2026-12-01 (Phases 87-92, PRs #62-#69 merged to `main`). It has **not been released**: the latest tagged release is still v2.12.1 (2026-11-15, tag on `3cede40`), and production runs the `:main` image (owner decision 2026-11-15), so it already carries the merged v2.14 fixes. Cutting a release (planned as v2.14.0) is a separate owner decision. 4087 Python tests collected, ruff clean. 93 phases, 304 plans completed across 20 milestones.
 
-**Latest milestone delivered (v2.13):**
+**Latest milestone delivered (v2.14, merged, not yet released):**
+- Settings and state-file safety: a failed settings write while removing an instance leaves the instance and its schedule working, with a plain error; a non-object state file resets to defaults and is set aside instead of crashing startup.
+- Bounded pre-upgrade backups (original plus the 3 most recent retries) and a regression test that startup survives `FASTAPI_OTEL_AUTO_CONFIGURE`; telemetry export documented as unsupported.
+- Startup and shutdown cleanup: a partial startup closes what it opened and stops the scheduler; one failed connection close no longer blocks the rest.
+- Removed instances: their pending searches end as "Instance removed", stay in History, leave the pending limit and are never credited to a new instance with the same name; older orphans are relabelled once at startup.
+- Search-command delivery: a command that may have reached the *arr app is not resent; it is recorded as "unconfirmed", shown on the card and never grades a cycle Failed. A duplicate search is unlikely, not impossible (documented).
+- CI injects state-file corruption and repeated failed upgrades into the real built image and proves recovery.
+
+**Prior milestone delivered (v2.13):**
 - CI tests what we ship: the exact image to be published is started through its real entrypoint, a browser regression suite covers the connection-pill request loop and setup/login, and a release tag must agree with the package and image version. One required `CI ready` gate; a skipped job cannot pass it.
 - Review: every BM code review is paired with an independent, read-only Codex pass on the same commit; incomplete Codex evidence is never reported clean. Risk and depth are recorded per checkpoint. PRs are classified by content (ordinary docs, sensitive, code). Vibe-check is required at high risk only (owner decision 2026-11-14); Greptile is optional.
 - CI hardening: image dependencies installed from `uv.lock` with hash checks, grouped Dependabot updates, OS-package scan with a written policy, workflow lint, wheel validation, exact-commit coverage evidence, least-privilege publishing.
@@ -63,7 +71,21 @@ v2.13 CI & Review Workflow closed 2026-11-14. It is a CI and review-process mile
 - Security hardening: login rate limiter, CSP headers, SSRF IPv6 hardening, log sanitization
 - 109 auth-specific tests covering all middleware paths, session lifecycle, and edge cases
 
-## Current Milestone: v2.14 Reliability
+## Next Milestone Goals
+
+No milestone is active. The next step is `/bm:new-milestone`.
+
+### Agreed upcoming milestones
+
+Agreed in ROADMAP.md; versions and phase numbers are assigned at planning.
+
+- **Authentication Safety & Responsiveness:** bcrypt off the event loop (999.4), evidence-backed auth-boundary review (999.10).
+- **UI Redesign:** clearer status and actions on every screen and a phone layout, per the mockups in `docs/design/ui-redesign`.
+
+v2.12.1 (2026-11-15) closed the pre-release items: the CHANGELOG states that wheel/sdist are no longer release assets and covers the security fixes, and Dependabot #58 was rolled in. Production was redeployed to v2.12.1 and walked through on 2026-11-15 with no defects.
+
+<details>
+<summary>Shipped milestone: v2.14 Reliability (closed 2026-12-01, not yet released)</summary>
 
 **Goal:** Keep scheduled searching and saved state correct through failed writes, ambiguous network responses, partial startup and shutdown.
 
@@ -79,14 +101,7 @@ v2.13 CI & Review Workflow closed 2026-11-14. It is a CI and review-process mile
 
 **Key context:** started 2026-11-15 (owner confirmed the ROADMAP scope as agreed, three backlog fold-ins, and the v2.14 label; the release is planned as v2.14.0, so no v2.13.0 release will exist). Phase numbering continues from Phase 86. Check the current implementation before planning each carried-forward fix.
 
-## Following Milestone Goals
-
-Agreed in ROADMAP.md; versions and phase numbers are assigned at planning.
-
-- **Authentication Safety & Responsiveness:** bcrypt off the event loop (999.4), evidence-backed auth-boundary review (999.10).
-- **UI Redesign:** clearer status and actions on every screen and a phone layout, per the mockups in `docs/design/ui-redesign`.
-
-v2.12.1 (2026-11-15) closed the pre-release items: the CHANGELOG states that wheel/sdist are no longer release assets and covers the security fixes, and Dependabot #58 was rolled in. Production was redeployed to v2.12.1 and walked through on 2026-11-15 with no defects.
+</details>
 
 <details>
 <summary>Shipped milestone: v2.12 Search Correctness & Trustworthy Feedback (2026-10-21)</summary>
@@ -288,19 +303,17 @@ v2.12.1 (2026-11-15) closed the pre-release items: the CHANGELOG states that whe
 - ✓ Codex plan-checker routing investigated with recorded evidence — v2.13 (Phase 84: hook routing proven; blind comparison invalid because the recovered Phase 81 input was post-review)
 - ✓ Follow-on CI improvements (dependencies, updates, image audit, workflow lint, coverage, permissions) delivered with acceptance evidence — v2.13 (Phase 85)
 - ✓ Pilot results and reusable guidance recorded — v2.13 (Phase 86)
+- ✓ A failed settings write during instance removal leaves settings, jobs and clients intact — v2.14 (Phase 87, CONSIST-01/02)
+- ✓ A state file holding non-object JSON recovers safely — v2.14 (Phase 87, CONSIST-03; proven on the built image by Phase 92)
+- ✓ Pre-upgrade database backups are bounded — v2.14 (Phase 88, BKUP-01/02; proven on the built image by Phase 92)
+- ✓ Startup is unaffected by the FastAPI telemetry variable; telemetry export documented as unsupported — v2.14 (Phase 88, TELEM-01/02)
+- ✓ A failed startup closes the resources it opened; one failed client close does not block the rest — v2.14 (Phase 89, LIFE-01..03)
+- ✓ Pending searches of a removed Sonarr, Radarr or Lidarr instance end as "Instance removed" with identity isolation — v2.14 (Phase 90, RMINST-01..04; widened from Sonarr-only by owner decision 2026-11-18)
+- ✓ A search command that may have arrived is not blindly resent and is tracked as "unconfirmed" — v2.14 (Phase 91, DELIV-01..07; exactly-once not claimed)
 
 ### Active
 
-v2.14 Reliability (requirement IDs are in REQUIREMENTS.md once defined):
-
-- [ ] A failed settings write during instance removal leaves settings, jobs and clients intact
-- [ ] A state file holding non-object JSON recovers safely
-- [ ] A failed startup closes the resources it opened
-- [ ] A client-close failure at shutdown does not prevent other clients or the database from closing
-- [ ] A timed-out search command is not blindly retried into a duplicate search
-- [ ] Pre-upgrade database backups are bounded
-- [ ] Pending searches of a removed Sonarr instance have a defined lifecycle that keeps identity isolation
-- [ ] Startup is unaffected by the FastAPI telemetry variable, and telemetry export is documented as unsupported
+None. Requirements for the next milestone are defined by `/bm:new-milestone`.
 
 ### Out of Scope
 
@@ -320,10 +333,12 @@ v2.14 Reliability (requirement IDs are in REQUIREMENTS.md once defined):
 - Historical backfill of pre-triggarr grabs — impossible to attribute correctly
 - Cookie-based CSRF tokens — Origin/Referer validation sufficient alongside session cookies
 - slowapi/Redis for rate limiting — single-user local tool; in-memory check sufficient
+- Exactly-once search delivery — cannot be guaranteed over HTTP without server support (v2.14); FUT-14 (ask the *arr app whether an unconfirmed command arrived) stays deferred
+- Generic or configurable retry framework — one narrow rule (retry only what never left) is enough (v2.14)
 
 ## Context
 
-Closed v2.13 (CI & Review Workflow) on 2026-11-14; latest release is v2.12.1 (2026-11-15), the first release built from the lockfile and the first tag-triggered publication through the reworked pipeline. 3282 Python tests and 613 review/CI script tests passing. 87 phases, 278 plans across 19 milestones. v2.13 added no runtime dependency (dev-only: pytest-cov, Playwright); the image now installs from `uv.lock` with hash checks. Known debt: a temporary `zlib1g` upgrade step in the Dockerfile to remove once the base image carries the fix. The lockfile's runtime libraries were set to the versions the unpinned v2.12.0 image had shipped, so v2.12.1 moved nothing backwards. v2.12 added one runtime dependency, `tomlkit` (comment-preserving stable-ID backfill), and database schema v10 (forward-only; see docs/operations/upgrade-sonarr-attribution-v10.md). Earlier: v2.8 shipped 2026-06-01 with 961 tests.
+Closed v2.14 (Reliability) on 2026-12-01, merged to `main` and running in production via `:main` but not released; it added no runtime dependency and no schema version, and its new search-history outcomes ("Instance removed", "unconfirmed") reuse the existing tables. Debt carried in .planning/backlog/MAINTENANCE.md: save-settings close loop cancellation safety, removing retry backups after a successful upgrade, re-validating queued Refresh counts after a removal, stale db.py docstrings. Closed v2.13 (CI & Review Workflow) on 2026-11-14; latest release is v2.12.1 (2026-11-15), the first release built from the lockfile and the first tag-triggered publication through the reworked pipeline. At v2.13 close: 3282 Python tests and 613 review/CI script tests. v2.13 added no runtime dependency (dev-only: pytest-cov, Playwright); the image now installs from `uv.lock` with hash checks. Known debt: a temporary `zlib1g` upgrade step in the Dockerfile to remove once the base image carries the fix. The lockfile's runtime libraries were set to the versions the unpinned v2.12.0 image had shipped, so v2.12.1 moved nothing backwards. v2.12 added one runtime dependency, `tomlkit` (comment-preserving stable-ID backfill), and database schema v10 (forward-only; see docs/operations/upgrade-sonarr-attribution-v10.md). Earlier: v2.8 shipped 2026-06-01 with 961 tests.
 Tech stack: Python 3.13, FastAPI, httpx, Pydantic, pydantic-settings, APScheduler, aiosqlite, Jinja2, htmx, Tailwind CSS v4, loguru, ruff, bcrypt, itsdangerous, Phosphor Icons (vendored regular weight).
 Docker: multi-stage build with pytailwindcss builder, python:3.13-slim production, PUID/PGID entrypoint.
 CI/CD: GitHub Actions (pytest, ruff, Docker build validation) with uv caching + GHCR release workflow with BuildKit cache. `:main`/`:dev` tags on main push, `:latest` + version tag on release.
@@ -406,6 +421,11 @@ Known tech debt (v2.12 deferrals in .planning/backlog/MAINTENANCE.md: shared pen
 | Keep the vibe-check fallback for bot/fork PRs instead of pinning a Codex model (Phase 85.1 exception, 2026-10-30) | The isolated path is incomplete on current default Codex models; a model pin was not wanted | ⚠️ Revisit when Codex models change |
 | Adopt the Codex-routed plan checker for this repository despite an invalid blind comparison (Phase 84, owner override) | Routing and fail-closed behavior were proven; the comparison input was post-review | — Pending |
 | Python wheel/sdist no longer attached as release assets (D-14, v2.13) | Owner decision 2026-10-26: releases ship the Docker image only | ✓ Good — stated in the v2.12.1 CHANGELOG; the release has no assets |
+| Save settings to disk before changing anything live when removing an instance (v2.14, Phase 87) | A failed write must not leave live state and the file disagreeing | ✓ Good — v2.14 |
+| Unconfirmed search commands are never resent and never grade a cycle Failed; counter rule per D-18 (v2.14, Phase 91) | A resend risks a duplicate search; a timeout is not proof of failure | ✓ Good — v2.14; exactly-once not claimed, FUT-14 deferred |
+| Removed instances' pending searches end as "Instance removed", kept in History rather than deleted, for all three apps (v2.14, Phase 90) | Keep the record honest while preventing credit to a reused name | ✓ Good — v2.14; relabel release note still owed |
+| Prove recovery fixes on the real built image with injected faults that fail without the fix (v2.14, Phase 92) | Unit tests alone did not show the shipped image recovers | ✓ Good — v2.14 |
+| Production tracks `:main` rather than the last release (owner, 2026-11-15) | Owner preference; merged fixes reach production without a release | — Pending (means merges deploy unreleased code) |
 
 ## Evolution
 
@@ -425,4 +445,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-15 after starting milestone v2.14 Reliability*
+*Last updated: 2026-12-01 after closing milestone v2.14 Reliability*
