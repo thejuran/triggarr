@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "executing: Phase 93 executed, verification gaps_found (minor, evidence refreshed), review fixes applied, final review round on the final head pending (merge held for Phase 94)"
-stopped_at: "Phase 93 executed; verification gap (stale evidence) refreshed on HEAD 2115e298, review fixes applied; BM review, Codex pass and vibe-check on the final head pending, then the PR (merge held for Phase 94)"
-last_updated: "2026-12-01T15:27:39.000Z"
+status: "executing: Phase 93 executed and reviewed on 045f6561 (BM info-only, Codex 0 findings, vibe-check clean); PR not yet opened (merge held for Phase 94)"
+stopped_at: "Phase 93 final review round ran on 045f6561: BM 93-REVIEW-FIX2 (2 Info, backlogged), Codex phase-final a1 complete (0 findings), vibe-check pass 4 clean; next: push the branch and open the Phase 93 PR (merge held for Phase 94)"
+last_updated: "2026-12-01T15:33:10.000Z"
 last_activity: 2026-12-01 — Phase 93 acceptance evidence refreshed on HEAD 2115e298 after the review-fix commits; SA-01 recorded as a Phase 94 follow-up ([93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md)) (merge held for Phase 94)
 progress:
   total_phases: 3
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 93 (password-hashing-off-event-loop) — EXECUTED, REVIEW FIXES APPLIED, FINAL REVIEW ROUND PENDING
+Phase: 93 (password-hashing-off-event-loop) — EXECUTED, REVIEWED ON 045f6561, PR NOT YET OPENED
 Plan: 5 of 5 executed
-Status: executing: Phase 93 executed, verification gaps_found (minor, evidence refreshed), review fixes applied, final review round on the final head pending (merge held for Phase 94)
-Last activity: 2026-12-01 — acceptance evidence refreshed on HEAD 2115e298; BM review, Codex pass and vibe-check on the final head pending (merge held for Phase 94)
+Status: executing: Phase 93 executed and reviewed on 045f6561 (BM info-only, Codex 0 findings, vibe-check clean); PR not yet opened (merge held for Phase 94)
+Last activity: 2026-12-01 — final review round on 045f6561: BM info-only (backlogged), Codex complete with 0 findings, vibe-check pass 4 clean (merge held for Phase 94)
 
 ### v2.15 milestone shape
 
