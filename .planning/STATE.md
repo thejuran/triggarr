@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "ready to execute: Phase 93 planned (5 plans)"
-stopped_at: "Phase 93 planned (5 plans, plan-checker passed); next /bm:execute-phase 93"
-last_updated: "2026-12-01T04:17:07.000Z"
+status: "executing: Phase 93 (5 plans, wave 1 of 5)"
+stopped_at: "Phase 93 execution started; plan 93-01 running"
+last_updated: "2026-12-01T04:19:17.000Z"
 last_activity: 2026-12-01 — Phase 93 planned: 5 plans in 5 waves, plan-checker passed ([93-01..05-PLAN.md](phases/93-password-hashing-off-the-event-loop/)) (merge held until Phase 94 is ready)
 progress:
   total_phases: 3
@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 93 (password-hashing-off-event-loop) — PLANNED
+Phase: 93 (password-hashing-off-event-loop) — EXECUTING
 Plan: 0 of 5 executed
-Status: ready to execute: Phase 93 planned (5 plans, plan-checker passed)
+Status: executing: Phase 93 (5 plans in 5 waves)
 Last activity: 2026-12-01 — Phase 93 planned: 5 plans in 5 waves, plan-checker passed ([93-01..05-PLAN.md](phases/93-password-hashing-off-the-event-loop/))
 
 ### v2.15 milestone shape
