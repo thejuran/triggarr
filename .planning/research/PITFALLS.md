@@ -1,375 +1,246 @@
-# Domain Pitfalls: v2.14 Reliability
+# Domain Pitfalls
 
-**Domain:** Hardening fixes layered onto a running single-process FastAPI/APScheduler/aiosqlite daemon (Triggarr v2.12.1, ~3300 tests)
-**Researched:** 2026-11-15
-**Confidence:** HIGH for all pitfalls grounded in current `triggarr/` source (cited by file:line) and library source/docs (cited below); MEDIUM where the fix design itself is still open and the pitfall is about a class of design mistake rather than an existing line of code.
+**Domain:** Auth hardening and event-loop offloading on an existing single-process FastAPI + htmx app (Triggarr v2.15)
+**Researched:** 2026-11-30
+**Overall confidence:** MEDIUM-HIGH. Code-specific findings were read from the source and checked against the installed versions (Starlette 1.10.0, uvicorn 0.54.0, bcrypt 5.0.0). General asyncio and browser claims come from training knowledge and are marked where unverified.
 
-This file is written against the actual v2.14 target capabilities in `.planning/PROJECT.md` ("Current Milestone: v2.14 Reliability") and `.planning/ROADMAP.md`. Capabilities are referenced by their PROJECT.md id/name since phase numbers are assigned at roadmap-writing time, not yet known. Every pitfall below was verified by reading the current implementation, not inferred from the capability description alone — "read the code first" is itself the top-level lesson of this research pass, because several of these bugs are *already present and already uncovered by the current test suite*, not hypothetical regressions a fix might introduce.
+## Codebase facts that drive the pitfalls
+
+Read from the source (HIGH confidence):
+
+- `verify_password` is called synchronously on the event loop in four places.
+  - `routes.py` `login_post` (~L2103).
+  - `routes.py` `change_password` (~L2186), **inside `search_lock`**.
+  - `middleware.py` `_handle_basic_auth` (~L193). It runs on **every** request that sends Basic credentials without a valid cookie.
+  - `hash_password` is called in setup (~L1928), change-password and reset-confirm (~L2597). The reset path holds `search_lock`.
+- `login_post` does `_check_rate_limit` and then `verify_password`, then `_record_failure`. No `await` sits between these steps today, so the check-then-record sequence is atomic. **Offloading bcrypt adds an `await` in the middle.**
+- The Basic-auth path has **no rate limit at all**. It shares neither `_login_failures` nor any other throttle.
+- `_login_failures` is a module-level dict. Its comment says it is "safe under single-worker asyncio".
+- `EXEMPT_PREFIXES = ("/health", "/static", "/login", "/setup")` is matched with `startswith` against `request.url.path`.
+- uvicorn 0.54 sets `scope["path"] = root_path + path` (verified in `h11_impl.py`). Starlette 1.10 `request.url.path` returns `scope["path"]` as-is (verified).
+- `OriginCheckMiddleware` compares `urlparse(origin).netloc` to the raw `Host` header. A request with neither Origin nor Referer is allowed.
+- `uvicorn.Config(proxy_headers=True, forwarded_allow_ips=TRUSTED_PROXY_IPS)`. The default is 127.0.0.1. `*` is allowed.
+- Middleware order is Auth (outermost), then Origin, then SecurityHeaders. The comment in `__main__.py` says Auth runs first. That is correct for Starlette, where the last `add_middleware` call is outermost.
+
+---
 
 ## Critical Pitfalls
 
-### Pitfall 1: Blind POST retry conflates "never sent" with "maybe sent"
+### Pitfall 1: Rate-limit bypass opened by the offload itself (check-then-await-then-record race)
+**What goes wrong:** Once bcrypt moves to a thread, `login_post` awaits between `_check_rate_limit` and `_record_failure`. A flood of N parallel wrong-password requests from one IP all pass the check before any failure is recorded. The 10-attempts-per-5-minutes limit becomes N attempts per burst. Today the synchronous bcrypt call makes the sequence atomic, so this is a **new regression class that only appears with the fix**.
+**Why it happens:** The limiter was written for cooperative single-threaded code with no yield points. Offloading adds one.
+**Consequences:** Password guessing is faster than the documented limit, and no existing test catches it because tests send requests serially.
+**Prevention:**
+- Reserve before verifying. Call `_record_failure(ip)` (or a pending-attempt counter) **before** the awaited verify. On success, remove that entry.
+- Alternatively, hold a per-IP in-flight counter that counts toward the limit.
+- Do not add an `asyncio.Lock` around the whole verify. That serialises all logins and recreates the stall.
+- Keep `_check_rate_limit` and the reservation in one synchronous block with no `await` between them.
+- Add a regression test that fires 25 concurrent wrong-password logins via `asyncio.gather` and asserts at most 10 reach bcrypt and the rest get 429.
+**Detection:** The concurrent-burst test above. If it passes only when requests are serial, the race is present.
+**Phase:** Offload phase. It must ship in the same change as the offload.
 
-**What goes wrong:**
-`ArrClient._request_with_retry` (`triggarr/clients/base.py:64-99`) is the single retry path shared by **every** HTTP verb, including the three search-command POSTs: `RadarrClient.search_movies` (`clients/radarr.py:61-64`), `SonarrClient.search_season` (`clients/sonarr.py:172-175`), `LidarrClient.search_albums` (`clients/lidarr.py:93-96`) — all three call `self.post(...)` which calls `_request_with_retry`. On the first failure it catches `(httpx.HTTPStatusError, httpx.TransportError)`, sleeps 2s, and **resends the identical POST**. `httpx.TransportError` is the base class for `ConnectTimeout`, `ReadTimeout`, `WriteTimeout`, `PoolTimeout`, `ConnectError`, `ReadError`, `WriteError`, `CloseError`, `ProtocolError` (incl. `RemoteProtocolError`), `ProxyError`, and `UnsupportedProtocol` ([httpx exception hierarchy](https://www.python-httpx.org/exceptions/)). A `ConnectError`/`ConnectTimeout` means the TCP/TLS handshake never completed — the *arr server never saw the request, so resending is safe. A `ReadTimeout`, `WriteTimeout`, `RemoteProtocolError`, or `PoolTimeout` on a **pooled, reused connection** (Triggarr's clients are long-lived `httpx.AsyncClient` instances created once in the lifespan, `search/scheduler.py:538-543`, and reused for the life of the process) means the request body may already be on the wire and the *arr server may already have accepted and started the `SeasonSearch`/`MoviesSearch`/`AlbumSearch` command — resending creates a second, real search command. On a hot connection pool, `PoolTimeout` specifically means the client never even got a connection to send on (a true "never sent" case, like `ConnectTimeout`), but it is handled identically to `ReadTimeout` today — i.e. the current code does not just fail to distinguish "safe" from "unsafe" retries, it does not distinguish within the unsafe bucket either in a way future code could reuse.
+### Pitfall 2: Thread-pool exhaustion and shared default executor
+**What goes wrong:** `run_in_executor(None, ...)` and `asyncio.to_thread` use the loop's default executor, which has `min(32, cpu+4)` workers. A NAS with 2 to 4 cores gets about 6 to 8. The same executor already serves `_atomic_toml_write` (routes.py) and possibly DB or other `run_in_executor` calls. An unauthenticated flood of Basic or login requests, each taking about 250 ms of bcrypt at 12 rounds, fills the pool and queues config writes and other work behind it. Event-loop stalls are replaced by a different stall.
+**Why it happens:** bcrypt at cost 12 is slow by design, and an attacker needs no valid credentials to trigger it.
+**Prevention:**
+- Use a **dedicated small `ThreadPoolExecutor`** for password hashing, sized 2 (or `min(2, cpu)`), so other work is never starved.
+- Add an `asyncio.Semaphore` (or bounded queue) in front of it so excess requests fail fast. Return 429 or 503 rather than queueing unboundedly.
+- Pending queued requests also hold open connections and memory.
+- The rate limiter (Pitfall 1) is the first line of defence. The semaphore is the second.
+- Keep one helper in `auth.py` (e.g. `async def verify_password_async`) so all four call sites share the pool. Do not sprinkle `to_thread` at call sites.
+**Detection:** A test that saturates the hash pool while asserting an unrelated `GET /health` still answers within a bound. Warning sign in production: login latency growing linearly under bad-password load.
+**Phase:** Offload phase.
 
-**Why it happens:**
-`_request_with_retry` was written as one generic retry-on-transient-failure helper for GETs (pagination, tag lists, status checks) where retrying is always safe, and POST commands were added later by reusing the same helper rather than writing a POST-specific path. Nothing in the method signature or call site distinguishes "idempotent read" from "non-idempotent command" — the risk is invisible unless you read the exception hierarchy and ask "could the first attempt have reached the server?"
+### Pitfall 3: Basic auth is an unthrottled bcrypt oracle and will now burn threads
+**What goes wrong:** `_handle_basic_auth` runs `verify_password` per request for any client sending an `Authorization: Basic` header without a session cookie. curl-style and script clients never keep cookies, so every request pays bcrypt. There is no rate limit. After the offload this saturates the hash pool, which also starves legitimate browser logins that use the same pool.
+**Why it happens:** The Basic path was never wired to `_login_failures`. The exposure was bounded before only because the event loop was serial.
+**Prevention:**
+- Apply the same per-IP failure accounting to Basic failures. Use the same reservation pattern as Pitfall 1.
+- Decide explicitly whether a successful Basic request should keep setting a session cookie. It does today, and cookie-keeping clients avoid repeated bcrypt.
+- Do not change the response shape. Existing clients depend on `401` plus `WWW-Authenticate: Basic realm="Triggarr"`.
+- This is an **evidence-backed finding to reproduce first**, not a speculative one: flood Basic with wrong creds and observe no 429.
+**Detection:** Reproduction test of repeated wrong Basic credentials, expecting a limit that does not exist today.
+**Phase:** Offload phase, or the boundary review phase if scoped separately. It must come before or with the offload.
 
-**How to avoid:**
-Split the retry policy by HTTP verb and by exception class, not just by exception base class. For GET (`get`, `get_json_list`, `get_paginated`, `get_total_records`, `get_tags`) keep the existing blind-retry — reads are idempotent and this is correct. For the three search-command POSTs, only retry (or treat as "safe to resend") on exceptions that are structurally guaranteed never-sent: `httpx.ConnectError`, `httpx.ConnectTimeout`. Every other `TransportError` subtype on a POST command must be treated as "delivery unknown" (see Pitfall 2), not retried, and not silently equated with either success or failure. Triggarr's own `tracking.py` already models this instinct correctly in a different spot: `_get_episode_cached` and `_get_series_episode_map` (`triggarr/tracking.py:309-376`) catch `httpx.TransportError` specifically (not the blanket `httpx.HTTPError`) and open a circuit breaker rather than retrying blindly — follow that existing in-repo precedent for the POST path rather than inventing a new style.
+### Pitfall 4: Offloading inside `search_lock` and holding the lock across a thread
+**What goes wrong:** `change_password` and reset-confirm do bcrypt inside `async with search_lock`. `search_lock` is the global lock that scheduled search cycles also take. Moving bcrypt to a thread inside the lock still holds the lock for about 250 ms or more. If the pool is saturated by a login flood, the lock is held much longer, **blocking scheduled searches** and defeating the "scheduled searches do not stall" goal.
+**Why it happens:** The lock scope was chosen for a TOCTOU guard (WR-01, D-08), not for performance.
+**Prevention:**
+- Hash the **new** password before taking the lock. It does not depend on locked state.
+- Verify the **current** password inside the lock only if the hash it checks against could change. Alternative: snapshot the stored hash, verify outside the lock, then re-check inside the lock that the stored hash is unchanged (compare-and-swap style). This preserves the TOCTOU guard.
+- Do not weaken the TOCTOU guard to get speed. Reset-confirm token validation (D-08) must remain inside the lock.
+- Put the dedicated pool and semaphore (Pitfall 2) between attackers and this path.
+**Detection:** A test that holds the hash pool busy and asserts a scheduler job still acquires `search_lock` promptly.
+**Phase:** Offload phase. Needs a design note for the lock scope; the reset path is the riskiest.
 
-**Warning signs:**
-- A fix that changes only the *log message* for a timeout ("request timeout" vs "connect timeout") without changing retry behavior has not actually fixed anything.
-- A fix that keeps `search_movies`/`search_season`/`search_albums` routed through the shared `_request_with_retry` with no verb- or exception-class branch has not fixed anything — retries still duplicate ambiguous-delivery commands.
-- Grep for `httpx.TransportError` and `httpx.HTTPError` in `clients/base.py` after the fix: if the POST path still catches the same tuple as the GET path, the distinction was not implemented.
-
-**Test that catches it:** Extend `tests/test_clients.py`'s existing `httpx.MockTransport`-based retry tests (`test_request_with_retry_retries_on_failure`, `test_request_with_retry_reraises_when_retry_fails`, `clients/base.py:130-168`) with a new POST-specific suite: a handler that raises `httpx.ConnectError` once then succeeds (expect retry → one real command sent) and a parallel case that raises `httpx.ReadTimeout` once then would succeed (expect **no** second POST — assert the handler's call count is 1, or that the retry path raises/returns an "unknown" result instead of resending). `httpx.MockTransport`'s handler can raise any exception class directly, so this does not require network simulation.
-
-**Phase to address:** Search-command delivery (target capability: "A timed-out search command is not blindly retried into a duplicate search").
-
----
-
-### Pitfall 2: Unknown delivery gets forced into "failure" or "success," corrupting the counter it was supposed to protect
-
-**What goes wrong:**
-`_search_and_record` (`triggarr/search/engine.py:510-599`) wraps every search command in exactly two outcomes: `except (httpx.HTTPError, pydantic.ValidationError, aiosqlite.Error, OSError)` → `tally.record_failed(reason)` (line 546), or no exception → `tally.record_accepted()` (line 569, with the comment "Command accepted — the *arr committed to the search regardless of what happens next"). `httpx.HTTPError` is the base of *every* httpx exception including the ambiguous-delivery `TransportError` subtypes from Pitfall 1. So today, a `ReadTimeout` on a search POST — where the *arr may have already started the search — is recorded as a hard failure. That failure count feeds `CycleTally.to_record()` → `ist["last_cycle"]["grade"]` (`_finalize_cycle`, `engine.py:602-619`), and `_evaluate_cycle_outcome` (`search/scheduler.py:303-342`) reads exactly that grade to decide whether to call `_record_cycle_failure`, which increments `app.state.search_failures[job_id]` — the counter CLAUDE.md and the SAFETY-03 history describe as "counts Failed only." A run of ambiguous timeouts (e.g. a slow Sonarr instance under load) will therefore escalate the consecutive-failure counter to ERROR and, eventually, the dashboard's Failed grade — even on cycles where every command may well have succeeded. The inverse mistake — treating unknown delivery as success — is just as real a risk for a fix that goes the other way: crediting `tally.record_accepted()` whenever the retry path can't prove the command failed would inflate `last_successful_search`, the dashboard's accepted count, and (for Sonarr) eventually look like fodder for grab-ownership credit it never earned.
-
-**Why it happens:**
-The existing code (correctly, per OUTCOME-06/R-04 from v2.12) has exactly two buckets because historically every path into this function really was binary: either the HTTP call raised or it didn't. Introducing a third, genuinely ambiguous outcome ("sent, but we don't know if it landed") does not fit `CycleTally`'s two-counter model (`accepted`/`failed`) without a deliberate decision about which existing counter — or a new one — an "unknown" result feeds, and that decision has real consequences for SAFETY-03, for the dashboard's Success/Partial/Failed/Nothing-needed grading (locked in the v2.12 design spec), and for whether a "Partial" grade (already an existing grade value) is the right place for "unknown," rather than inventing a new grade.
-
-**How to avoid:**
-Treat "unknown delivery" as its own outcome bucket from the exception class onward (don't let it fall through to the `httpx.HTTPError` catch-all). Decide, explicitly and in the design doc, whether an unknown-delivery result: (a) counts toward neither `accepted` nor `failed` (safest — it changes neither SAFETY-03 nor the "last successful search" timestamp, but still needs a surfaced reason so the cycle doesn't silently look like "nothing needed"), or (b) is folded into an existing bucket with a documented justification. Whichever is chosen, it must be visible in `ist["last_cycle"]["failure_reasons"]` or a new field so an operator can tell "0 failed, but 2 unknown" from "0 failed, 0 unknown." Do not let SAFETY-03's `max_consecutive_failures` escalate on ambiguous-delivery results the way it already correctly does *not* escalate on a count-only refresh (`search_now`'s sibling endpoint never touches `search_failures` — that existing asymmetry is the right model to imitate: a new category of result should get a similarly deliberate decision about which counters it touches, not an accidental one by falling through a catch-all).
-
-**Warning signs:**
-- The fix adds a new `httpx.TransportError`/ambiguous-timeout branch inside `_search_and_record` but still calls `tally.record_failed(...)` or `tally.record_accepted()` from it — that's the same bug with better logging.
-- `CycleTally`'s dataclass gains no new field/counter and `to_record()` gains no new key, yet the capability claims to "distinguish confirmed acceptance from unknown delivery" — if nothing downstream can observe the distinction, it isn't implemented, it's just caught and discarded.
-- Mark-on-attempt (Pitfall 3 below) already added the item to the searched-log by the time `_search_and_record` runs — if the fix also makes an "unknown" item eligible for immediate re-search (e.g. by trying to remove it from the log), it reintroduces the duplicate-search risk this whole capability exists to close.
-
-**Test that catches it:** A scheduler-level test (pattern: `tests/test_scheduler.py`'s existing `test_failure_counter_increments_on_grade_failed` / `test_failure_counter_resets_on_grade_success_after_failed`, `search/scheduler.py:232-723`) that runs one cycle where the only command raises `httpx.ReadTimeout`, then asserts `app.state.search_failures[job_id]` is **unchanged** from its pre-cycle value (not incremented) and that `ist["last_cycle"]["grade"]` is not `"failed"` purely from that ambiguous result. Pair it with an engine-level test asserting `tally.accepted` was **not** incremented either, so neither counter silently absorbed the ambiguity.
-
-**Phase to address:** Search-command delivery.
-
----
-
-### Pitfall 3: Sanitizing the exception before deciding retry-safety erases the information the decision needs
-
-**What goes wrong:**
-`_sanitize_exc` (`triggarr/clients/base.py:17-33`) deliberately collapses every `httpx.TimeoutException` subtype — `ConnectTimeout`, `ReadTimeout`, `WriteTimeout`, `PoolTimeout` — into the single string `"request timeout"`, and only distinguishes `HTTPStatusError` and "other httpx error" beyond that. This is correct and intentional for *logging* (CLAUDE.md: never leak internals; a sanitized, type-collapsed string is exactly what should reach a log line or a stored `detail` column). But if a retry-safety or unknown-delivery decision is implemented by inspecting the *sanitized string* instead of the original exception object — e.g. a helper that takes `reason: str` and does `if "timeout" in reason` — it has already lost the ConnectTimeout-vs-ReadTimeout distinction that the whole fix depends on, because `_sanitize_exc` erased it by design before the string existed.
-
-**Why it happens:**
-`_sanitize_exc` is called early in most except blocks (`engine.py:539`, `base.py` retry-failure log at line 93-97) specifically so logging never touches raw exception internals. It's an easy, natural-looking move to reuse that same string for a second purpose (deciding what to do next) since it's already computed and "looks like" a classification.
-
-**How to avoid:**
-Keep the retry/unknown-delivery decision as an `isinstance()` check against the live exception object, at the point where it's still the real exception — inside `_request_with_retry`'s except clause or immediately in the POST wrapper — before any call to `_sanitize_exc`. `_sanitize_exc` stays purely a logging/storage concern downstream of that decision, exactly as it is today for every other call site.
-
-**Warning signs:** A new retry/delivery-classification function whose signature takes `str` instead of `Exception`, or that is called after `_sanitize_exc` in the control flow.
-
-**Test that catches it:** A unit test on the new classifier (whatever it's named) passing the actual exception instances `httpx.ConnectTimeout(...)`, `httpx.ConnectError(...)`, `httpx.ReadTimeout(...)`, `httpx.RemoteProtocolError(...)`, `httpx.PoolTimeout(...)` and asserting each maps to the intended bucket — if the classifier only accepts strings, this test can't even be written against real exception types, which is itself the signal.
-
-**Phase to address:** Search-command delivery.
+### Pitfall 5: `ROOT_PATH` makes exempt-path matching fail (candidate real defect, needs reproduction)
+**What goes wrong:** uvicorn sets `scope["path"] = root_path + path`, and `request.url.path` returns it unchanged. With `ROOT_PATH=/triggarr`, `AuthMiddleware` sees `/triggarr/login`, `/triggarr/static/...` and `/triggarr/health`. None match `EXEMPT_PREFIXES`, and none match the `/reset` exact test. The result could be a redirect loop on `/login`, unreachable static assets and failing health checks. The `next` value is also built from `request.url.path`, so it would contain the prefix.
+**Why it happens:** Middleware compares against unprefixed literals. Starlette's router uses `get_route_path()` to strip `root_path`. The middleware does not.
+**Consequences:** Subpath deployments (documented in README, with a compose example) would be broken for unauthenticated flows, or would work only if tests never exercised `root_path` with real uvicorn. `tests/test_root_path.py` only inspects source and config strings, not request behaviour.
+**Prevention:**
+- **Reproduce first** with a real uvicorn instance started with `root_path`. ASGITransport tests can set `root_path` in scope but will not mimic uvicorn's path prefixing unless the test sets `scope["path"]` the same way.
+- If it reproduces, fix with `starlette._utils.get_route_path(scope)` (or strip `scope["root_path"]` manually). Use the same stripped path for exempt matching **and** for building `next`.
+- Do not "fix" it by adding prefixed literals to `EXEMPT_PREFIXES`.
+- Confidence MEDIUM: the uvicorn behaviour is verified in source, but the end-to-end failure has not been observed.
+**Detection:** Real-server test with `ROOT_PATH` set: `GET /triggarr/login` must return 200 and `GET /triggarr/` unauthenticated must redirect to `/triggarr/login`, not loop.
+**Phase:** Boundary review phase. If it reproduces it is a promptly fixable defect, per the milestone's own rule.
 
 ---
 
-### Pitfall 4: Write-before-mutate gets the order backwards in `remove_instance` — settings are corrupted in memory before the disk write even runs
+## Moderate Pitfalls
 
-**What goes wrong:**
-`remove_instance` (`triggarr/web/routes.py:937-995`) does:
-```python
-instances = getattr(settings, app_name)        # line 950 -- the LIVE dict object on settings
-...
-async with request.app.state.search_lock:
-    del instances[instance_name]               # line 958 -- mutates settings in place, BEFORE any write
-    config_path = request.app.state.config_path
-    config_dict = _settings_to_dict(settings)   # line 962 -- built from the ALREADY-mutated settings
-    await asyncio.get_running_loop().run_in_executor(
-        None, _atomic_toml_write, config_path, config_dict
-    )                                            # line 963-965 -- can still raise OSError
-    # scheduler.remove_job, clients_dict.pop, triggarr_state.pop, tag_cache.pop all come AFTER this
-```
-`Settings.radarr`/`sonarr`/`lidarr` are plain mutable `dict[str, InstanceConfig]` fields (`triggarr/models/config.py:200-202`); `getattr(settings, app_name)` returns the same dict object stored on `request.app.state.settings`, not a copy. So `del instances[instance_name]` permanently removes the instance from the **live, in-memory, process-wide** settings object the instant it runs — before `_atomic_toml_write` has even been attempted. If that write then fails (disk full, permission error, read-only filesystem on a misconfigured volume — exactly the scenario `test_save_settings_propagates_write_failure`, `tests/test_web.py:856-883`, already proves `_atomic_toml_write` can raise via `OSError`), the exception propagates out of the `async with` block and the function returns with a 500, having never reached the scheduler-job-removal, client-pop, or state-pop lines. The result: the instance is gone from `request.app.state.settings` (so the UI stops showing it and a user could even try to re-add the same name), the on-disk `triggarr.toml` still lists it (since the write failed), and the **scheduler job and httpx client are still live** — but the job's closure (`search/scheduler.py:166-168`) reads `app.state.settings.get_enabled_instances(app_name).get(instance_name)`, which is now `None`, so the job silently no-ops forever instead of searching, while its `httpx.AsyncClient` stays open and leaked until something else happens to touch that instance name. This is precisely the "partial mutation of in-memory config, scheduler jobs, client registry" failure mode the milestone names, and it already exists in shipped code today — it is not a hypothetical regression.
+### Pitfall 6: Exempt-prefix over-matching and its naive fixes
+**What goes wrong:** `startswith("/login")` also exempts `/loginfoo`, `/health` exempts `/healthz` and `/health/anything`, `/setup` exempts `/setup-anything`, and `/static` exempts `/staticfoo`. Today the router has no such routes, so this is latent. Actual exposure appears only when a route is added later.
+**Fix traps:**
+- Switching to exact-or-`prefix + "/"` matching can break `/static/...` (fine) and, with trailing-slash handling, `/login/` versus `/login`. Starlette redirects `/login/` to `/login` or vice versa depending on `redirect_slashes`. Verify both forms are still reachable and still exempt.
+- Do not match on the raw, un-normalised path. Starlette routes on the decoded path, so `/%6Cogin` decodes to `/login` at the router but would not equal the literal in a naive comparison. That fails closed (gated), which is safe. The unsafe direction is the reverse: an exempt match on a path the router resolves to a protected route. Normalise `//` and `/./` cases through the same function the router uses.
+- `/setup` is exempt even after setup completes. The handler must itself refuse once `needs_setup` is false. Check that, because the fix may tempt people to gate `/setup` in middleware and break first-run.
+- `/health` exempt means the health response must not leak instance names, URLs or versions beyond what is intended. Verify its payload, which is out of scope to redesign.
+**Prevention:** A parameterised test of probe paths (`/loginx`, `/login/`, `/login/../settings`, `//login`, `/%6Cogin`, `/static/../settings`, `/healthz`, `/reset`, `/resetx`, `/reset/`) against an app that has a protected route at each, asserting gated versus exempt. This is the focused regression test for "only fix what reproduces".
+**Phase:** Boundary review phase.
 
-Contrast this with the **correct** pattern already used two functions away in the same file: `save_settings` (`routes.py:635-851`) builds and validates `new_settings = SettingsModel(**new_config)` (line 717) *before* touching `request.app.state.settings`, writes to disk first (line 727-729), and only assigns `request.app.state.settings = new_settings` on line 731 — which is unreachable if the write on the previous line raised. `add_instance` (`routes.py:882-934`) follows the same order. `remove_instance` is the one outlier that mutates first.
+### Pitfall 7: Tightening the Origin check breaks legitimate non-browser clients
+**What goes wrong:** Requiring Origin or Referer on mutating requests makes curl, scripts, Home Assistant-style automations, and any `X-Api-Key` or Basic client get 403, because they send neither header. The current "allow when absent" rule is the compatibility contract for those clients.
+**Why it happens:** The check can't distinguish a browser with a session cookie from a script with an API key.
+**Prevention:**
+- Make the check **conditional on credential type**, not global. Require Origin or Referer (or accept `Sec-Fetch-Site: same-origin`/`none`) only when the request is authenticated **solely by the session cookie** and carries no `X-Api-Key` or `Authorization` header. CSRF only matters for ambient credentials (cookies). Header-based credentials are not ambient.
+- Be careful with ordering. Origin runs inside Auth, so by the time it executes the request is already authenticated, but the middleware does not know how. Pass the auth method via `request.state` from `AuthMiddleware`. Do not re-derive it.
+- Basic auth is partly ambient: browsers cache Basic credentials and re-send them. A browser hitting Basic mode is a cross-site risk, so Basic-with-browser should count as ambient.
+- The unauthenticated `/login` and `/setup` POSTs are exempt from auth but not from Origin. A login-CSRF fix would be conditional on a cookie-less request, which is undefined. Scope carefully.
+- HX-Request alone is not evidence of CSRF protection. A cross-site form can forge that header with a plain `fetch` only under CORS preflight. Do not use it as a bypass or as the fix.
+- Modern browsers send Origin on all cross-origin POSTs and on same-origin POSTs in Chrome and Firefox, but not always on same-origin requests in older browsers. SameSite=Lax already blocks cross-site cookie-bearing POSTs. So the real residual risk is narrow (same-site, subdomain, or Lax+POST 2-minute window). That argues for reproduce-then-decide, not a blanket tightening.
+**Detection:** Existing `OriginCheckMiddleware` CSRF suite plus new cases: API-key POST without Origin (must pass), Basic POST without Origin (must pass), cookie POST without Origin (decision), cookie POST with a foreign Origin (403).
+**Phase:** Boundary review phase. Compatibility phase verifies it against API/Basic clients.
 
-**Why it happens:**
-`remove_instance` predates the "validate and serialize before touching live state" discipline that `save_settings`/`add_instance` already follow, and removal "felt" simpler — there's no new data to validate, just a key to delete — so it was written as "delete, then persist" rather than "compute the replacement, persist it, then delete." The bug is invisible under every happy-path test because `_atomic_toml_write` almost always succeeds in CI and local dev.
+### Pitfall 8: Host/Origin comparison fails behind proxies (ports, rewritten Host, X-Forwarded-Host)
+**What goes wrong:** The comparison is `urlparse(origin).netloc != Host`.
+- Many proxies (nginx default `proxy_pass`, some Traefik configs) rewrite `Host` to the upstream (`triggarr:8484`) while the browser sends `Origin: https://triggarr.example.com`. This produces 403 on every POST. It is the single most common reverse-proxy breakage, and it fails closed, so it looks like an app bug.
+- Default ports: `Origin: https://host` versus `Host: host:443` can differ when a client or proxy includes the default port in one and not the other.
+- IDN or mixed-case hosts: netloc comparison is case-sensitive. Hostnames are case-insensitive.
+- IPv6 literals and userinfo in netloc (`urlparse(...).netloc` includes `user:pass@`). Compare `hostname` plus normalised port instead.
+**Fix traps:**
+- Do **not** start trusting `X-Forwarded-Host` unconditionally. It is client-controlled unless the proxy overwrites it. Honour it only from `forwarded_allow_ips` peers. Uvicorn's `ProxyHeadersMiddleware` handles `X-Forwarded-For` and `-Proto` only, **not** `-Host`, so there is no built-in trusted-host rewrite to lean on. (Training knowledge, MEDIUM.)
+- Do not add a user setting for allowed origins. The milestone forbids speculative security settings.
+- Any change that makes the check more lenient is also a security change. Compare against `request.url`'s host and the trusted forwarded values only.
+**Prevention:** Test matrix: Host with and without port, default-port equality, uppercase host, Origin `null`, Referer with path and query, `Origin` with trailing slash, rewritten Host (documented as unsupported or fixed explicitly). Record the supported proxy recipes (nginx, Traefik, Caddy, NPM) in the compatibility phase, verified against the real configurations from the README.
+**Phase:** Boundary review (decide) and compatibility verification (prove).
 
-**How to avoid:**
-Reorder to compute the post-removal config from a **copy** (or from `settings.model_copy(deep=True)`/a freshly-built dict with the key omitted) without mutating `settings.radarr`/etc. in place, validate it if there's any validation step, write it to disk, and only *after* the write succeeds perform the in-memory `del`, scheduler-job removal, client pop, and state pop — mirroring `save_settings`'s existing order exactly. If any one of the in-memory cleanup steps (scheduler removal, client pop, state pop) can itself raise, decide and document what "partially cleaned up" means for that case too — `db.py`'s `_apply_atomic_migration` (`triggarr/db.py:114-169`) already has a precedent for this exact concern (rollback-might-itself-fail, logged distinctly from the original error) worth mirroring in spirit, not necessarily in code.
+### Pitfall 9: Trusting X-Forwarded-For turns the rate limiter into a spoofing target
+**What goes wrong:** `request.client.host` is the IP the limiter keys on. With `TRUSTED_PROXY_IPS=*`, any client can send `X-Forwarded-For: <random>` and get a fresh bucket every attempt, which defeats the limit completely. The code comment already acknowledges this. The default `127.0.0.1` is safe for direct exposure, but a Docker bridge network puts the proxy at e.g. `172.18.0.x`, not 127.0.0.1. So users either get all clients keyed as the proxy IP, meaning **one shared bucket and one attacker locks everyone out**, or they set `*`, which is spoofable.
+**Why it happens:** Docker NAS deployments cannot easily name the proxy IP.
+**Prevention:**
+- Do not parse `X-Forwarded-For` in app code. Keep trusting uvicorn's result and make the failure modes visible instead.
+- Evidence to gather first: with the default config behind a proxy on a different IP, does `client.host` equal the proxy for every user? If so, the lockout-everyone DoS is the demonstrable defect, and it is a **documentation and startup-warning** fix, not a code redesign.
+- Bounded-memory check: `_MAX_TRACKED_IPS` eviction with spoofed IPs lets an attacker flush a victim's failure record, since `min(...)` evicts the oldest. Test it.
+- Per-IP limits are bypassed anyway with a botnet. Consider a global failure ceiling only if reproduction shows a need. Do not add one speculatively.
+- Reset-confirm uses a different, simpler limiter (`last_reset_time` keyed by IP). Make any change consistent across both.
+**Phase:** Boundary review (evidence) and compatibility (proxy matrix).
 
-**Warning signs:**
-- Any route handler that calls `del some_dict[key]`, `.pop(key)`, or otherwise mutates a `request.app.state.settings` sub-dict **before** the line that writes to disk.
-- A diff to `remove_instance` that changes only the `_atomic_toml_write` error handling (e.g. wrapping it in try/except) without changing where the `del` happens — that masks the symptom (the 500 might go away) without fixing the actual inconsistency (settings/jobs/clients can still end up disagreeing).
+### Pitfall 10: Cookie `Secure` flag depends on the proxy sending the right headers
+**What goes wrong:** `Secure` comes from `request.url.scheme`. Behind a TLS-terminating proxy, the scheme is `https` only if the proxy sends `X-Forwarded-Proto: https` **and** its IP is in `forwarded_allow_ips`. Otherwise the cookie is set without `Secure` while the user is on HTTPS. Over plain HTTP LAN access (common on NAS), setting `Secure` would make the browser drop the cookie and login silently fails.
+**Fix traps:**
+- Do not hard-set `secure=True`. That breaks LAN HTTP deployments, which are the primary use case.
+- Do not read `X-Forwarded-Proto` in app code. The module docstring in `security.py` forbids it for good reason: it is spoofable.
+- Mixed access (LAN HTTP and proxied HTTPS to the same instance) means the cookie flag differs per request. That is correct behaviour. Do not "unify" it.
+- Cookie `Path` and root_path: cookies set without `path` default to `/`, which is fine, and under a subpath still works.
+- `SameSite=Lax` with a proxied different-site setup (embedding in a dashboard iframe) fails anyway because `X-Frame-Options: DENY` and `frame-ancestors 'none'`. Treat that as unsupported, not as a bug.
+**Prevention:** Test `Secure` on and off against simulated trusted-proxy `X-Forwarded-Proto` (run uvicorn with `forwarded_allow_ips` and send real headers), plus an untrusted-peer case where the header must be ignored.
+**Phase:** Compatibility verification.
 
-**Test that catches it:** Reuse the exact existing pattern from `test_save_settings_propagates_write_failure` (`tests/test_web.py:856-883`): `patch("triggarr.web.routes._atomic_toml_write", side_effect=OSError("disk full"))`, call `POST /api/instance/remove/{app}/{instance}`, then assert — not just a 500 status, but the full postcondition the capability names — that `request.app.state.settings` (or a fresh `getattr(app.state.settings, app_name)`) **still contains** the instance, that `scheduler.get_job(job_id)` is **still present**, and that the instance's client is **still** in `{app_name}_clients`. Note that today's one existing negative test for `save_settings` only asserts the HTTP status, not these postconditions — the new tests for this capability should go further than that precedent, not just copy it.
+### Pitfall 11: CSP changes break htmx (and the nonce is per-request)
+**What goes wrong:** The current policy is `script-src 'self' 'nonce-...'`, `style-src 'self' 'unsafe-inline'`, `connect-src 'self'`. Typical regressions when tightening:
+- **htmx injects styles** (`htmx-indicator` styles) and, in some versions, evaluates inline `hx-on` attributes and `hx-vals` with `js:` via `eval`/`new Function`. Neither is permitted without `'unsafe-eval'`. htmx 2 config `allowEval`/`inlineScriptNonce` and `includeIndicatorStyles` matter. If htmx is not already configured with the nonce via `htmx-config` meta (`inlineScriptNonce`), swapped-in partials that contain `<script>` will be blocked.
+- Removing `style-src 'unsafe-inline'` breaks Tailwind-generated inline styles, htmx indicator styles and any `style=` attributes.
+- Swapped partials do not receive a new nonce because the nonce is fixed to the original page response. Partial responses carry their own CSP header, so a stale nonce in the header and the page differ. Check that partials do not rely on inline scripts.
+- `form-action` is **not** covered by `default-src`. Adding `form-action 'self'` would block login redirects through some proxies that rewrite the host. Test before adding.
+- `frame-ancestors 'none'` plus `X-Frame-Options: DENY` is already strict. Changing either breaks nothing now, but loosening it for a reverse-proxy "embed" request is unsupported.
+**Prevention:** Do not change the CSP unless reproduction shows a defect. If changed, run the existing browser regression suite (the v2.13 Playwright login/setup and connection-pill suite) and check the browser console for CSP violation reports. Unit tests on header strings are not sufficient.
+**Phase:** Boundary review (decide) and compatibility (browser suite).
 
-**Phase to address:** State/config consistency (target capability 999.9).
-
----
-
-### Pitfall 5: Non-dict state JSON (`[]`, `42`, `null`) crashes instead of recovering — and is already a **documented, accepted** crash today
-
-**What goes wrong:**
-`load_state` (`triggarr/state.py:210-245`) calls `json.load(f)` and only catches `(json.JSONDecodeError, OSError)` before handing the parsed `data` to `_is_v22_state_format(data)` (`state.py:140-152`), which immediately calls `data.get(section, {})`. If `state.json` contains valid JSON that isn't an object — `[1, 2, 3]`, `42`, `null`, `"a string"` — `json.load` succeeds, and `.get()` on a `list`/`int`/`NoneType`/`str` raises `AttributeError`, which is **not** in the caught tuple and propagates out of `load_state`, crashing startup. This is already proven and intentionally left unfixed: `tests/test_state.py:407-420`'s `test_state_wrong_structure_list_crashes` writes `"[1, 2, 3]"` and asserts `pytest.raises(AttributeError)`, with a docstring that says in full: *"This is a known gap (not ideal but acceptable for a single-user daemon). When load_state is hardened to handle non-dict roots, convert this test to assert recovery to defaults instead."* `_merge_defaults` (`state.py:171-207`) has the *same* exposure one level down — it already guards `isinstance(loaded_section, dict)` per app-key (which is why `test_state_wrong_nested_type_recovers` passes for `{"radarr": "not_a_dict"}`), but that guard only exists because `loaded` itself is already confirmed to be a dict by the time `_merge_defaults` runs; it does nothing for a non-dict *root*.
-
-**Why it happens:**
-The corrupt-JSON recovery path (`json.JSONDecodeError`) was built for the "file got truncated/corrupted mid-write" case, where the content literally fails to parse. Valid-but-wrong-shape JSON parses fine and only fails later, deeper in the call stack, in a function (`_is_v22_state_format`) that was written assuming its caller already guaranteed a dict — which was true until someone (or something — a bad `os.replace` source, a manual edit, a future serialization bug) writes a non-object root.
-
-**How to avoid:**
-Add an `isinstance(data, dict)` check in `load_state` immediately after `json.load` succeeds, before calling `_is_v22_state_format`/`_merge_defaults`, and treat a non-dict root exactly like the existing corrupt-JSON path: log a warning naming the type (never the contents — follow the existing `test_state_corrupt_warning_names_reason_without_contents` convention, `tests/test_state.py:440+`, which already asserts the warning never echoes raw file content) and return `_default_state()`. This is a small, localized fix — the two migration-detection helpers (`_is_v22_state_format`, `_migrate_v22_state`) do not need their own internal guards if the caller already guarantees a dict root.
-
-**Warning signs:**
-- A fix that adds `isinstance` checks deep inside `_is_v22_state_format` or `_merge_defaults` instead of once at the `load_state` entry point — redundant guards in multiple places are a sign the actual contract ("data is always a dict past this point") was never established centrally.
-- `test_state_wrong_structure_list_crashes` still asserting `pytest.raises(AttributeError)` after the fix lands — the test's own docstring says explicitly to flip this assertion to "recovers to defaults" once hardened; leaving it as-is means the fix wasn't actually applied to the code path the test exercises.
-
-**Test that catches it:** Flip `test_state_wrong_structure_list_crashes` per its own docstring instruction, and add siblings for `42`, `null`, and `"a string"` roots — all should recover to `_default_state()` with a warning logged, none should raise.
-
-**Phase to address:** State/config consistency (999.9).
-
----
-
-### Pitfall 6: A failed startup leaks what it opened — and a leaked `aiosqlite` connection isn't just "untidy," it can hang the whole process
-
-**What goes wrong:**
-`create_lifespan`'s `lifespan` function (`triggarr/search/scheduler.py:479-757`) has **no try/except around any of its setup code**. Everything from `db = await aiosqlite.connect(db_path)` (line 496) through `scheduler.start()` (line 652) and the `update_check_job` scheduling (line 661-667) runs with no protection; the `try: yield / finally: <cleanup>` block (line 669-755) only wraps the code *after* all of that setup already ran. If any step after the db connection opens — `init_db`/`run_migrations` failing on a bad migration, `ensure_cutover_recorded` raising, an `httpx.AsyncClient(...)` constructor raising (e.g. an invalid proxy env var), or `scheduler.add_job`/`scheduler.start()` raising — throws an exception, that exception propagates out of the async generator **before** it ever reaches its own `try:` statement. Starlette's lifespan handler (`starlette/routing.py:652-677`, confirmed from the installed package) treats any exception raised while inside `async with self.lifespan_context(app)` (i.e. before our generator's first `yield`) as `lifespan.startup.failed` and re-raises; uvicorn's `LifespanOn.startup()` (`uvicorn/lifespan/on.py:46-58`, confirmed from the installed package) sets `should_exit = True` and the process is expected to exit — but our generator's `finally:` block (the one that calls `scheduler.shutdown()`, closes every client, and calls `await app.state.db.close()`) is **never entered**, because the exception happened before the matching `try:`. Nothing we wrote runs `db.close()` or `client.close()` on this path.
-
-This matters more than "a resource leak the OS will clean up on exit," because `aiosqlite.Connection.__await__` (`.venv/.../aiosqlite/core.py:176-178`) starts a plain `threading.Thread` with no `daemon=True` set (confirmed from the installed package: `Thread(target=_connection_worker_thread, args=(self._tx,))`, `core.py:90`), and that worker thread's loop (`_connection_worker_thread`, `core.py:48-76`) blocks on `tx.get()` **forever** until it processes the one special `_STOP_RUNNING_SENTINEL` job that only `Connection.close()`/`Connection.stop()` ever enqueue. Per the Python docs, the interpreter will not exit while any non-daemon thread is alive. So: a startup failure that leaves `db` connected and never calls `db.close()` does not just leak a file descriptor — it leaves a background thread that will never terminate, which means the Python process itself will not exit on its own. In a Docker deployment this converts "migration failed, log an error, exit cleanly, let the restart policy try again" into "process hangs until the container's stop/kill grace period elapses and Docker SIGKILLs it" — on every single restart attempt, for as long as the underlying failure (e.g. a bad migration) persists. Combined with Pitfall 9 (unbounded backup files on every failed migration attempt), a crash-looping upgrade failure becomes slow *and* disk-filling instead of fast and bounded.
-
-**Why it happens:**
-The lifespan function was written to assume its own setup code "can't really fail" in practice (it mostly hadn't, across 19 shipped milestones), so the only error-handling investment went into the shutdown path people actually exercise on every graceful restart. `yield`-based `@asynccontextmanager` generators make this an easy trap: code before `yield` and code in a `try/finally` wrapping the `yield` *look* similar in a diff but have completely different exception semantics, and nothing in the file's existing structure calls that out.
-
-**How to avoid:**
-Track what's been opened as the setup proceeds (the db connection, the list of constructed clients so far) and wrap the acquisition section in its own `try/except Exception`, closing whatever was opened so far (in reverse order) before re-raising the original exception un-mangled, so the operator still sees the real migration/config error rather than a close-time error. This does not need to be elaborate — even a single `except Exception: await db.close(); for c in already_created_clients: await c.close(); raise` around the setup block, built incrementally as each resource is created, closes the gap. Whatever shape it takes, verify by test that `db.close()` (or the stand-in mock) is actually called when a setup step after it raises — don't just verify the exception still propagates, since it already does today.
-
-**Warning signs:**
-- A fix that adds a try/except only around `init_db`/`run_migrations` specifically (since that's the "scary" step) but leaves client construction, `ensure_cutover_recorded`, or `scheduler.start()`/`scheduler.add_job()` unprotected — any of those can still leak the already-opened db connection.
-- A fix that closes clients/db in the except handler but swallows the original exception instead of re-raising it — startup should still fail loudly; only the leak should be fixed.
-
-**Test that catches it:** Using the existing in-repo pattern of calling the lifespan context manager directly in tests (`tests/test_scheduler.py:974-998`, `async with lifespan_fn(app): ...`), patch `init_db` (or any later setup call) to raise, assert the `async with` block raises, and assert — via a spy/mock on `aiosqlite.connect`'s return value or on the real connection object — that `.close()` was called on it despite the failure. This test should fail against the current code (proving the gap) and pass once the fix lands.
-
-**Phase to address:** Resource lifecycle (999.13, narrowed — "a failed startup closes what it opened").
-
----
-
-### Pitfall 7: Shutdown's client-close loop has no per-client isolation — one failure skips every client after it *and* skips closing the database
-
-**What goes wrong:**
-The shutdown half of the same lifespan (`search/scheduler.py:747-753`):
-```python
-for app_type in APP_TYPES:
-    for client in getattr(app.state, f"{app_type}_clients", {}).values():
-        await client.close()        # no try/except
-await app.state.db.close()          # unreached if any close() above raises
-```
-has no exception handling at all. `ArrClient.close()` delegates to `httpx.AsyncClient.aclose()`, which the installed httpx source shows is state-guarded (`if self._state != ClientState.CLOSED: ...`, `httpx/_client.py:1978-1988`) and normally idempotent/quiet — but Triggarr's own test suite has already empirically proven `aclose()` is **not** always quiet when a request is in flight at close time. `tests/test_clients.py:171-278` (TEST-04, Codex finding 4) documents, against the real production transport (`httpx.ASGITransport`, not just `MockTransport`), that closing a client with an in-flight, non-cancelled request produces a deterministic `AssertionError` from inside `httpx/_transports/asgi.py` on the httpx version pinned today (0.28.1), with an explicit comment that "a future httpx release that intentionally changes this contract... will fail test 3 deliberately." The shutdown sequence in `scheduler.py` *does* try to drain the search lock first (step 2, lines 675-745) so in-flight cycles usually finish before step 3's close loop — but the drain itself is timeout-bounded and explicitly designed to give up and "force close" (`logger.warning("...forcing close")`, line 726-732) when the drain doesn't finish in time, meaning the close loop can absolutely run against a client with work still in flight, and can raise something that is not even an `httpx` exception type.
-
-If any client's `close()` raises — for any reason, httpx-shaped or not — the `for` loop stops at that client: every subsequent client in that app type, and every client in the app types not yet reached in the outer loop, never gets `close()` called, **and** `await app.state.db.close()` on the next line never runs either. Per Pitfall 6's aiosqlite finding, that specifically means the db's worker thread is left running forever, with the same process-hang consequence.
-
-**Why it happens:**
-The loop was written assuming `close()` is best-effort cleanup that "can't really fail" in the graceful-shutdown case, with all the actual hardening investment going into the search-lock drain above it. The TEST-04 comment block already shows the project has previously discovered that this assumption is false for in-flight requests specifically — but that discovery was scoped to pinning the *exception class* for test purposes, not to making the shutdown close loop resilient to it.
-
-**How to avoid:**
-Wrap each `client.close()` call in its own `try/except Exception` (broad — per the TEST-04 finding, the exception is not guaranteed to be an `httpx.HTTPError` subclass, it can be `AssertionError` today and something else on a future httpx release), log the failure with which client/app/instance it was, and continue to the next client regardless. Move `await app.state.db.close()` into its own `try/except Exception` too (`aiosqlite.Connection.close()`'s own internals, `core.py:199-212`, can themselves raise and re-raise per the installed source), so a db-close failure is logged rather than silently swallowing whatever ran after it in a future edit. Do **not** reach for `asyncio.TaskGroup` to parallelize this "cleanly" — see Pitfall 8.
-
-**Warning signs:**
-- A fix that adds one `try/except` around the *entire* double `for` loop rather than around each individual `client.close()` call — that only prevents the exception from propagating further up, it does not prevent the loop from abandoning the remaining clients.
-- A fix that narrows the except clause to `httpx.HTTPError` based on "that's what `close()` raises" — TEST-04 already proves that assumption false for this exact codebase on the httpx version it currently pins.
-
-**Test that catches it:** A shutdown test with two (or three) clients registered where the first client's `.close()` is mocked to raise, asserting the second/third clients' `close()` were still called (`mock.assert_called()` style) and that `app.state.db.close()` was still called. Pair with a real in-flight-request variant reusing the TEST-04 `_build_slow_asgi_app` fixture (`tests/test_clients.py:206-244`) at the shutdown-sequence level, not just the single-client level, so the test exercises the production close path (per the TEST-04 comment's own stated rationale for why pure `MockTransport` tests weren't trusted for this).
-
-**Phase to address:** Resource lifecycle (999.13, narrowed — "a client-close failure at shutdown does not prevent other clients or the database from closing").
+### Pitfall 12: Cancellation leaves bcrypt running, and the result is silently dropped
+**What goes wrong:** If the client disconnects, the awaiting task is cancelled, but a thread already running bcrypt cannot be interrupted and runs to completion. Queued but unstarted work is cancelled only if the future cancels in time. The work wasted per disconnect is up to a full bcrypt, so a client that sends and disconnects repeatedly keeps threads busy. Also a failure that was **reserved** (Pitfall 1) before the await must still count if the task is cancelled. Otherwise cancel-after-send gives free guesses.
+**Prevention:**
+- Record the reservation before the await, so cancellation cannot erase it.
+- Wrap the awaited call in `asyncio.shield` only if the post-await work must complete. For login it need not, because the reservation already counted.
+- Bound concurrency with the semaphore (Pitfall 2), acquired before submitting so queued-but-cancelled work does not pile up.
+**Phase:** Offload phase.
 
 ---
 
-### Pitfall 8: Reaching for `asyncio.TaskGroup` to "parallelize" shutdown closes imports `ExceptionGroup` semantics the rest of the codebase doesn't speak
+## Minor Pitfalls
 
-**What goes wrong:**
-A natural-looking "clean" fix for Pitfall 7 is to replace the sequential loop with `asyncio.gather(*(c.close() for c in all_clients), return_exceptions=True)` or, on Python 3.11+ (Triggarr targets 3.13 in production per `CLAUDE.md`/`PROJECT.md`), `async with asyncio.TaskGroup() as tg: for c in ...: tg.create_task(c.close())`. `gather(..., return_exceptions=True)` is fine and arguably simpler than per-client try/except. `TaskGroup`, however, collects every task failure into a single `ExceptionGroup`/`BaseExceptionGroup` raised from the `async with` block (per [PEP 654](https://docs.python.org/3/library/exceptions.html#exception-groups) and the `asyncio.TaskGroup` docs) — and Triggarr's exception-handling style everywhere else in this codebase is narrow-tuple `except (httpx.HTTPError, pydantic.ValidationError, aiosqlite.Error)`-style catches (see `search/scheduler.py:402`, `engine.py:538`, `tracking.py:581`). None of that style know how to unwrap an `ExceptionGroup` — catching one requires the newer `except*` syntax, and a plain `except Exception` around a `TaskGroup` body still lets the group's own cancellation-propagation semantics (one task's failure cancels its siblings by default) run before your handler ever sees anything, which is the opposite of "every client gets a chance to close independently."
+### Pitfall 13: Timing-attack regressions from short-circuiting
+**What goes wrong:** Both the login route and Basic auth do `compare_digest(username, ...) and verify_password(...)`. A wrong username skips bcrypt, so the response time reveals whether the username is valid (about 250 ms vs about 1 ms). This exists today, and the offload will not worsen it. But a refactor that "only offload when username matches" would make it more visible, and a semaphore rejection or 429 path leaks different timing again.
+**Prevention:** Decide explicitly whether to fix it. For a single-user app with a known-by-owner username, the exposure is small. If fixing, always verify against a dummy hash when the username is wrong, and do it in the same helper. Do not make an unrequested change that affects response timing without a test.
+**Phase:** Offload phase (note and decide).
 
-**Why it happens:**
-`TaskGroup` is the modern, prominently-documented way to run concurrent coroutines in 3.11+, and "parallelize the N client closes" sounds like exactly its use case. The failure-aggregation and sibling-cancellation behavior is correct and intentional for `TaskGroup`'s actual design goal (structured concurrency with fail-fast), which is the opposite of this shutdown loop's actual goal (best-effort, keep-going-on-failure cleanup of independent resources).
+### Pitfall 14: Loguru context and `contextvars` in threads
+**What goes wrong:** `asyncio.to_thread` copies the current context into the worker. `run_in_executor` does **not**. Any `logger.contextualize` values or contextvars-based redaction state would be missing in a plain `run_in_executor` call. bcrypt code itself does not log, so this matters only if the helper logs. The project's redacting sink is installed globally, so it is thread-safe, but the **log sink refresh** after secret rotation (D-11) runs on the loop. Keep logging in the async wrapper, not in the thread function.
+**Prevention:** Pure function in the thread (bytes in, bool out), with no logging or `app.state` access inside it. Never pass `SecretStr` objects into the thread. Pass the raw string extracted at the call boundary, consistent with the project's "call `get_secret_value()` only at init" rule. Some exceptions to that rule already exist at the verify call sites, so keep the exposure there and add no new ones.
+**Phase:** Offload phase.
 
-**How to avoid:**
-Don't introduce concurrency for this at all unless there's a measured reason to (closing 1-15 clients sequentially is not a performance problem); keep it as sequential per-client `try/except Exception: log; continue`, matching the existing style. If concurrency is wanted for some other reason, use `asyncio.gather(..., return_exceptions=True)` and iterate the returned list checking `isinstance(result, Exception)`, never `TaskGroup`, for this specific "independent best-effort cleanup" shape.
+### Pitfall 15: Exceptions and `ValueError` handling lost across the thread boundary
+**What goes wrong:** `hash_password` raises `ValueError` for passwords over 72 bytes. Callers catch it. `to_thread` propagates exceptions, so behaviour is the same, but a helper that wraps and re-raises as a different type breaks the three `except ValueError` handlers. bcrypt 5.0 also **raises** `ValueError` for inputs over 72 bytes in `hashpw`, so the pre-check in `auth.py` must remain. Do not rely on library behaviour here. Verify against bcrypt 5.0.
+**Prevention:** Keep the length check on the loop before submitting to the pool (cheap, avoids a thread hop), and keep the exception types identical. Existing auth helper tests should pass untouched.
+**Phase:** Offload phase.
 
-**Warning signs:** A shutdown-cleanup diff that imports `asyncio.TaskGroup` or introduces `except*`.
-
-**Phase to address:** Resource lifecycle (999.13, narrowed) — a design-review item at plan time, not a runtime bug to catch with a test (though a test asserting all N clients' `close()` were called even when one raises, per Pitfall 7, would also catch a broken `TaskGroup` attempt, since sibling-cancellation would leave some clients' `close()` uncalled).
-
----
-
-### Pitfall 9: Unbounded backup accumulation on a crash-looping upgrade — and the fix must never prune the *one* backup its own error message points to
-
-**What goes wrong:**
-`run_migrations` (`triggarr/db.py:172-236`) backs up the database before the first pending migration runs each time it's invoked. The canonical name, `db_path.with_suffix(f".v{current}-backup")`, is written once and "never overwritten" by design (per the function's own comment, `db.py:198-202`) — but if it **already exists** (because a previous migration attempt from this same `current` version already failed and left the schema version unchanged), every subsequent startup attempt takes a **new, uniquely-timestamped** backup instead: `db_path.with_suffix(f".v{current}-backup-{stamp}")` (`db.py:206-214`), with `stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")`. There is currently no cap, no pruning, and no deletion of any backup anywhere in this function. A crash-looping failed migration (container restart policy keeps retrying; each restart calls `run_migrations` again while `current < target`) will write a new multi-megabyte-or-larger copy of the database on **every single restart**, unbounded, until disk fills. This is exactly the capability's named scenario ("a crash-looping failed upgrade cannot pile up backup copies without limit").
-
-**Why it happens:**
-The backup-before-migrate design was built around "one attempt, one backup" and the timestamped-fallback branch was added later specifically so a *second* attempt's error message (`_apply_atomic_migration`'s `backup_desc`, `db.py:161-167`, surfaced in the "restore from {backup} if recovery is needed" log line) could still point at the *earliest* good backup even after a second attempt ran — which is correct and worth preserving — but nobody revisited "what if there's a third, fourth, hundredth attempt."
-
-**How to avoid:**
-Any pruning logic added here must satisfy two constraints simultaneously, both already implied by the existing code and docstrings:
-1. **Never delete the canonical `backup_path`** (the no-suffix `.v{current}-backup` file). It is, by the existing docstring's own words, "the earliest backup taken before any failed attempt," it's the exact path `earliest_backup` points `_apply_atomic_migration`'s recovery-instruction log line at, and it is the *only* backup guaranteed to predate every failed attempt. A cap that prunes oldest-first across *all* backup files (canonical included) will eventually delete this one and leave the operator's restore instructions pointing at a file that no longer exists.
-2. **Don't sort by filesystem mtime to decide prune order.** `shutil.copy2(db_path, timestamped_path)` (`db.py:209`, `db.py:217`) explicitly preserves `db_path`'s own metadata — including its `mtime` — onto the copy (that's what distinguishes `copy2` from `copy`). The backup file's mtime reflects when the **source database** was last modified, not when the backup copy was taken. Two backups taken seconds apart during a crash loop, if the live db file happened not to be rewritten in between, can carry colliding or non-monotonic mtimes relative to their actual creation order. The timestamp is already encoded, unambiguously and monotonically (per `datetime.now(UTC)`), in the filename itself (`stamp = ...strftime(...)`) — prune using that, or an explicit creation-order list built at write time, never `Path.stat().st_mtime`.
-
-A reasonable shape: keep the canonical backup always; among the timestamped siblings for the current `current` version, keep the N most recent by parsed filename timestamp and delete the rest, pruning *after* the current attempt's new backup is written (so the error message's `earliest_backup` reference, computed before pruning, is never invalidated by the same call that created it).
-
-**Warning signs:**
-- A fix that globs `*.v{N}-backup*` and deletes oldest-by-`os.path.getmtime` — this is the mtime trap described above.
-- A fix that caps "total backups across all versions" by deleting whichever file is oldest without special-casing the no-suffix canonical name — this can delete the one file the existing recovery-instructions log line is still pointing at for an *in-progress* multi-attempt recovery.
-- No test exercises three-or-more consecutive failed attempts from the same `current` version — a cap that "happens to" work for one extra attempt but not an unbounded crash loop hasn't actually proven the bound.
-
-**Test that catches it:** Simulate N consecutive failed migration attempts from the same starting version (patch the migration function to always raise) and assert: the canonical backup still exists and is byte-identical to the original pre-migration db; the number of timestamped sibling backups never exceeds the chosen cap no matter how large N is; and the error log's named recovery path still exists on disk after the Nth attempt.
-
-**Phase to address:** Bounded pre-migration backups (folded capability, 2026-11-15).
+### Pitfall 16: GIL release is assumed, not verified
+**What goes wrong:** If bcrypt did not release the GIL, a thread would still stall the loop and the whole fix would be cosmetic. pyca/bcrypt's Rust implementation is documented to release the GIL during `hashpw` and `checkpw` (training knowledge, MEDIUM). I did not confirm it against 5.0.0 docs.
+**Prevention:** Measure it, don't assume. Run a loop-lag probe (a coroutine sleeping 10 ms and recording the max drift) while bcrypt runs in a thread, and assert drift stays well below one bcrypt duration. This test doubles as the milestone's proof of non-blocking (see testing section).
+**Phase:** Offload phase, first task.
 
 ---
 
-### Pitfall 10: A removed Sonarr instance's pending rows already can't be mis-credited — the risk is a *new* lifecycle fix breaking that, or borrowing the wrong existing label for it
+## Testing Pitfalls
 
-**What goes wrong:**
-This is documented in `.planning/backlog/MAINTENANCE.md` as "Pending Sonarr searches of a removed instance (Phase 81 deep review bugs-005...)": when a Sonarr instance is removed and a different (or same-URL) instance is later added under the same display name, it is minted a brand-new stable ID via `new_instance_id()` (`triggarr/config.py:58-60`, a fresh CSPRNG token). Every Sonarr-specific pending-search selection and grab-crediting path already keys exclusively off that stable ID — `_run_sonarr_tracking_check` selects pending rows with `get_trackable_entries(db, instance_stable_id=instance_stable_id)` (`triggarr/tracking.py:554`, never falling back to display name the way the non-Sonarr path does at `tracking.py:123`), and `get_owned_grabs`/`update_outcome_and_stats` are likewise keyed by `(app, instance_stable_id, grab_id)` (`triggarr/db.py:501-505`, `1232-1250`). So identity isolation is **already correct today** — the new instance's tracking check structurally cannot select or credit the old instance's rows, because it never has the old stable ID to query with. The documented open problem isn't a crediting bug; it's that the old instance's pending ('searched'/'partial') rows, once its scheduler job is removed (`remove_instance`, `routes.py:969-971`), never get checked again by anything — `run_tracking_check` only ever runs from inside `make_search_job`'s closure for a *currently scheduled* job (`search/scheduler.py:161-272`), and a removed instance has none. Those rows sit in `search_history` forever in `'searched'`/`'partial'` state: `insert_search_entry`'s resolved-row pruning explicitly **never** prunes pending rows ("Pending rows... are never pruned; their owned grabs would otherwise be stranded uncredited," `db.py:797-800`), so they're not even bounded by the normal history trim.
+### Pitfall 17: httpx `ASGITransport` does not prove non-blocking, and can hide the stall
+**What goes wrong:** `ASGITransport` calls the app in the **same event loop** as the test. Without offloading, concurrent requests are serialised by the blocking call, but the test's own timing code is also blocked, so it is easy to write a test that "passes" by measuring the wrong thing. With offloading, the threadpool does run, since `to_thread` works under pytest-asyncio, but `ASGITransport` buffers whole request and response bodies, and does not reproduce uvicorn's connection handling, `root_path` prefixing, proxy headers or client IP (`request.client` is `("127.0.0.1", 123)` by default, which matters for the rate limit tests).
+**Prevention:**
+- To prove non-blocking, use a **loop-lag probe** (Pitfall 16): a background task `await asyncio.sleep(0.01)` in a loop recording the worst gap while N concurrent bcrypt logins run. Assert max gap is far below one bcrypt duration (for example under 50 ms against about 250 ms).
+- Alternatively assert that a cheap request (`GET /health`) **completes before** the slow login finishes, using `asyncio.gather` and completion ordering. This is ordering-based, not wall-clock.
+- Better again, make the proof deterministic. Patch the password helper with a function that blocks on a `threading.Event`. Start a login, then show a second request completes while the event is unset. That shows the loop is free with no timing at all.
+- For anything involving `root_path`, proxy headers, or client IP, run a **real uvicorn server on an ephemeral port** in a fixture. The repo has e2e and CI harness stacks, so reuse that approach for a small number of tests.
+**Phase:** All phases that add tests. Establish the pattern in the offload phase.
 
-The real risk for this capability is in how the *fix* is built, not in the currently-correct isolation:
-- If the fix "closes out" orphaned rows by selecting on display name (`instance_id`) instead of the removed instance's stable ID — to make the closeout code simpler, say — it reopens exactly the cross-identity risk the isolation design was built to prevent, by acting on the wrong row set if a new instance has since reused the old display name.
-- If the fix marks these rows with the **same** `is_legacy` flag / "Legacy — tracking discontinued" label the Phase 81 cutover already uses, it conflates two semantically different and already-tested concepts. `_LEGACY_PENDING_SQL` (`db.py:664-675`) is precisely defined as "pre-cutover Sonarr pending row, identified by `id <= legacy_max_history_id` from the one-time `attribution_cutover` record" — a row frozen because attribution *before* it is structurally untrustworthy. A row orphaned because its *instance was later removed* is a completely different reason (the instance just doesn't exist to check anymore) and conflating the two would make "Legacy" mean two different things in the UI/history filter, and would risk an existing legacy-semantics regression test passing or failing for the wrong reason if it's accidentally widened to also match orphaned-instance rows.
-- Whatever new terminal state is chosen (e.g. an `"abandoned"` outcome) interacts with the resolved-row pruning predicate (`COALESCE(outcome, 'searched') NOT IN ('searched', 'partial')`, `db.py:804-811`) and the pending-cap counting query (same `IN` clause, `db.py:751-762`) — assigning a real terminal outcome value *correctly* removes these rows from both the "never prune" pending bucket and the pending-cap count (which is good — it's part of what "a defined lifecycle" should mean), but only if the new outcome string is actually distinct from `'searched'`/`'partial'` and is handled by every one of the (currently six, per the MAINTENANCE.md-documented tech debt) places that hand-write this predicate as a raw SQL literal rather than through one shared constant. Missing even one of those six call sites silently reintroduces "pending forever" for the exact rows this fix is meant to close out.
+### Pitfall 18: Flaky wall-clock timing assertions
+**What goes wrong:** Assertions like "login takes under 300 ms" or "stall under 50 ms" fail on loaded CI runners and a busy NAS-class machine. bcrypt cost 12 itself varies 2 to 4 times across hosts.
+**Prevention:**
+- Prefer ordering and event-based assertions (Pitfall 17).
+- Where a duration is unavoidable, compare **relative** to a measured baseline on the same machine (bcrypt time measured in the test), with a wide margin, and never assert absolute milliseconds.
+- Lower bcrypt rounds in tests only via a fixture that does not change production code paths. Do not add a production setting for it. The helper tests already use real hashes, so keep at least one test at real cost 12.
+- Reset module-level state between tests. `_reset_rate_limiter()` exists. Add a fixture that also resets any new in-flight counters or pool state so tests do not leak into each other.
+- Run the new timing tests repeatedly (e.g. `pytest --count` or a loop locally) before merging, since 4087 tests exist and a flaky addition is expensive.
+**Phase:** All.
 
-**Why it happens:**
-The isolation design (stable IDs, Phase 81) and the lifecycle gap (this milestone) were deliberately separated in time — Phase 81 explicitly deferred "what happens to these rows" as an open question rather than guessing at an answer under deadline pressure. The risk now is time-pressure in the other direction: implementing the lifecycle fix without re-reading why the isolation design chose stable IDs over display names, and without noticing the already-existing (and already known-fragile, per the MAINTENANCE.md "Shared pending-outcome rule" deferred item) raw-SQL-literal duplication of the pending/terminal predicate.
-
-**How to avoid:**
-Select and act on orphaned rows by `instance_stable_id` exclusively (never by display name), matching the existing Sonarr tracking convention. Give the new "instance removed, tracking abandoned" state its own distinct label/flag, not the Phase 81 `is_legacy`/"Legacy — tracking discontinued" one — they answer different questions ("why will this never resolve") even though the symptom (stuck pending row) looks the same. Audit every one of the pending/terminal-outcome literal checks in `db.py` (the six call sites MAINTENANCE.md already names: the legacy rule, both pending-cap queries, both pruning predicates, and `get_trackable_entries`) when deciding the new outcome string, so it's excluded from "pending" and included in "prunable" everywhere, not just in the one query the fix happened to touch first.
-
-**Warning signs:**
-- The fix's row-selection SQL for "find this removed instance's pending rows" filters on `instance_id = ?` with a display name parameter instead of `instance_stable_id = ? `.
-- The history UI change (if any) reuses the existing `is_legacy` boolean/column for the new state rather than adding a distinct one.
-- A grep for the new outcome string shows it referenced in fewer than all the existing hand-written pending/terminal-predicate call sites.
-
-**Test that catches it:** A regression reproducing the exact MAINTENANCE.md scenario: create a Sonarr instance, let a search go pending, remove the instance, add a **new** Sonarr instance under the **same display name**, run a tracking check for the new instance, and assert the old pending row is untouched by it (proves isolation holds) while also asserting the old row now resolves to whatever the new defined lifecycle is (proves the gap is closed) — and a second test confirming the new terminal state is excluded from the pending-cap count and included in resolved-row pruning.
-
-**Phase to address:** Removed-instance Sonarr pending-row lifecycle (bugs-005, folded capability).
-
----
-
-### Pitfall 11: `FASTAPI_OTEL_AUTO_CONFIGURE` regression test pins third-party wording or leaks env state across tests
-
-**What goes wrong:**
-The original SA-12 concern (startup fails when this env var plus an OTLP endpoint are set) was already corrected on 2026-11-14: FastAPI 0.162's `fastapi/telemetry/_runtime.py` (confirmed from the installed package, `lifespan()` at line ~209-224) wraps `_configure_from_environment(config)` in `try/except Exception` and logs `logger.warning("FastAPI automatic telemetry configuration failed: %s", exc)` rather than letting the error escape — "Optional telemetry setup must not prevent application startup" per the source's own comment. Startup already survives this env var; what remains is a regression test plus documentation that export is unsupported. The pitfall here is in how that regression test gets written: (a) asserting on the *exact* third-party warning string (`"FastAPI automatic telemetry configuration failed: ..."`) couples the test to FastAPI's own wording, which is not Triggarr's to control and can change on a FastAPI version bump with no behavioral change on Triggarr's side — the test would then fail for a reason that has nothing to do with the capability it's meant to protect; and (b) a test that does `os.environ["FASTAPI_OTEL_AUTO_CONFIGURE"] = "true"` directly (or via a `monkeypatch.setenv` without matching teardown — though `monkeypatch` fixtures auto-revert, a raw `os.environ[...] = ` assignment does not) can leak that env var into every test running after it in the same process, since pytest by default runs a whole file/session in one process.
-
-**Why it happens:**
-It's tempting to assert "the fix worked" by grepping for the exact log line that proves the warning path was taken, since that's the most direct evidence — but the thing actually under test ("startup completes successfully with this env var set") doesn't need that string at all; it only needs the lifespan/app to start without raising.
-
-**How to avoid:**
-Assert the outcome (app starts, `/health` or equivalent responds, no exception from the lifespan) rather than FastAPI's internal log wording — the capability's own "done when" criterion is a regression check and a documented limitation note, not a log-string pin. If a log assertion is wanted at all for extra confidence, assert on a substring stable enough to survive a patch-level FastAPI bump (e.g. that *some* warning was logged during startup, not the full sentence), and treat it as a secondary check, not the primary pass/fail signal. Use `monkeypatch.setenv(...)` (pytest's fixture, auto-reverting) for the env var, never a raw `os.environ[...]` assignment, consistent with the rest of the suite's env-handling convention (`tests/test_scheduler.py`'s drain-timeout tests already use `monkeypatch` for env-var tests, e.g. `test_drain_timeout_env_overrides_configured`, `scheduler.py:1096+` — follow that existing pattern).
-
-**Warning signs:** A new test with `os.environ["FASTAPI_OTEL_AUTO_CONFIGURE"] = ...` and no corresponding cleanup, or an `assert "FastAPI automatic telemetry configuration failed" in caplog.text` as the sole pass condition.
-
-**Phase to address:** Telemetry variable startup regression (SA-12, folded capability, reduced form).
+### Pitfall 19: Testing the middleware ordering and `BaseHTTPMiddleware` quirks
+**What goes wrong:** `BaseHTTPMiddleware` runs `call_next` in a separate task. The Basic path calls `call_next` **then** sets the cookie on the returned response. If the helper is awaited around it, task-cancellation semantics on client disconnect differ from a plain ASGI middleware. A fix that restructures the Basic flow (for example verify first, then call `call_next`) is fine, but converting the middleware to pure ASGI is a large, unrequested change. Do not do it.
+Another trap: streaming and background tasks. `BaseHTTPMiddleware` has known issues with background tasks and contextvars propagation. The offload helper must not depend on contextvars set in a route and read in the middleware.
+**Prevention:** Keep the middleware class. Change only the single `verify_password` call to the awaited helper, and keep response construction identical.
+**Phase:** Offload phase.
 
 ---
 
-### Pitfall 12: The built-image smoke test proves nothing if it reuses fixed ports/names, blind sleeps, or heavy mocking — and this milestone's "done when" depends on it proving something real
+## Phase-Specific Warnings
 
-**What goes wrong:**
-The milestone's done-when criterion explicitly requires "an isolated built-image smoke test demonstrates restart/recovery behavior," on top of (not instead of) the targeted unit/integration regressions for each fix. Triggarr already has a working, non-flaky pattern for exactly this kind of test: `tests/harness/image_smoke.py` + `tests/harness/stack.py` — every container gets a Docker-assigned ephemeral host port (`"127.0.0.1::8484"` style publish spec, read back after the fact via `published_port()`, `stack.py:232-237`, rather than a fixed port number), every resource name is namespaced by a fresh per-run `secrets.token_hex(6)` session id (`new_session`, `stack.py:122-126`) so concurrent or leftover runs can't collide, and every "wait for X" helper (`wait_for_http_health`, `wait_for_docker_health`, `wait_for_exit`, `stack.py:324-370`) polls against a `time.monotonic()` deadline rather than sleeping a fixed duration. The existing "step C: restart" (`image_smoke.py:138-170`) already demonstrates one restart/recovery scenario (config persists across a container restart on the same volume) and already had to specifically account for Docker reassigning a fresh ephemeral port on every `docker start` of a stopped container (`image_smoke.py:72-77`'s comment makes this exact gotcha explicit). Any new v2.14 smoke scenario (e.g. demonstrating recovery from a malformed state.json, or that a write-failure during instance removal doesn't corrupt a running container) that instead hardcodes a port, reuses a fixed container/volume name across runs, or inserts a bare `time.sleep(N)` instead of a polling helper will intermittently fail in CI for reasons unrelated to the behavior it's supposed to prove — exactly the kind of flakiness that erodes trust in the whole image-smoke gate (the same gate v2.13's "CI tests what we ship" capability made a required check).
+| Phase topic | Likely pitfall | Mitigation |
+|-------------|----------------|------------|
+| Offload bcrypt (all 4 verify and 3 hash sites) | Rate-limit race (1), pool exhaustion (2), lock held across thread (4), cancellation (12) | One shared async helper with dedicated pool and semaphore. Reserve the failure before the await. Hash outside `search_lock`. Concurrent-burst test. |
+| Offload bcrypt, Basic path | Unthrottled oracle (3), `BaseHTTPMiddleware` quirks (19) | Add per-IP failure accounting to Basic. Keep the class. Preserve 401 and `WWW-Authenticate`. |
+| Offload tests | ASGITransport illusion (17), flaky timing (18), GIL assumption (16) | Loop-lag probe plus event-based ordering test. Verify GIL release first. |
+| Auth boundary review: Origin/Referer | Breaking API-key and Basic clients (7), proxy Host rewriting (8) | Condition on credential type. Normalise host and port. Reproduce before changing. Prefer documenting over loosening. |
+| Auth boundary review: exempt paths | Prefix over-matching (6), `ROOT_PATH` path mismatch (5) | Parameterised probe-path test. Use the router-stripped path. Reproduce with real uvicorn. |
+| Auth boundary review: proxy and rate limit | XFF spoofing, shared-bucket lockout (9) | Do not parse XFF. Document and warn. Test eviction behaviour. |
+| Cookie and CSP | `Secure` on LAN HTTP (10), htmx CSP breakage (11) | Never hard-set `Secure`. Run the browser suite for any CSP change. |
+| Compatibility verification | Proxy matrix gaps, browser versus API clients | Real-server tests for nginx-style Host rewriting, subpath, trusted and untrusted `X-Forwarded-Proto`. Check each against README recipes. |
 
-A second, equally real risk for this milestone specifically: because several of these fixes (write-before-mutate ordering, startup/shutdown resource symmetry, aiosqlite thread-hang behavior) only manifest through real OS-level failure injection (actual disk-full conditions, actual process signals, actual non-daemon-thread hangs) or through the real httpx transport (per the TEST-04 precedent in Pitfall 7), a unit test that mocks `_atomic_toml_write` or `client.close()` can prove the *code path* was exercised without proving the *real* failure mode (a genuinely full disk, a genuinely hung thread) is handled — and conversely, a smoke test that mocks too much (e.g. a fake *arr stub that never produces a timeout/ambiguous-delivery condition at all) can "pass" while never touching the POST-retry logic this milestone is supposed to fix. The project's own TEST-04 history (Pitfall 7) is direct evidence this isn't hypothetical: a MockTransport-only version of that test previously accepted "any of {RuntimeError, cancellation, HTTPError, clean completion}" as passing, which the comment block explicitly says "can only prove the mock does not hang" — not that production behaves correctly.
+## Research flags for phases
 
-**Why it happens:**
-Smoke/integration tests for infrastructure-level failures are inherently harder to write than unit tests, and the unit-level mocks (`OSError` side effects, mocked `close()`) are faster and easier to reach for — but infrastructure-level claims ("closes what it opened," "doesn't hang the process," "doesn't fill the disk") are exactly the claims a mock can't actually validate, only gesture at.
-
-**How to avoid:**
-For the unit-level regressions (Pitfalls 1-11's individual test recommendations above), mocking is appropriate and matches existing project convention — those tests are about code-path correctness, not real OS behavior. Reserve the one required built-image smoke scenario for something only a real container can prove: e.g., that a container which crashes mid-migration and is restarted does not accumulate unbounded backup files and does not hang past its stop-grace-period before becoming healthy again, using the harness's existing polling/dynamic-port/unique-session conventions rather than introducing new ones. Treat "the smoke scenario passed" and "the unit tests passed" as two separate, both-required pieces of evidence, not substitutes for each other — consistent with how CI already treats image-smoke as its own required job distinct from `pytest`.
-
-**Warning signs:**
-- A new harness step with a literal port number, a fixed container/volume name without the session-id suffix, or a `time.sleep(N)` where an existing `wait_for_*` helper could be used instead.
-- A smoke scenario whose stub *arr server (`tests/harness/arr_stub.py`) is modified to always respond instantly and successfully — if it can never produce a slow/ambiguous response, it cannot exercise the retry-safety fix at all.
-- A PR description that cites "smoke test passed" as evidence for a capability (e.g. backup bounding) that the smoke scenario doesn't actually simulate (e.g. never runs more than one failed migration attempt).
-
-**Phase to address:** Cross-cutting — applies to the "done when" verification step for every v2.14 capability, most directly the resource-lifecycle and backup-bounding ones where only a real container/process can demonstrate the claim.
-
----
-
-## Technical Debt Patterns
-
-| Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
-|----------|-------------------|-----------------|-----------------|
-| Folding the "unknown delivery" bucket into the existing `failed` counter rather than adding a third bucket | Smaller diff, no `CycleTally`/`LastCycleRecord` schema change | SAFETY-03 escalates on ambiguous network blips, not real failures; dashboard Failed grade becomes less trustworthy, re-opening the exact kind of honesty gap v2.12 closed | Never — this is the literal failure mode the capability exists to prevent |
-| Pruning migration backups by mtime instead of parsed filename timestamp | Simpler code (`Path.stat().st_mtime` vs regex/parse) | `shutil.copy2` preserves the *source* db's mtime, not copy time — prune order can be wrong, risking deletion of the canonical backup | Never |
-| Reusing `is_legacy` for orphaned-removed-instance rows instead of a new flag | No new column/predicate needed | Conflates two different "why will this never resolve" reasons in the UI and in any test asserting legacy semantics | Never |
-| Mocking `client.close()`/`_atomic_toml_write` in all new regression tests, skipping a real-container smoke scenario | Fast, deterministic unit tests | Infrastructure-level claims (process hang, disk fill, real write failure) unproven; mirrors the exact gap TEST-04 (Pitfall 7) already found once | Only for the per-capability unit regressions; never as the *sole* evidence for resource-lifecycle or backup-bounding capabilities |
-
-## Integration Gotchas
-
-| Integration | Common Mistake | Correct Approach |
-|-------------|----------------|-------------------|
-| httpx `AsyncClient` retry on POST | Treating `httpx.TransportError` as one bucket for retry-safety | Branch on the concrete subclass: `ConnectError`/`ConnectTimeout` = never-sent (safe to retry); `ReadTimeout`/`WriteTimeout`/`PoolTimeout`/`RemoteProtocolError` = maybe-sent (never blindly retry) |
-| httpx `AsyncClient.aclose()` at shutdown | Assuming `close()` only ever raises `httpx.HTTPError` subclasses | TEST-04 (`tests/test_clients.py`) already proves `AssertionError` is possible on an in-flight request with the pinned httpx version; catch broad `Exception` per client, log, continue |
-| `aiosqlite.Connection` | Assuming an unclosed connection is a harmless leak cleaned up at process exit | Its worker thread is non-daemon (confirmed from `aiosqlite/core.py`) and blocks forever without an explicit `close()`/`stop()` — an unclosed connection can prevent the whole process from exiting |
-| FastAPI's built-in OpenTelemetry auto-configure | Asserting on FastAPI's internal warning string as the regression signal | Assert the externally-observable outcome (startup completes, app answers requests) with the env var set; treat any log assertion as secondary |
-| Docker container restart in the smoke harness | Assuming a container's published port is stable across `docker start` | `tests/harness/image_smoke.py`'s own step-C comment already documents that Docker reassigns a fresh ephemeral port on every `docker start` — always re-read via `published_port()` after a restart |
-
-## Performance Traps
-
-| Trap | Symptoms | Prevention | When It Breaks |
-|------|----------|------------|-----------------|
-| Unbounded migration backup copies on a crash-looping upgrade | Disk usage climbs on every container restart during a failed-migration loop | Bound timestamped backups, preserve the canonical one, prune using the filename-embedded timestamp | Immediately on the second failed attempt from the same schema version, worsening with every subsequent restart |
-| A hung non-daemon aiosqlite thread after a leaked connection | Container appears "stuck" on shutdown/restart until Docker's stop/kill grace period elapses, every time the underlying startup failure recurs | Close `db` on every startup-failure exit path (Pitfall 6) | Any time a step after `aiosqlite.connect()` in the lifespan setup raises, which is exactly when it matters most (a bad migration under a restart policy) |
-
-## Security Mistakes
-
-| Mistake | Risk | Prevention |
-|---------|------|------------|
-| Logging the raw exception detail for a retry-safety or delivery-ambiguity decision instead of the existing `_sanitize_exc` output | Could leak request/response internals (URLs with `apikey=` query params on legacy *arr installs — already a known concern per `_on_job_error`'s docstring, `scheduler.py:441-444`) into logs the new code path touches | Keep the new classification logic working on the live exception object for *decisions*, but route anything that reaches a log line or stored `detail` column through the existing `_sanitize_exc`, unchanged |
-| A new "abandoned instance" terminal row state exposing which instance (by old display name or stable ID) owned it, in a way a removed/renamed instance's identity could be inferred from history alone | Low severity (single-user local tool, no multi-tenant concern) but still worth matching existing `instance_stable_id`-over-display-name discipline | Follow the existing Sonarr tracking convention of keying by stable ID, not re-deriving anything from the removed instance's old display name |
-
-## "Looks Done But Isn't" Checklist
-
-- [ ] **Search-command delivery:** Often missing a test that actually asserts the *second* POST never happened (call-count assertion) — a test that only checks the function "didn't raise" or "logged something" doesn't prove no duplicate was sent.
-- [ ] **State/config consistency (remove_instance):** Often missing the postcondition assertions (settings still contains the instance, scheduler job still present, client still registered) — a test that only checks the HTTP status code (mirroring the existing, weaker `save_settings` precedent) doesn't prove the fix.
-- [ ] **Resource lifecycle (startup):** Often missing an assertion that the already-opened resource's `.close()` was actually called on the failure path — a test that only asserts the exception still propagates doesn't prove the leak was fixed, since the exception already propagates today.
-- [ ] **Resource lifecycle (shutdown):** Often missing a multi-client scenario — a single-client failing-close test can't prove "other clients still close," only that the one client's failure didn't crash the test.
-- [ ] **Bounded backups:** Often missing a 3+-consecutive-failure scenario — a test with only one or two failed attempts can "pass" a cap that's actually unbounded in practice.
-- [ ] **Removed-instance Sonarr lifecycle:** Often missing the same-display-name-reuse scenario — a test that never reuses the old display name can't prove isolation was preserved, only that the new lifecycle exists in isolation.
-- [ ] **Built-image smoke test:** Often missing any scenario that actually injects the real failure (a real disk-full-like condition, a real second failed migration) rather than just restarting a healthy container — a "restart still works" smoke test (which already exists, `image_smoke.py` step C) doesn't by itself demonstrate recovery from any of this milestone's specific failure modes.
-
-## Recovery Strategies
-
-| Pitfall | Recovery Cost | Recovery Steps |
-|---------|----------------|-----------------|
-| Write-before-mutate already shipped and corrupted a running instance's in-memory state | LOW | No persistent damage — on-disk config is untouched by definition (the write failed); a process restart reloads correct settings from disk. Document as a known pre-fix gap, not a data-loss event. |
-| Startup leaked a db connection and the process hung on shutdown | LOW | Docker's restart policy + stop_grace_period already recovers it (SIGKILL after grace period, then restart) — just slower and noisier than necessary until fixed; no data corruption, since the leak happens on a *failed* startup before any writes. |
-| Unbounded backup files filled disk during a crash loop | MEDIUM | Manually delete the extra timestamped backups (never the canonical, no-suffix one) to reclaim space while the underlying migration failure is diagnosed; the canonical backup remains the safe restore point throughout. |
-| A removed Sonarr instance's old pending rows sit stuck forever (pre-fix) | LOW | No crediting risk today (isolation already holds) — they're inert, just visually stuck in history; safe to leave until the lifecycle fix ships, or manually prune by direct SQL scoped to the exact old `instance_stable_id` if urgently needed. |
-
-## Pitfall-to-Phase Mapping
-
-| Pitfall | Target Capability (PROJECT.md) | Verification |
-|---------|----------------------------------|----------------|
-| 1, 2, 3 (retry taxonomy, unknown-delivery counting, sanitize-before-decide) | Search-command delivery | POST-specific `MockTransport` tests per exception subclass; scheduler-level test asserting SAFETY-03 counter and grade are unaffected by an ambiguous-delivery result |
-| 4 (write-before-mutate in `remove_instance`) | State/config consistency (999.9) | `_atomic_toml_write` failure-injection test asserting settings/jobs/clients postconditions, not just HTTP status |
-| 5 (non-dict state JSON crash) | State/config consistency (999.9) | Flip `test_state_wrong_structure_list_crashes` per its own docstring; add `42`/`null`/string-root siblings |
-| 6 (startup resource leak) | Resource lifecycle (999.13) | Lifespan-context test patching a late setup step to raise, asserting earlier-opened resources were closed |
-| 7 (shutdown close-loop isolation) | Resource lifecycle (999.13) | Multi-client shutdown test with one client's `close()` raising; assert others and db still close |
-| 8 (TaskGroup/ExceptionGroup trap) | Resource lifecycle (999.13) | Design-time review; covered incidentally by Pitfall 7's test |
-| 9 (unbounded backups) | Bounded pre-migration backups | 3+-consecutive-failed-migration test asserting cap holds and canonical backup survives |
-| 10 (removed-instance Sonarr lifecycle) | Removed-instance Sonarr pending-row lifecycle (bugs-005) | Same-display-name-reuse isolation test + new-terminal-state pending/pruning predicate coverage |
-| 11 (OTEL regression test fragility) | Telemetry variable startup regression (SA-12) | Outcome-based assertion (startup completes) with `monkeypatch.setenv`, not a log-string pin |
-| 12 (smoke test quality) | Cross-cutting — "done when" verification for the whole milestone | Smoke scenario reuses `stack.py`'s dynamic-port/unique-session/polling conventions and injects a real failure, not just a restart |
+- **Offload phase:** Needs a short design note on lock scope and reservation semantics before coding. Pitfalls 1, 3 and 4 are the likeliest to produce a subtly wrong first implementation.
+- **Boundary review phase:** Each suspected defect (missing Origin, exempt prefixes, `ROOT_PATH`, XFF/shared bucket, Secure, CSP) should start with a failing reproduction. The `ROOT_PATH` candidate (5) is the most likely to turn out real and should be tried first.
+- **Compatibility phase:** Needs real-server and browser tests. Standard patterns exist in the repo's e2e harness, so deeper research is unlikely, but the proxy configuration matrix needs hands-on verification.
 
 ## Sources
 
-- `triggarr/clients/base.py`, `triggarr/search/engine.py`, `triggarr/search/scheduler.py`, `triggarr/web/routes.py`, `triggarr/state.py`, `triggarr/config.py`, `triggarr/db.py`, `triggarr/tracking.py`, `triggarr/models/config.py`, `triggarr/__main__.py` — read directly for this research (line numbers cited above reflect the repository at commit `53eb4a17`, 2026-11-15).
-- `tests/test_clients.py` (TEST-04 in-flight-close contract tests, retry tests), `tests/test_state.py` (`test_state_wrong_structure_list_crashes` and siblings), `tests/test_web.py` (`test_save_settings_propagates_write_failure`, `test_remove_instance_*`), `tests/test_scheduler.py` (lifespan/shutdown/failure-counter tests), `tests/harness/stack.py` + `tests/harness/image_smoke.py` (smoke-harness conventions) — read directly.
-- `.planning/backlog/MAINTENANCE.md` — source of the "bugs-005" removed-Sonarr-instance pending-row item and the SA-12 correction record; "Shared pending-outcome rule" deferred tech-debt item.
-- httpx exception hierarchy: [https://www.python-httpx.org/exceptions/](https://www.python-httpx.org/exceptions/) (fetched 2026-11-15) — confirms `TransportError` → `TimeoutException` (`ConnectTimeout`/`ReadTimeout`/`WriteTimeout`/`PoolTimeout`) and `NetworkError` (`ConnectError`/`ReadError`/`WriteError`/`CloseError`) and `ProtocolError` (`RemoteProtocolError`/`LocalProtocolError`) as siblings under `RequestError`, with `HTTPStatusError` as a separate `HTTPError` child.
-- `.venv/lib/python3.11/site-packages/httpx/_client.py` (installed httpx 0.28.1, `AsyncClient.aclose()`, lines ~1978-1988) — confirms `aclose()`'s idempotency guard and delegation to the transport.
-- `.venv/lib/python3.11/site-packages/aiosqlite/core.py` (installed aiosqlite, `Connection.__init__`/`__await__`/`stop`/`close`, `_connection_worker_thread`, lines ~78-212) — confirms the non-daemon worker `Thread` and its blocking-until-sentinel loop.
-- `.venv/lib/python3.11/site-packages/starlette/routing.py` (installed starlette 1.10.0, `Router.lifespan`, lines ~652-677) — confirms a pre-`yield` lifespan exception is reported as `lifespan.startup.failed` and re-raised, never reaching the generator's own `finally`.
-- `.venv/lib/python3.11/site-packages/uvicorn/lifespan/on.py` (installed uvicorn 0.54.0, `LifespanOn.startup`/`main`, lines ~46-96) — confirms `should_exit = True` and "Application startup failed. Exiting." on a startup failure.
-- `.venv/lib/python3.11/site-packages/fastapi/telemetry/_runtime.py` (installed fastapi 0.162.4, `lifespan` wrapper, lines ~209-224) — confirms the try/except around `_configure_from_environment` with the "must not prevent application startup" comment, corroborating the MAINTENANCE.md SA-12 correction.
-- Python docs, `threading` module — non-daemon threads keep the interpreter alive until they exit (standard library behavior cited for the aiosqlite finding; no single stable URL cited per the "no single source for critical claims" discipline, corroborated directly by reading the aiosqlite source above).
-
----
-*Pitfalls research for: Triggarr v2.14 Reliability milestone*
-*Researched: 2026-11-15*
+- Repository source read directly: `triggarr/web/middleware.py`, `triggarr/web/security.py`, `triggarr/auth.py`, `triggarr/web/routes.py` (login, setup, change-password, reset-confirm, rate limiter), `triggarr/__main__.py`, `tests/test_root_path.py`, `.planning/PROJECT.md` (HIGH).
+- Installed package behaviour checked in the project venv: uvicorn 0.54.0 `h11_impl.py` prepends `root_path` to `scope["path"]`. Starlette 1.10.0 `Request.url.path` returns `scope["path"]` unchanged (HIGH, verified by running code).
+- General asyncio, bcrypt GIL release, htmx CSP and proxy header behaviour come from training knowledge and were not re-verified against current docs (LOW to MEDIUM, flagged inline).
