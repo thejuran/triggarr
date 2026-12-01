@@ -1,0 +1,60 @@
+# Phase 94: Owner decisions
+
+Date: 2026-12-01
+
+All five decisions below were answered by the owner in the plan-phase question dialog, 2026-12-01, and are quoted here as the orchestrator recorded them. No agent chose them.
+
+## OD-1: Scheme in the cross-site check
+
+SCHEME_COMPARISON: agnostic
+
+"Scheme in cross-site check: KEEP IGNORING SCHEME. Compare host and port only; record as a deliberate, owner-approved deviation from BNDRY-03's "scheme, host and port" wording in the verdict file and docs. The existing scheme-agnostic test stays."
+
+Carried out by plan 94-08; the deviation is recorded in 94-VERDICTS.md and documented by plan 94-12.
+
+## OD-2: Untrusted-proxy warning
+
+UNTRUSTED_PROXY_WARNING: detection-only
+
+"Untrusted-proxy warning: ALLOW the one X-Forwarded-For comparison, DETECTION ONLY — read solely to decide whether to log the rate-limited warning, never for trust, client address or rate limiting; a test pins that it has no other effect."
+
+Carried out by plan 94-10, built only if row R4a is `reproduced`.
+
+## OD-3: Browser CI
+
+BROWSER_CI: required-job-with-d06-fallback
+
+"Browser CI: NEW REQUIRED `browser-boundary` job (merge + release prerequisite) WITH D-06 FALLBACK — if an engine cannot run in CI, that verdict row stays "needs deployment evidence" with a named Phase 95 check instead of a red build. Existing `browser-e2e` job unchanged."
+
+Carried out by plan 94-04.
+
+## OD-4: Basic disconnect, body size
+
+BASIC_DISCONNECT_LARGE_BODY: accepted-exception
+
+"Basic disconnect, body size: ACCEPT THE GAP, DOCUMENT IT. Disconnects are observed for Basic requests with non-chunked bodies up to 64 KiB; larger or chunked Basic requests are an owner-accepted, documented exception to RLIM-02's inherited disconnect rule. Docs (94-12) and the verdict row state it."
+
+Plan 94-06 builds the disconnect check for bodies up to 64 KiB that are not chunked and pins the exception with tests; plan 94-12 documents it; row R8's resolution states it.
+
+## OD-5: Limiter table at capacity
+
+LIMITER_TABLE_RESIDUAL: accepted-documented
+
+"Limiter table at capacity: SHIP LEAST-LOADED EVICTION + DOCS. The residual case (all tracked records equally exhausted → a victim record can still be evicted) is owner-accepted and documented. R4c is recorded as "fixed (mitigated; residual owner-accepted per OD-5)", not plain "fixed". Still add a capacity-pressure regression with equally exhausted records that pins the documented residual behavior, and one with a partially consumed victim record showing it is preserved over lighter records."
+
+Plan 94-06 ships least-loaded eviction when row R4c is `reproduced` and pins the residual with tests; plan 94-12 documents it; row R4c is recorded as `fixed (mitigated; residual owner-accepted per OD-5)`.
+
+## Planner decisions for the record
+
+These are technical choices made by the planner, listed so the owner can see them in one place. They are not owner decisions.
+
+- A Basic request with no credentials from a locked-out address still gets the normal 401 challenge, not 429 (plan 94-06).
+- The Basic disconnect rule uses a bounded cached body and has a recorded fallback (plan 94-06).
+- SA-01 is checked after the hash slot is obtained and before hashing starts, on the login form only (plan 94-07).
+- The reset-confirm limiter's different timing is documented, not aligned (plan 94-12).
+- The eviction rule changes only if row R4c is `reproduced` (plan 94-06). What is done about its residual is the owner's decision OD-5 above, not a planner choice.
+- The missing security headers on 500 pages are fixed in this phase only if the fix is the one small handler; otherwise the owner is asked (plans 94-10, 94-11).
+
+## D-05 escalations
+
+D05_ESCALATIONS: not yet reviewed
