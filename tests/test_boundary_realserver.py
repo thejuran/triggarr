@@ -14,6 +14,7 @@ carries no marker.
 
 from __future__ import annotations
 
+import asyncio
 import re
 import socket
 import time
@@ -226,18 +227,37 @@ def _browser_address(address: str) -> str:
     return url.raw_path.decode() if address.startswith("http") else address
 
 
-@pytest.mark.parametrize("http", PARSERS)
-def test_subpath_flow_sign_in_navigate_sign_out(http):
-    """The whole browser journey under /triggarr through a prefix-stripping proxy, prefix exactly once."""
-    seen: list[str] = []
+async def _open_dashboard_db(tmp_path):
+    """A real, initialized database so the dashboard page the flow navigates to can render."""
+    import aiosqlite
 
+    from triggarr.db import init_db
+
+    path = tmp_path / "flow.db"
+    db = await aiosqlite.connect(path)
+    await init_db(db, path)
+    return db
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_subpath_flow_sign_in_navigate_sign_out(http, tmp_path):
+    """The whole browser journey under /triggarr through a prefix-stripping proxy, prefix exactly once."""
+    app = build_production_app(_configured_auth())
+    app.state.triggarr_state = {"search_log": []}
+    app.state.db = asyncio.run(_open_dashboard_db(tmp_path))
+    try:
+        _run_subpath_flow(app, http)
+    finally:
+        asyncio.run(app.state.db.close())
+
+
+def _run_subpath_flow(app, http):
     def visible(address: str) -> str:
         browser = _browser_address(address)
-        seen.append(browser)
         assert "/triggarr/triggarr" not in browser
         return browser
 
-    with _server(http, root_path=_PREFIX) as srv, _client(srv) as client:
+    with RealServer(app, http=http, root_path=_PREFIX) as srv, _client(srv) as client:
         # 1. protected page without a session
         resp = client.get("/settings", headers=_HTML)
         assert resp.status_code == 302
