@@ -9,6 +9,7 @@ import pytest
 from triggarr.models.config import GeneralConfig, InstanceConfig, Settings
 from triggarr.state import TriggarrState, _default_state
 from triggarr.web.middleware import AuthMiddleware
+from triggarr.web.rate_limit import reset_boundary_state
 from triggarr.web.routes import _reset_rate_limiter
 
 # The browser suite under tests/e2e runs only in the browser-e2e CI job,
@@ -40,6 +41,14 @@ def _reset_rate_limit_state():
     _reset_rate_limiter()
     yield
     _reset_rate_limiter()
+
+
+@pytest.fixture(autouse=True)
+def _reset_boundary_state():
+    """Reset the Basic limiter and warning throttles before and after each test."""
+    reset_boundary_state()
+    yield
+    reset_boundary_state()
 
 
 def make_settings(
