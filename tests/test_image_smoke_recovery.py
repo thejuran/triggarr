@@ -948,3 +948,21 @@ def test_step_g_removes_a_container_whose_start_failed(monkeypatch: pytest.Monke
     volume_rm = ["docker", "volume", "rm", "-f", script.volumes[0]]
     assert forced in script.docker_calls
     assert script.docker_calls.index(forced) < script.docker_calls.index(volume_rm)
+
+
+def test_state_rewrite_wait_covers_a_failed_first_search_cycle() -> None:
+    """Step F's wait must outlast the first search cycle, which rewrites state.json (Greptile 4747168825).
+
+    The fixture's *arr is unreachable on the default bridge, so the cycle aborts after its wanted-queue
+    fetches fail. Each fetch is a GET with one retry after 2 s, each attempt bounded by request_timeout;
+    allow both queues. If request_timeout or the fixture changes, this bound moves with it.
+    """
+    import tomllib
+
+    from triggarr.models.config import GeneralConfig
+
+    fixture = tomllib.loads(image_smoke._FIXTURE_PATH.read_text(encoding="utf-8"))
+    timeout = fixture.get("general", {}).get("request_timeout", GeneralConfig().request_timeout)
+    per_fetch = 2 * timeout + 2.0
+    required = 2 * per_fetch
+    assert required <= image_smoke._STATE_REWRITE_TIMEOUT

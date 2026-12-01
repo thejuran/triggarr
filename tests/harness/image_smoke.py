@@ -58,7 +58,11 @@ _REDACTED = "***"
 # Values that are valid JSON but not an object. Truncated JSON is deliberately absent.
 _STATE_RECOVERY_CASES: tuple[tuple[str, bytes], ...] = (("list", b"[]"), ("number", b"42"), ("null", b"null"))
 _RECOVERY_HEALTH_TIMEOUT = 90.0
-_STATE_REWRITE_TIMEOUT = 30.0
+# state.json is rewritten by the first search cycle's save. With the fixture's *arr unreachable,
+# that cycle can spend two attempts of request_timeout (30 s) plus a 2 s retry delay on each
+# wanted-queue fetch before it aborts and saves; slow DNS makes that the real wait (Greptile
+# 4747168825). The loop returns as soon as the file is an object, so a passing run never waits this long.
+_STATE_REWRITE_TIMEOUT = 150.0
 _CRASH_CONFIRM_TIMEOUT = 15.0
 _RECOVERY_WARNING = re.compile(r"State file \S+ held .+ where a JSON object was expected")
 _CRASH_MARKERS: tuple[str, ...] = ("Traceback (most recent call last)", "AttributeError", "TypeError")
