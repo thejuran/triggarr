@@ -1,0 +1,149 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "045f65616a4a1b95800a17c4add51f556519c615",
+  "inspected_base_sha": "f94a3aa8457f99222d9029532b9629d85e33ef4b",
+  "pr_url": "none",
+  "scope": "Phase 93 full phase diff, including tests, relevant surrounding code, and all five changed PLAN.md files, with the requested exclusions.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. Independently ran 21 focused tests successfully. Harness evidence for the inspected head reports 4,162 passed and 1 skipped.",
+  "coverage": [
+    "Inspected all 10 non-plan changed files, including dependency declarations, lockfile changes, and deleted placeholders.",
+    "Reviewed async hashing parity, shared concurrency limits, queue fairness, cancellation races, slot restoration, and sanitized worker-error reporting.",
+    "Traced all five password paths, settings locks, concurrent credential changes, stale credentials, and session rotation.",
+    "Reviewed login reservations, expiry, eviction, successful refunds, refusal responses, cancellation, and client disconnects.",
+    "Inspected the complete new regression test file and relevant existing fixtures and helpers.",
+    "Reviewed all five changed phase plans, acceptance evidence requirements, security dispositions, and the Phase 94 merge hold.",
+    "Confirmed final HEAD and absence of tracked working-tree changes."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    ".planning/**/*.md other than the explicitly included changed *-PLAN.md files"
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Confirm inspected head."
+    },
+    {
+      "command": "git cat-file -e f94a3aa8457f99222d9029532b9629d85e33ef4b",
+      "exit_code": 0,
+      "purpose": "Confirm base object exists."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..045f65616a4a1b95800a17c4add51f556519c615 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Read full non-plan diff; truncated portions were subsequently read separately."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..045f65616a4a1b95800a17c4add51f556519c615 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Read changed plan diff; subsequently read plans in smaller sections."
+    },
+    {
+      "command": "git diff --stat f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD -- . ':(exclude,glob).planning/**/*.md' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/codex/**'",
+      "exit_code": 0,
+      "purpose": "Inventory changed non-plan files."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt; git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD -- triggarr/ uv.lock",
+      "exit_code": 0,
+      "purpose": "Read harness evidence and production changes."
+    },
+    {
+      "command": "git diff --name-only f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inventory changed plans."
+    },
+    {
+      "command": "sed -n '1830,2005p' triggarr/web/routes.py; sed -n '2150,2265p' triggarr/web/routes.py; sed -n '2510,2670p' triggarr/web/routes.py; sed -n '85,230p' triggarr/web/middleware.py",
+      "exit_code": 0,
+      "purpose": "Trace surrounding authentication handlers."
+    },
+    {
+      "command": "sed -n '350,750p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Inspect reservation tests and helpers; executed twice because the first combined output was truncated."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review hashing implementation plan."
+    },
+    {
+      "command": "sed -n '751,1120p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Inspect request harness, responsiveness tests, and burst assertions."
+    },
+    {
+      "command": "sed -n '1121,1500p' tests/test_auth_hashing_async.py; sed -n '85,230p' triggarr/web/middleware.py",
+      "exit_code": 0,
+      "purpose": "Inspect remaining tests and Basic authentication flow."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review reservation limiter plan."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review regression evidence plan."
+    },
+    {
+      "command": "sed -n '1,155p' .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md; sed -n '150,190p' .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Read plan sections affected by output truncation."
+    },
+    {
+      "command": "sed -n '156,225p' .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md; sed -n '136,150p' .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Complete hashing and disconnect-test plan inspection."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review handler migration and security dispositions."
+    },
+    {
+      "command": "sed -n '1,145p' .planning/phases/93-password-hashing-off-the-event-loop/93-05-PLAN.md; sed -n '164,178p' .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md; git status --porcelain; rg -n 'hash_password\\(|verify_password\\(|bcrypt\\.' triggarr; rg --files -g '*python*' -g '*pytest*' -g 'AGENTS.md' -g 'SKILL.md' -g 'pyvenv.cfg' -g '!uv.lock' .venv .agents 2>/dev/null",
+      "exit_code": 0,
+      "purpose": "Review acceptance plan, inspect checkout state, locate synchronous hashing calls and local test environment."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -m pytest tests/test_auth_hashing_async.py -q -p no:cacheprovider -k 'cancel or reserve or disconnect_watch_aclose'",
+      "exit_code": 1,
+      "purpose": "Attempt focused tests; pytest capture could not create a temporary file in the read-only sandbox."
+    },
+    {
+      "command": "sed -n '145,164p' .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md; sed -n '225,330p' .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md; sed -n '1,110p' tests/conftest.py; sed -n '1,115p' tests/test_auth_routes.py; sed -n '1,85p' triggarr/auth.py",
+      "exit_code": 0,
+      "purpose": "Complete plan inspection and verify fixture isolation and synchronous hashing behavior."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -m pytest tests/test_auth_hashing_async.py -q -s -p no:cacheprovider -k 'cancel or reserve or disconnect_watch_aclose'",
+      "exit_code": 0,
+      "purpose": "Run focused tests without file capture: 21 passed, 52 deselected."
+    },
+    {
+      "command": "git diff --numstat f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD -- ':(glob).planning/**/*-PLAN.md'; sed -n '146,290p' .planning/phases/93-password-hashing-off-the-event-loop/93-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Confirm plan extent and finish reviewing merge-hold and publication instructions."
+    },
+    {
+      "command": "git diff --check f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD; git status --porcelain; git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Check whitespace and confirm unchanged checkout at review completion."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "The full suite was not independently rerun; full-suite evidence comes from the harness file tied to the inspected head.",
+    "The initial focused pytest invocation failed before collection because capture required a writable temporary directory. The corrected invocation completed successfully.",
+    "No live-server, container-image, or reverse-proxy validation was performed.",
+    "Basic-auth failed-attempt limiting remains deferred to Phase 94; the reviewed plans explicitly preserve the merge hold."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}
