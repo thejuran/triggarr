@@ -1,7 +1,6 @@
-"""Observations of what the attempt limiter drops when its table is full.
+"""What the attempt limiter drops when its table is full.
 
-Observations only, recorded for the review of the full-table rule. Whether an attacker
-can reach this state in a supported deployment is tested on a real server elsewhere.
+Whether an attacker can reach this state in a supported deployment is tested on a real server elsewhere.
 """
 
 from __future__ import annotations
@@ -25,10 +24,9 @@ def test_full_table_drops_the_address_with_the_oldest_first_entry():
 
 
 def test_used_up_address_gets_a_new_allowance_after_being_dropped():
-    """Observed: an address with its allowance used up is dropped by three newer addresses.
+    """A used-up address stays refused after three newer addresses arrive (R4c).
 
-    After that, reserve(v) is accepted again: v's earlier attempts are no longer counted,
-    so its allowance came back.
+    The table drops the least-loaded record, so the address that used its allowance up is the last to go.
     """
     limiter = _limiter()
     for _ in range(10):
@@ -41,9 +39,9 @@ def test_used_up_address_gets_a_new_allowance_after_being_dropped():
     for ip in ("x", "y", "z"):
         reservation, _ = limiter.reserve(ip)
         assert reservation is not None
-    assert "v" not in limiter.failures
+    assert "v" in limiter.failures
 
     reservation, retry_after = limiter.reserve("v")
-    assert reservation is not None
-    assert retry_after == 0
-    assert len(limiter.failures["v"]) == 1
+    assert reservation is None
+    assert retry_after > 0
+    assert len(limiter.failures["v"]) == 10

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 
-import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_auth_middleware import _API_KEY, _PASSWORD, _basic_auth_header, _configured_auth, _make_auth_app
@@ -17,7 +16,6 @@ def _client(**kwargs) -> TestClient:
     return TestClient(app, follow_redirects=False, **kwargs)
 
 
-@pytest.mark.xfail(strict=True, reason="REPRODUCED R8: Basic auth has no failed-attempt limit")
 def test_wrong_username_attempts_are_limited():
     """Ten wrong-username Basic requests get 401 with the challenge; the 11th gets 429 with Retry-After."""
     client = _client()
@@ -31,7 +29,6 @@ def test_wrong_username_attempts_are_limited():
     assert "retry-after" in response.headers
 
 
-@pytest.mark.xfail(strict=True, reason="REPRODUCED R9: non-ASCII username returns 500 on Basic auth")
 def test_non_ascii_username_is_a_normal_rejection():
     client = _client(raise_server_exceptions=False)
     response = client.get("/", headers={"Authorization": _basic_auth_header("ädmin", "x")})

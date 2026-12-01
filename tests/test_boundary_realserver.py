@@ -449,10 +449,6 @@ _V6_ADDRS = [f"2001:db8::{n:x}" for n in range(1, 8)]
 
 
 @pytest.mark.parametrize("http", PARSERS)
-@pytest.mark.xfail(
-    strict=True,
-    reason="REPRODUCED R4c: trusted proxy, 4 other real addresses (table size) evict the used-up record",
-)
 def test_evict_trusted_proxy_many_addresses_table_full(http, small_table):
     """R4c F3: attacker owning a whole /64 uses one request from each of 4 other addresses (the table size)."""
     status, tracked = _flush_attempt(http, others=_SCALED_TABLE, real_addrs=_V6_ADDRS)
