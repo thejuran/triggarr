@@ -298,10 +298,8 @@ async def test_cancel_right_after_first_checkpoint_does_not_leak_slots():
     assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
 
 
-async def test_cancel_after_slot_handed_to_waiter_passes_it_on(monkeypatch):
-    # Pin a two-slot limiter so the third acquire queues on any host, including single-core ones.
-    monkeypatch.setattr(auth_mod.os, "cpu_count", lambda: 2)
-    auth_mod._reset_hash_limiters()
+async def test_cancel_after_slot_handed_to_waiter_passes_it_on():
+    # The autouse fixture pins a two-slot limiter, so the third acquire queues on any host.
     limiter = auth_mod._get_hash_limiter()
     assert limiter.total_tokens == 2
     await asyncio.wait_for(limiter.acquire(), timeout=5)
@@ -678,9 +676,14 @@ _CONFIG_TEXT = '[general]\nlog_level = "info"\n'
 
 
 @pytest.fixture(autouse=True)
-def _reset_request_path_state():
-    """Restore module-level auth state and hash limiters around every test."""
+def _reset_request_path_state(monkeypatch):
+    """Restore module-level auth state and hash limiters around every test.
+
+    Pins a two-core host so tests that assume a two-slot limiter pass on any
+    machine. Tests that check other core counts set their own value.
+    """
     original = dict(auth_state)
+    monkeypatch.setattr(auth_mod.os, "cpu_count", lambda: 2)
     auth_mod._reset_hash_limiters()
     yield
     auth_state.clear()
