@@ -298,10 +298,14 @@ async def test_cancel_right_after_first_checkpoint_does_not_leak_slots():
     assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
 
 
-async def test_cancel_after_slot_handed_to_waiter_passes_it_on():
+async def test_cancel_after_slot_handed_to_waiter_passes_it_on(monkeypatch):
+    # Pin a two-slot limiter so the third acquire queues on any host, including single-core ones.
+    monkeypatch.setattr(auth_mod.os, "cpu_count", lambda: 2)
+    auth_mod._reset_hash_limiters()
     limiter = auth_mod._get_hash_limiter()
-    await limiter.acquire()
-    await limiter.acquire()
+    assert limiter.total_tokens == 2
+    await asyncio.wait_for(limiter.acquire(), timeout=5)
+    await asyncio.wait_for(limiter.acquire(), timeout=5)
     waiter = asyncio.create_task(limiter.acquire())
     await asyncio.sleep(0)
     assert limiter.statistics().tasks_waiting == 1
