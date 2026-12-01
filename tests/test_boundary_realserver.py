@@ -371,3 +371,106 @@ def test_slash_redirect_location_is_absolute_from_host(http):
         resp = client.get("/login/")
         assert resp.status_code == 307
         assert resp.headers["location"] == f"{srv.base_url}/login"
+
+
+# ---------------------------------------------------------------------------
+# Group F: limiter eviction in supported configurations (R4c)
+# ---------------------------------------------------------------------------
+#
+# Question: in a deployment Triggarr supports (direct access, or a correctly configured trusted
+# proxy; never TRUSTED_PROXY_IPS=*), can an attacker push a used-up sign-in record out of the
+# limiter's table and return to that same address with a fresh allowance?
+#
+# Only the table size is scaled: production holds 10,000 records, the tests use 4, so every
+# address count below scales with that number. "Used up" is 10 wrong-username POST /login
+# requests from one address followed by an 11th that returns 429. A "real client address" is
+# what a correctly configured appending proxy reports: the right-most X-Forwarded-For entry.
+# IPv6 entries are written in the bracketed form that uvicorn's _parse_host_port accepts.
+
+_SCALED_TABLE = 4
+_LIMIT = 10
+
+
+@pytest.fixture
+def small_table(monkeypatch):
+    monkeypatch.setattr(routes._login_limiter, "max_tracked_ips", _SCALED_TABLE)
+
+
+def _xff(real: str, forged: str | None = None) -> dict[str, str]:
+    shown = f"[{real}]" if ":" in real else real
+    return {"X-Forwarded-For": f"{forged}, {shown}" if forged else shown}
+
+
+def _use_up(client, headers=None):
+    for _ in range(_LIMIT):
+        assert _wrong_login(client, headers).status_code == 200
+    assert _wrong_login(client, headers).status_code == 429
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_evict_direct_access_forged_headers_make_one_record(http, small_table):
+    """R4c F1: direct access (peer not trusted): forged forwarding headers never create more records."""
+    with _server(http, forwarded_allow_ips=_UNTRUSTED) as srv, _client(srv) as client:
+        _use_up(client)
+        for i in range(8):
+            forged = {
+                "X-Forwarded-For": f"203.0.113.{i}",
+                "Forwarded": f"for=198.51.100.{i}",
+                "X-Real-IP": f"192.0.2.{i}",
+            }
+            assert _wrong_login(client, forged).status_code == 429
+        assert list(routes._login_failures) == ["127.0.0.1"]
+        assert _wrong_login(client).status_code == 429
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_evict_trusted_proxy_one_real_address_stays_one_record(http, small_table):
+    """R4c F2: trusted appending proxy, attacker with one real address: forged left entries are ignored."""
+    with _server(http, forwarded_allow_ips=_TRUSTED) as srv, _client(srv) as client:
+        real = "198.51.100.10"
+        _use_up(client, _xff(real))
+        for i in range(8):
+            assert _wrong_login(client, _xff(real, forged=f"203.0.113.{i}")).status_code == 429
+        assert list(routes._login_failures) == [real]
+        assert _wrong_login(client, _xff(real)).status_code == 429
+
+
+def _flush_attempt(http, others: int, real_addrs: list[str]):
+    with _server(http, forwarded_allow_ips=_TRUSTED) as srv, _client(srv) as client:
+        target = real_addrs[0]
+        _use_up(client, _xff(target))
+        for addr in real_addrs[1 : 1 + others]:
+            _wrong_login(client, _xff(addr))
+        resp = _wrong_login(client, _xff(target))
+        return resp.status_code, len(routes._login_failures.get(target, []))
+
+
+_V6_ADDRS = [f"2001:db8::{n:x}" for n in range(1, 8)]
+
+
+@pytest.mark.parametrize("http", PARSERS)
+@pytest.mark.xfail(
+    strict=True,
+    reason="REPRODUCED R4c: trusted proxy, 4 other real addresses (table size) evict the used-up record",
+)
+def test_evict_trusted_proxy_many_addresses_table_full(http, small_table):
+    """R4c F3: attacker owning a whole /64 uses one request from each of 4 other addresses (the table size)."""
+    status, tracked = _flush_attempt(http, others=_SCALED_TABLE, real_addrs=_V6_ADDRS)
+    assert (status, tracked) == (429, _LIMIT)
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_evict_trusted_proxy_many_addresses_one_short_of_table(http, small_table):
+    """R4c F4: the same with 3 other addresses, one fewer than the table holds."""
+    status, tracked = _flush_attempt(http, others=_SCALED_TABLE - 1, real_addrs=_V6_ADDRS)
+    assert (status, tracked) == (429, _LIMIT)
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_evict_ipv6_neighbours_each_get_their_own_record(http, small_table):
+    """R4c F5 (observation): each distinct address in one /64 is its own record with its own allowance."""
+    with _server(http, forwarded_allow_ips=_TRUSTED) as srv, _client(srv) as client:
+        for addr in _V6_ADDRS[:3]:
+            _wrong_login(client, _xff(addr))
+        assert set(routes._login_failures) == set(_V6_ADDRS[:3])
+        assert all(len(v) == 1 for v in routes._login_failures.values())
