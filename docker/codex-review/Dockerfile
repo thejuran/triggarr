@@ -25,7 +25,7 @@
 # tests/codex_review_run.py (asserted by a test added in Plan 85.1-07).
 
 # ---- Stage 1: fetch -- download and checksum-verify the Codex release binary ----
-FROM debian:bookworm-slim@sha256:7ccb8b5b60c7654f5b795d94ee7d751cd0811500803f0b09cefcd555e755a55a AS fetch
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS fetch
 
 ARG CODEX_VERSION=0.153.4
 ARG CODEX_SHA256_ARM64=5cda6182bd94c3a30f2eb63a495489ebf7f691fddb14d70f48c6c1a5071b6cde
@@ -42,7 +42,7 @@ RUN curl -fsSLO "https://github.com/openai/codex/releases/download/rust-v${CODEX
     && install -m 0755 codex-aarch64-unknown-linux-musl /usr/local/bin/codex
 
 # ---- Stage 2: review -- nothing in the final image but the base OS, the Codex binary and the CA bundle ----
-FROM debian:bookworm-slim@sha256:7ccb8b5b60c7654f5b795d94ee7d751cd0811500803f0b09cefcd555e755a55a
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 ARG CODEX_VERSION=0.153.4
 
