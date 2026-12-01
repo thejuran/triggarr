@@ -445,3 +445,6 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   slow. Not reproduced; CI recovered each value in about 10 s on two runs. Candidate fix:
   a recovery-specific config with a short timeout and a fast local failure, or wait for
   the full cycle.
+  **Fixed (owner 2026-11-30):** the acceptance gate accepts only fixed/false-positive for a
+  Greptile comment, so this could not stay deferred. `bd26d866` raises
+  `_STATE_REWRITE_TIMEOUT` to 150 s and pins it to the fixture/config request timeout with a test.
