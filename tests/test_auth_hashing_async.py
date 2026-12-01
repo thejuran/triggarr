@@ -317,6 +317,19 @@ async def test_cancel_after_slot_handed_to_waiter_passes_it_on(monkeypatch):
     assert limiter.borrowed_tokens == 0
 
 
+async def test_release_without_a_taken_slot_raises():
+    limiter = auth_mod._HashSlots(2)
+    with pytest.raises(RuntimeError):
+        limiter.release()
+    assert limiter.borrowed_tokens == 0
+    await limiter.acquire()
+    limiter.release()
+    with pytest.raises(RuntimeError):
+        limiter.release()
+    assert limiter.borrowed_tokens == 0
+    assert limiter.statistics().tasks_waiting == 0
+
+
 def _failing_hashpw(monkeypatch) -> tuple[threading.Event, threading.Event]:
     started = threading.Event()
     proceed = threading.Event()

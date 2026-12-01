@@ -112,7 +112,14 @@ class _HashSlots:
             raise
 
     def release(self) -> None:
-        """Give one slot back, handing it straight to the next live waiter."""
+        """Give one slot back, handing it straight to the next live waiter.
+
+        Raises:
+            RuntimeError: If no slot is currently taken. Without this check an
+                extra release would silently raise the cap.
+        """
+        if self.borrowed_tokens <= 0:
+            raise RuntimeError("released a hash slot that was not taken")
         self.borrowed_tokens -= 1
         while self._waiters:
             waiter = self._waiters.popleft()
