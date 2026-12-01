@@ -35,6 +35,7 @@ from pydantic import SecretStr
 from triggarr.attribution import get_attribution_disclosure
 from triggarr.auth import (
     COOKIE_MAX_AGE,
+    PasswordCheckAborted,
     generate_api_key,
     generate_reset_token,
     generate_session_secret,
@@ -2098,10 +2099,23 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Resp
     # Verify credentials. Empty fields and a wrong username never reach bcrypt or start a watch.
     credentials_ok = False
     client_gone = False
-    if username and password and secrets.compare_digest(username, auth.username):
+    check_aborted = False
+    # compare_digest raises TypeError for non-ASCII str arguments, so compare bytes.
+    if username and password and secrets.compare_digest(username.encode(), auth.username.encode()):
         async with watch_client_disconnect(request.receive) as watch:
-            credentials_ok = await verify_password_async(password, auth.password_hash.get_secret_value())
+            try:
+                credentials_ok = await verify_password_async(
+                    password, auth.password_hash.get_secret_value(), abort_if=watch.client_gone
+                )
+            except PasswordCheckAborted:
+                check_aborted = True
             client_gone = watch.client_gone()
+
+    if check_aborted:
+        # The client left while this login waited for a hash slot: no password check was run. The
+        # attempt stays counted and nothing is given back.
+        logger.info("Login check skipped: client disconnected while waiting for a hash slot; attempt stays counted")
+        return Response(status_code=400)
 
     if credentials_ok and client_gone:
         # The client disconnected before the check finished: nobody receives this response. The

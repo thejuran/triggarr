@@ -68,6 +68,10 @@ def _hash_concurrency() -> int:
     return max(1, min(HASH_CONCURRENCY_MAX, os.cpu_count() or 1))
 
 
+class PasswordCheckAborted(Exception):
+    """Raised when a password check was not started because the caller asked for it to be abandoned."""
+
+
 class _HashSlotStatistics(NamedTuple):
     """Snapshot of a ``_HashSlots`` limiter."""
 
@@ -172,7 +176,7 @@ def _report_detached_failure(task: asyncio.Future[Any]) -> None:
 # after the worker thread has returned. Passing ``limiter=`` to ``run_sync`` is
 # avoided because it frees the slot as soon as the calling task is cancelled,
 # while the thread is still hashing.
-async def _run_bounded(fn: Callable[..., Any], *args: Any) -> Any:
+async def _run_bounded(fn: Callable[..., Any], *args: Any, abort_if: Callable[[], bool] | None = None) -> Any:
     """Run ``fn(*args)`` in a worker thread while holding one hash slot.
 
     The slot is taken before the thread starts and given back only when the
@@ -183,12 +187,28 @@ async def _run_bounded(fn: Callable[..., Any], *args: Any) -> Any:
     Args:
         fn: Blocking function to run.
         *args: Positional arguments for ``fn``.
+        abort_if: Optional synchronous check, called once after a slot is obtained
+            and before the worker thread starts. The request keeps its place in the
+            queue until then; if the check returns True the slot goes straight to
+            the next waiter and ``fn`` is never called.
 
     Returns:
         Whatever ``fn`` returns.
+
+    Raises:
+        PasswordCheckAborted: If ``abort_if`` returned True.
     """
     limiter = _get_hash_limiter()
     await limiter.acquire()
+    if abort_if is not None:
+        try:
+            aborted = abort_if()
+        except BaseException:
+            limiter.release()
+            raise
+        if aborted:
+            limiter.release()
+            raise PasswordCheckAborted
     try:
         inner = asyncio.ensure_future(to_thread.run_sync(fn, *args))
     except BaseException:
@@ -223,17 +243,23 @@ async def hash_password_async(plaintext: str) -> str:
     return await _run_bounded(hash_password, plaintext)
 
 
-async def verify_password_async(plaintext: str, hashed: str) -> bool:
+async def verify_password_async(plaintext: str, hashed: str, *, abort_if: Callable[[], bool] | None = None) -> bool:
     """Verify a password against a bcrypt hash off the event loop.
 
     Args:
         plaintext: The password to verify.
         hashed: The stored bcrypt hash.
+        abort_if: Optional check evaluated once, after a slot is obtained and before
+            any hashing starts. The request keeps its place in the queue until then;
+            when it returns True the slot goes straight to the next waiter.
 
     Returns:
         True if the password matches, False for mismatches or invalid inputs.
+
+    Raises:
+        PasswordCheckAborted: If ``abort_if`` returned True; no hashing was done.
     """
-    return await _run_bounded(verify_password, plaintext, hashed)
+    return await _run_bounded(verify_password, plaintext, hashed, abort_if=abort_if)
 
 
 def generate_api_key() -> str:
