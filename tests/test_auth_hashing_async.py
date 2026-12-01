@@ -43,7 +43,7 @@ from tests.test_auth_routes import (
 from tests.test_reset import _configured_reset_auth, _init_toml, _make_reset_app
 from triggarr.auth import sign_session
 from triggarr.web.disconnect import ClientDisconnectWatch
-from triggarr.web.middleware import AuthMiddleware, OriginCheckMiddleware, SecurityHeadersMiddleware
+from triggarr.web.middleware import install_security_middleware
 from triggarr.web.routes import _login_failures, _record_failure, _reset_rate_limiter, auth_state, router
 
 _PASSWORD = "correct-horse"
@@ -832,12 +832,10 @@ def _config_file(tmp_path: Path) -> Path:
 
 
 def _production_stack_app() -> FastAPI:
-    """Real routes behind the three middleware layers, in the order triggarr/__main__.py adds them."""
+    """Real routes behind the three middleware layers, installed by the same function triggarr/__main__.py uses."""
     base = _make_route_app(_configured_auth())
     app = FastAPI()
-    app.add_middleware(SecurityHeadersMiddleware)
-    app.add_middleware(OriginCheckMiddleware)
-    app.add_middleware(AuthMiddleware)
+    install_security_middleware(app)
     static_dir = Path(__file__).resolve().parent.parent / "triggarr" / "static"
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
     app.include_router(router)

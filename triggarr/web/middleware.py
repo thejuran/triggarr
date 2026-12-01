@@ -7,10 +7,11 @@ import secrets
 import time
 from urllib.parse import quote, urlsplit
 
+from fastapi import FastAPI
 from loguru import logger
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import ClientDisconnect, Request
-from starlette.responses import JSONResponse, RedirectResponse, Response
+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.routing import get_route_path
 
 from triggarr.auth import COOKIE_MAX_AGE, sign_session, validate_session, verify_password_async
@@ -54,6 +55,22 @@ def _has_control_chars(s: str) -> bool:
     return any(ord(c) < 0x20 or ord(c) == 0x7F for c in s)
 
 
+def apply_security_headers(response: Response, nonce: str) -> None:
+    """Set the framing, sniffing, referrer and content-security headers on a response."""
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "same-origin"
+    # SEC-01 D-04: script-src uses per-request nonce; style-src keeps 'unsafe-inline' for Tailwind utility output
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        f"script-src 'self' 'nonce-{nonce}'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'"
+    )
+
+
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """Add standard security response headers to every response.
 
@@ -70,19 +87,30 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         nonce = secrets.token_urlsafe(16)
         request.state.csp_nonce = nonce
         response = await call_next(request)
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "same-origin"
-        # SEC-01 D-04: script-src uses per-request nonce; style-src keeps 'unsafe-inline' for Tailwind utility output
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; "
-            f"script-src 'self' 'nonce-{nonce}'; "
-            "style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data:; "
-            "connect-src 'self'; "
-            "frame-ancestors 'none'"
-        )
+        apply_security_headers(response, nonce)
         return response
+
+
+async def _internal_error_response(request: Request, exc: Exception) -> Response:
+    """Plain 500 with the security headers and no error text; the server logs the error itself."""
+    response = PlainTextResponse("Internal Server Error", status_code=500)
+    apply_security_headers(response, secrets.token_urlsafe(16))
+    return response
+
+
+def install_security_middleware(app: FastAPI) -> None:
+    """Add the three security layers in the one order production and tests share.
+
+    ``add_middleware`` puts each new layer outside the ones added before it, so the layers are added
+    as cross-site check, then auth, then security headers. On a request they run headers first, then
+    auth, then the cross-site check. The headers layer is outermost so that redirects, 401, 403 and
+    429 responses produced by the inner layers also carry the headers, while auth still runs before
+    the cross-site check. A handler for unhandled errors gives 500 responses the same headers.
+    """
+    app.add_middleware(OriginCheckMiddleware)
+    app.add_middleware(AuthMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_exception_handler(Exception, _internal_error_response)
 
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}

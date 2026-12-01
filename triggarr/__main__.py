@@ -13,7 +13,7 @@ from loguru import logger
 from triggarr.models.config import get_config_path
 from triggarr.search.scheduler import create_lifespan
 from triggarr.state import get_state_path
-from triggarr.web.middleware import AuthMiddleware, OriginCheckMiddleware, SecurityHeadersMiddleware
+from triggarr.web.middleware import install_security_middleware
 from triggarr.web.routes import STATIC_DIR, router
 
 
@@ -66,9 +66,7 @@ async def _run() -> None:
         )
 
     app = FastAPI(lifespan=create_lifespan(settings, state_path, config_path))
-    app.add_middleware(SecurityHeadersMiddleware)   # runs 3rd (response headers)
-    app.add_middleware(OriginCheckMiddleware)        # runs 2nd (CSRF)
-    app.add_middleware(AuthMiddleware)               # runs 1st (auth gate) -- MUST BE LAST
+    install_security_middleware(app)
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
     app.include_router(router)
 

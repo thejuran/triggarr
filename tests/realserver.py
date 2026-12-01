@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 from tests.test_auth_routes import _make_route_app
 from triggarr.models.config import AuthConfig
-from triggarr.web.middleware import AuthMiddleware, OriginCheckMiddleware, SecurityHeadersMiddleware
+from triggarr.web.middleware import install_security_middleware
 from triggarr.web.routes import router
 
 
@@ -27,10 +27,7 @@ def build_production_app(auth_config: AuthConfig | None = None) -> FastAPI:
     """Real routes behind the three middleware layers, with the state the routes read."""
     base = _make_route_app(auth_config)
     app = FastAPI()
-    # Same order as triggarr/__main__.py: the last middleware added runs first.
-    app.add_middleware(SecurityHeadersMiddleware)
-    app.add_middleware(OriginCheckMiddleware)
-    app.add_middleware(AuthMiddleware)
+    install_security_middleware(app)
     static_dir = Path(__file__).resolve().parent.parent / "triggarr" / "static"
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
     app.include_router(router)
