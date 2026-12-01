@@ -340,8 +340,11 @@ def start_triggarr(
     """Start the shipped image under test; record the container and return (name, host_port)."""
     name = session.name(role)
     args = triggarr_run_args(image=image, name=name, volume=volume, network=network, session_id=session.session_id)
-    run_docker(args)
+    # Record before running: `docker run` can create the container and then fail to start it,
+    # and teardown must still know the name (Phase 92 Codex F001). Removing a name that was
+    # never created is tolerated by teardown.
     session.record("container", name)
+    run_docker(args)
     port = published_port(name, APP_PORT)
     return name, port
 
@@ -356,8 +359,11 @@ def start_triggarr_unpublished(session: HarnessSession, *, role: str, image: str
     args = triggarr_run_args(
         image=image, name=name, volume=volume, network=None, session_id=session.session_id, publish_port=False
     )
-    run_docker(args)
+    # Record before running: `docker run` can create the container and then fail to start it,
+    # and teardown must still know the name (Phase 92 Codex F001). Removing a name that was
+    # never created is tolerated by teardown.
     session.record("container", name)
+    run_docker(args)
     return name
 
 
@@ -380,8 +386,11 @@ def start_stub(
         api_key=api_key,
         stub_script_path=stub_script_path,
     )
-    run_docker(args)
+    # Record before running: `docker run` can create the container and then fail to start it,
+    # and teardown must still know the name (Phase 92 Codex F001). Removing a name that was
+    # never created is tolerated by teardown.
     session.record("container", name)
+    run_docker(args)
     port = published_port(name, STUB_PORT)
     return name, port
 

@@ -988,3 +988,38 @@ def test_fixture_parses_as_toml_and_validates_as_settings() -> None:
     assert settings.auth.needs_setup is True
     assert settings.sonarr == {}
     assert settings.lidarr == {}
+
+
+@pytest.mark.parametrize("helper", ["start_triggarr", "start_triggarr_unpublished", "start_stub"])
+def test_start_helpers_record_the_container_before_a_failed_run(monkeypatch: pytest.MonkeyPatch, helper: str) -> None:
+    """A `docker run` that creates the container and then fails to start it must still leave the name recorded,
+    so session teardown removes it (Phase 92 Codex F001 / BM IN-01)."""
+
+    def fake_run_docker(args: list[str], *, check: bool = True, timeout: float | None = None) -> Any:
+        if args[:2] == ["docker", "run"]:
+            raise subprocess.CalledProcessError(125, args, "", "container created but failed to start")
+        return subprocess.CompletedProcess(args, 0, stdout="0.0.0.0:40000\n", stderr="")
+
+    monkeypatch.setattr(stack, "run_docker", fake_run_docker)
+    session = stack.new_session("smoke")
+    calls = {
+        "start_triggarr": lambda: stack.start_triggarr(
+            session, role="app", image="img", volume=session.name("v"), network=None
+        ),
+        "start_triggarr_unpublished": lambda: stack.start_triggarr_unpublished(
+            session, role="app", image="img", volume=session.name("v")
+        ),
+        "start_stub": lambda: stack.start_stub(
+            session,
+            role="app",
+            image="img",
+            network=session.name("net"),
+            api_key=stack.STUB_API_KEY,
+            stub_script_path="/x/arr_stub.py",
+        ),
+    }
+
+    with pytest.raises(subprocess.CalledProcessError):
+        calls[helper]()
+
+    assert ("container", session.name("app")) in session.created

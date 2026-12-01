@@ -463,8 +463,10 @@ def _step_g_failed_upgrade_backups(
         for attempt in range(1, _UPGRADE_ATTEMPTS + 1):
             before = _backup_names(listing)
             role = f"upgrade-attempt-{attempt}"
+            # Registered before the start, as in step F, so a start that creates the container
+            # but fails is still force-removed before the volume (Phase 92 Codex F001).
+            live[role] = session.name(role)
             name = stack.start_triggarr_unpublished(session, role=role, image=image, volume=volume)
-            live[role] = name
             exit_code = stack.wait_for_exit(name, _UPGRADE_EXIT_TIMEOUT)
             logs = stack.container_logs(name)
             collected_logs[role] = logs
@@ -520,7 +522,10 @@ def _step_g_failed_upgrade_backups(
             session, "upgrade-sha-original-6", image=image, volume=volume, file_name=_ORIGINAL_BACKUP
         )
         if original_last != original_sha:
-            raise checks.SmokeCheckError("upgrade-original-changed", "original backup changed during the attempts")
+            raise checks.SmokeCheckError(
+                "upgrade-original-changed",
+                "original backup content changed during the attempts (a byte-identical rewrite is not detected)",
+            )
         source_last = stack.sha256_volume_file(
             session, "upgrade-sha-source-6", image=image, volume=volume, file_name=_DB_FILE
         )

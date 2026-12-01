@@ -926,3 +926,25 @@ def test_run_returns_1_when_either_recovery_step_fails(
 
     monkeypatch.setattr(image_smoke, step_name, fail)
     assert image_smoke._run("img", _id_file(tmp_path)) == 1
+
+
+def test_step_g_removes_a_container_whose_start_failed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A start that creates the container but fails must still be force-removed before the volume (Codex F001)."""
+    script = _install_step_g_stack(monkeypatch)
+    failed: list[str] = []
+
+    def start_fails_on_two(session: stack.HarnessSession, *, role: str, image: str, volume: str) -> str:
+        script.start_calls.append({"role": role, "volume": volume})
+        if role == "upgrade-attempt-2":
+            failed.append(session.name(role))
+            raise subprocess.CalledProcessError(125, ["docker", "run"], "", "created but failed to start")
+        return session.name(role)
+
+    monkeypatch.setattr(image_smoke.stack, "start_triggarr_unpublished", start_fails_on_two)
+    with pytest.raises(subprocess.CalledProcessError):
+        _run_step_g(script)
+
+    forced = ["docker", "rm", "-f", failed[0]]
+    volume_rm = ["docker", "volume", "rm", "-f", script.volumes[0]]
+    assert forced in script.docker_calls
+    assert script.docker_calls.index(forced) < script.docker_calls.index(volume_rm)
