@@ -59,10 +59,17 @@ class ClientDisconnectWatch:
         return self._gone
 
     async def aclose(self) -> None:
-        """Cancel the watching task and wait for it to end."""
+        """Cancel the watching task and wait for it to end.
+
+        The watch task's own cancellation is absorbed, but a cancellation aimed
+        at the calling task while it waits here still propagates: ``asyncio.wait``
+        never raises the awaited task's outcome, so a ``CancelledError`` out of it
+        can only be the caller's.
+        """
         self._task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await self._task
+        await asyncio.wait({self._task})
+        if not self._task.cancelled():
+            self._task.result()  # surface any non-cancellation failure, as awaiting the task did
 
 
 @contextlib.asynccontextmanager

@@ -42,6 +42,7 @@ from tests.test_auth_routes import (
 )
 from tests.test_reset import _configured_reset_auth, _init_toml, _make_reset_app
 from triggarr.auth import sign_session
+from triggarr.web.disconnect import ClientDisconnectWatch
 from triggarr.web.middleware import AuthMiddleware, OriginCheckMiddleware, SecurityHeadersMiddleware
 from triggarr.web.routes import _login_failures, _record_failure, _reset_rate_limiter, auth_state, router
 
@@ -1444,3 +1445,32 @@ class TestRequestPathPins:
         assert len(confirm) == 1
         for call in change + confirm:
             assert inside_search_lock(call)
+
+
+async def test_disconnect_watch_aclose_propagates_outer_cancellation():
+    """A cancel aimed at the handler while aclose() waits must not be swallowed."""
+    receiving = asyncio.Event()
+    let_watch_end = asyncio.Event()
+
+    async def slow_to_cancel_receive():
+        receiving.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            await let_watch_end.wait()  # keep the watch alive so aclose() is still awaiting it
+            raise
+        return {"type": "http.request"}
+
+    watch = ClientDisconnectWatch(slow_to_cancel_receive)
+    await asyncio.wait_for(receiving.wait(), timeout=5)
+    closer = asyncio.create_task(watch.aclose())
+    for _ in range(5):
+        await asyncio.sleep(0)
+    assert not closer.done()
+    closer.cancel()
+    let_watch_end.set()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(closer, timeout=5)
+    assert closer.cancelled()
+    await asyncio.wait({watch._task}, timeout=5)
+    assert watch._task.done()
