@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
 status: executing
-stopped_at: "Completed 94-05-PLAN.md (verdict table and owner decisions committed before any production change); next 94-06"
-last_updated: "2026-12-01T21:10:00.000Z"
-last_activity: 2026-12-01 -- Completed 94-05 (17-row verdict table: 10 reproduced, 6 ruled out, 1 needs deployment evidence; owner decisions OD-1..OD-5 on file)
+stopped_at: "Completed 94-06-PLAN.md (Basic-auth limiter, R4c eviction, R8 fixed; R9 Basic half fixed); next 94-07"
+last_updated: "2026-12-01T22:30:00.000Z"
+last_activity: 2026-12-01 -- Completed 94-06 (Basic-auth failed-attempt limit, least-loaded eviction, lockout warning; rows R4c and R8 fixed)
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 17
-  completed_plans: 10
+  completed_plans: 11
   percent: 0
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 ## Current Position
 
 Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTING
-Plan: 5 of 12 executed (94-01 to 94-05 done)
+Plan: 6 of 12 executed (94-01 to 94-06 done)
 Status: Executing Phase 94
-Last activity: 2026-12-01 -- Completed 94-05 (verdict table and owner decisions on file; no production change yet)
+Last activity: 2026-12-01 -- Completed 94-06 (Basic-auth limiter and eviction fix; R9 login-form half still pending 94-07)
 
 ### v2.15 milestone shape
 

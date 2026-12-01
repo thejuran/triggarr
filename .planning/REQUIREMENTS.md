@@ -42,7 +42,7 @@ Requirements for this milestone. Each maps to exactly one roadmap phase.
   - Reservations still in flight count against the allowance. A request that arrives when the remaining allowance is fully used by failures plus in-flight reservations is refused immediately with the existing "too many attempts" response, without running a password check. If an in-flight attempt then succeeds, its released unit becomes available again.
   - A reservation made before the check is kept as a failure if the request is cancelled or the client disconnects before the check result is known, so disconnecting cannot buy free guesses.
   - Acceptance: 25-30 concurrent wrong passwords from one address result in at most 10 password checks, with the rest refused; 9 failures, then a success, then a failure is not refused; the existing rate-limit unit tests pass.
-- [ ] **RLIM-02**: Basic-auth requests allow at most 10 failed attempts per 5 minutes per client address, on a counter separate from the login form's, with the same reservation rules as RLIM-01 (atomic reserve before check, release on success, keep on failure or cancellation, in-flight reservations count).
+- [x] **RLIM-02**: Basic-auth requests allow at most 10 failed attempts per 5 minutes per client address, on a counter separate from the login form's, with the same reservation rules as RLIM-01 (atomic reserve before check, release on success, keep on failure or cancellation, in-flight reservations count).
   - An ordinary wrong credential still gets 401 with `WWW-Authenticate: Basic realm="Triggarr"`.
   - Once limited, the client gets 429 with a `Retry-After` header giving the seconds until the oldest counted failure leaves the window.
   - Requests refused while limited do not run a password check and do not extend the lockout: the window is driven by recorded failures only.
@@ -119,7 +119,7 @@ Which phases cover which requirements. Filled during roadmap creation.
 | HASH-02 | Phase 93 | Pending |
 | HASH-03 | Phase 93 | Pending |
 | RLIM-01 | Phase 93 | Pending |
-| RLIM-02 | Phase 94 | Pending |
+| RLIM-02 | Phase 94 | Complete |
 | RLIM-03 | Phase 94 | Pending |
 | BNDRY-01 | Phase 94 | Pending |
 | BNDRY-02 | Phase 94 | Pending |

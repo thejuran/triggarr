@@ -327,7 +327,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 94-06-PLAN.md — Basic-auth failed-attempt limit, wrong-username counting, non-ASCII username fix, lockout warning, the disconnect-before-result rule; eviction rule changed if its verdict row reproduced
+- [x] 94-06-PLAN.md — Basic-auth failed-attempt limit, wrong-username counting, non-ASCII username fix, lockout warning, the disconnect-before-result rule; eviction rule changed if its verdict row reproduced
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
@@ -400,7 +400,7 @@ Notes: any Phase 94 verdict row marked "needs deployment evidence" is settled by
 | 91. Search-Command Delivery Confidence | 7/7 | Complete (merged PR #68) | 2026-12-01 |
 | 92. Built-Image Recovery Demonstration | 4/4 | Complete (merged PR #69; image-smoke F/G green on main) | 2026-12-01 |
 | 93. Password Hashing Off the Event Loop | 5/5 | Executed; PR #72 open for review (merge held for Phase 94) | - |
-| 94. Auth-Boundary Review, Reproduce Then Fix | 4/12 | In Progress|  |
+| 94. Auth-Boundary Review, Reproduce Then Fix | 6/12 | In Progress|  |
 | 95. Compatibility Verification | 0/TBD | Not started | - |
 
 ## Next milestone: UI Redesign
