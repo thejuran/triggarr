@@ -17,7 +17,12 @@ from starlette.routing import get_route_path
 from triggarr.auth import COOKIE_MAX_AGE, sign_session, validate_session, verify_password_async
 from triggarr.models.config import AuthConfig
 from triggarr.web.disconnect import watch_client_disconnect
-from triggarr.web.rate_limit import basic_auth_limiter, basic_lockout_warnings, cross_site_warnings
+from triggarr.web.rate_limit import (
+    basic_auth_limiter,
+    basic_lockout_warnings,
+    cross_site_warnings,
+    untrusted_proxy_warnings,
+)
 from triggarr.web.security import is_secure_request
 
 # Paths that bypass authentication entirely. Each entry exempts exactly that path and anything that
@@ -192,6 +197,37 @@ class OriginCheckMiddleware(BaseHTTPMiddleware):
         return Response("Forbidden", status_code=403)
 
 
+def _warn_untrusted_forwarder(request: Request) -> None:
+    """Log one throttled warning when forwarded headers arrive from a peer that is not trusted.
+
+    Owner decision OD-2 (2026-12-01, 94-OWNER-DECISIONS.md) allows application code to read
+    ``X-Forwarded-For`` for this one purpose and no other: detection only. The value is used for a
+    single membership comparison. It is never logged, stored, used to choose the client address,
+    used for rate limiting, or used to allow or deny a request, and this function never raises and
+    never changes the response.
+
+    uvicorn replaces the client address with an entry of the header only when the peer is in the
+    trusted list. If the client address is not among the header's entries, the header was ignored,
+    so every user behind that peer shares one sign-in limit. Blind spot: a proxy that lists its own
+    address in the header looks trusted here. No other forwarded header is read.
+    """
+    try:
+        value = request.headers.get("x-forwarded-for")
+        if not value:
+            return
+        client_ip = request.client.host if request.client else "unknown"
+        if client_ip in {entry.strip() for entry in value.split(",")}:
+            return
+        if untrusted_proxy_warnings.should_log(client_ip):
+            logger.warning(
+                "untrusted_proxy_forwarded_headers peer={ip} -- forwarded headers from this address are "
+                "ignored because it is not in TRUSTED_PROXY_IPS; all clients behind it share one sign-in limit",
+                ip=client_ip,
+            )
+    except Exception:  # noqa: BLE001 - detection must never affect a request
+        logger.opt(exception=False).debug("untrusted_proxy_check_failed")
+
+
 class AuthMiddleware(BaseHTTPMiddleware):
     """Deny-all authentication middleware with path whitelist.
 
@@ -212,6 +248,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         """Gate every non-exempt route through authentication checks."""
+        _warn_untrusted_forwarder(request)
         # The route path has the deployment sub-path (root_path) removed, the same way Starlette's
         # router sees it, so exempt matching works behind a prefix-stripping proxy.
         path = get_route_path(request.scope)
