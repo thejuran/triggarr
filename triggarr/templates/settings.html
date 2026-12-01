@@ -235,7 +235,7 @@
                         <label class="block text-sm text-triggarr-muted mb-1">Missing Tag</label>
                         <input type="text" name="{{ app_name }}__{{ inst_name }}__missing_tag" value="{{ inst.missing_tag }}"
                                list="tags-{{ app_name }}-{{ sanitized }}-missing"
-                               hx-get="/api/tags/{{ app_name }}/{{ inst_name }}"
+                               hx-get="{{ request.url_for('tag_autocomplete', app_name=app_name, instance_name=inst_name) }}"
                                hx-trigger="focus once"
                                hx-target="#tags-{{ app_name }}-{{ sanitized }}-missing"
                                hx-swap="innerHTML"
@@ -248,7 +248,7 @@
                         <label class="block text-sm text-triggarr-muted mb-1">Cutoff Tag</label>
                         <input type="text" name="{{ app_name }}__{{ inst_name }}__cutoff_tag" value="{{ inst.cutoff_tag }}"
                                list="tags-{{ app_name }}-{{ sanitized }}-cutoff"
-                               hx-get="/api/tags/{{ app_name }}/{{ inst_name }}"
+                               hx-get="{{ request.url_for('tag_autocomplete', app_name=app_name, instance_name=inst_name) }}"
                                hx-trigger="focus once"
                                hx-target="#tags-{{ app_name }}-{{ sanitized }}-cutoff"
                                hx-swap="innerHTML"

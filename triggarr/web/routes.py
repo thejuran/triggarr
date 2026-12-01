@@ -237,29 +237,42 @@ def _format_duration(seconds: float | None) -> str:
     return f"{hours}h {remaining_minutes}m"
 
 
-def _safe_next_url(next_param: str | None) -> str:
-    """Validate ?next= param, rejecting open redirects. Returns safe URL or '/'.
+def _safe_next_url(next_param: str | None, root_path: str = "") -> str:
+    """Validate ?next= param, rejecting open redirects. Returns safe URL or the app root.
 
     Rejects absolute URLs (http/https), protocol-relative URLs (//),
     backslash URLs, and paths not starting with '/'. Checks both raw and
     percent-decoded forms to prevent bypass via URL encoding.
+
+    When the app is served under a sub-path (``root_path``), the value must also equal the
+    sub-path or continue with ``/`` after it, and must not contain a ``..`` path segment in its
+    raw, once-decoded or twice-decoded form; otherwise the fallback is ``<root_path>/``. With an
+    empty ``root_path`` the fallback is ``/`` and no extra rule applies.
     """
-    if not next_param:
-        return "/"
-    # Check both raw and decoded forms to prevent percent-encoding bypass
     from urllib.parse import unquote
 
+    root_path = root_path.rstrip("/")
+    fallback = f"{root_path}/"
+    if not next_param:
+        return fallback
+    # Check both raw and decoded forms to prevent percent-encoding bypass
     decoded = unquote(next_param)
     fully_decoded = unquote(decoded)
     for value in (next_param, decoded, fully_decoded):
         if value.startswith(("http://", "https://", "//")):
-            return "/"
+            return fallback
         if "\\" in value:
-            return "/"
+            return fallback
         if "\x00" in value:
-            return "/"
+            return fallback
     if not next_param.startswith("/"):
-        return "/"
+        return fallback
+    if root_path:
+        if next_param != root_path and not next_param.startswith(root_path + "/"):
+            return fallback
+        for value in (next_param, decoded, fully_decoded):
+            if ".." in value.split("?")[0].split("/"):
+                return fallback
     return next_param
 
 
@@ -1998,7 +2011,7 @@ async def login_page(request: Request) -> HTMLResponse | RedirectResponse:
         return RedirectResponse(url=request.url_for("dashboard"), status_code=302)
 
     raw_next = request.query_params.get("next", "")
-    next_url = _safe_next_url(raw_next) if raw_next else ""
+    next_url = _safe_next_url(raw_next, request.scope.get("root_path", "")) if raw_next else ""
 
     # Show info message when redirected from /setup (setup already completed)
     info = None
@@ -2088,7 +2101,7 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Resp
                 "error": f"Too many login attempts, try again in {minutes} minute{'s' if minutes != 1 else ''}",
                 "info": None,
                 "username": username,
-                "next_url": _safe_next_url(next_url) if next_url else "",
+                "next_url": _safe_next_url(next_url, request.scope.get("root_path", "")) if next_url else "",
                 "needs_setup": auth.needs_setup,
             },
             status_code=429,
@@ -2130,7 +2143,10 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Resp
         _release_attempt(reservation)
         # Success: set session cookie and redirect
         session_value = sign_session(username, auth.session_secret.get_secret_value())
-        redirect_url = _safe_next_url(next_url) if next_url else str(request.url_for("dashboard"))
+        if next_url:
+            redirect_url = _safe_next_url(next_url, request.scope.get("root_path", ""))
+        else:
+            redirect_url = str(request.url_for("dashboard"))
         response = RedirectResponse(url=redirect_url, status_code=303)
         response.set_cookie(
             "triggarr_session",
@@ -2152,7 +2168,7 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Resp
             "error": "Invalid username or password",
             "info": None,
             "username": username,
-            "next_url": _safe_next_url(next_url) if next_url else "",
+            "next_url": _safe_next_url(next_url, request.scope.get("root_path", "")) if next_url else "",
             "needs_setup": auth.needs_setup,
         },
     )
