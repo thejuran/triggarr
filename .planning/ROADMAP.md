@@ -315,7 +315,7 @@ Plans:
 
 - [x] 94-01-PLAN.md — real-uvicorn test fixture; sub-path, client-address, Secure-flag and path-probe characterization on a real server; limiter-eviction test in supported configurations (no production edits)
 - [x] 94-02-PLAN.md — public routes and mounts pinned from the whole application route table; exempt-matching, Origin and security-header characterization (no production edits)
-- [ ] 94-03-PLAN.md — cookie flags at every set/clear site; login-form, Basic-auth, eviction-mechanism and cross-site characterization (no production edits)
+- [x] 94-03-PLAN.md — cookie flags at every set/clear site; login-form, Basic-auth, eviction-mechanism and cross-site characterization (no production edits)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -400,7 +400,7 @@ Notes: any Phase 94 verdict row marked "needs deployment evidence" is settled by
 | 91. Search-Command Delivery Confidence | 7/7 | Complete (merged PR #68) | 2026-12-01 |
 | 92. Built-Image Recovery Demonstration | 4/4 | Complete (merged PR #69; image-smoke F/G green on main) | 2026-12-01 |
 | 93. Password Hashing Off the Event Loop | 5/5 | Executed; PR #72 open for review (merge held for Phase 94) | - |
-| 94. Auth-Boundary Review, Reproduce Then Fix | 2/12 | In Progress|  |
+| 94. Auth-Boundary Review, Reproduce Then Fix | 3/12 | In Progress|  |
 | 95. Compatibility Verification | 0/TBD | Not started | - |
 
 ## Next milestone: UI Redesign

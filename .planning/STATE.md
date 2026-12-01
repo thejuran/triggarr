@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
 status: executing
-stopped_at: "Completed 94-02-PLAN.md (public-route pin; R2b, R7, R6b, R6c reproduced); next 94-03"
-last_updated: "2026-12-01T20:15:00.000Z"
-last_activity: 2026-12-01 -- Completed 94-02 (public-route pin; R2b, R7, R6b, R6c reproduced as strict xfail)
+stopped_at: "Completed 94-03-PLAN.md (cookie flags pinned; R1b, R8, R9 reproduced); next 94-04"
+last_updated: "2026-12-01T20:30:00.000Z"
+last_activity: 2026-12-01 -- Completed 94-03 (cookie flags pinned; R1b, R8, R9 reproduced as strict xfail)
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 17
-  completed_plans: 7
+  completed_plans: 8
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 ## Current Position
 
 Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTING
-Plan: 2 of 12 executed (94-01 done; 94-02 and 94-03 same wave)
+Plan: 3 of 12 executed (94-01, 94-02 and 94-03 done)
 Status: Executing Phase 94
 Last activity: 2026-12-01 -- Completed 94-02 (public-route pin; R2b, R7, R6b, R6c reproduced as strict xfail)
 
@@ -200,8 +200,8 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 
 ## Session Continuity
 
-Last session: 2026-12-01T20:04:08.141Z
-Stopped at: Phase 94 context gathered; next /bm:plan-phase 94
+Last session: 2026-12-01T20:07:20.211Z
+Stopped at: Completed 94-03-PLAN.md; next 94-04
 Resume file: .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-CONTEXT.md
 
 ## Operator Next Steps
