@@ -11,6 +11,7 @@ from loguru import logger
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
+from starlette.routing import get_route_path
 
 from triggarr.auth import COOKIE_MAX_AGE, sign_session, validate_session, verify_password_async
 from triggarr.models.config import AuthConfig
@@ -18,13 +19,16 @@ from triggarr.web.disconnect import watch_client_disconnect
 from triggarr.web.rate_limit import basic_auth_limiter, basic_lockout_warnings, cross_site_warnings
 from triggarr.web.security import is_secure_request
 
-# Paths that bypass authentication entirely.
-# Prefix matching is intentional: /static covers all static assets,
-# /login covers GET and POST, /setup covers the setup flow.
-# NOTE: /reset is NOT added as a bare prefix here — a bare startswith("/reset") would
-# also exempt a hypothetical /resetXYZ route (M2 over-exposure). The reset exemption
-# uses an exact-or-/reset/ predicate in the dispatch method below (see _is_reset_path).
-EXEMPT_PREFIXES = ("/health", "/static", "/login", "/setup")
+# Paths that bypass authentication entirely. Each entry exempts exactly that path and anything that
+# continues with "/" after it: /static covers all static assets, /login covers GET and POST, /setup
+# covers the setup flow, /reset covers the password-reset pages. A look-alike such as /loginx or
+# /healthz is not exempt (BNDRY-04).
+EXEMPT_PREFIXES = ("/health", "/static", "/login", "/setup", "/reset")
+
+
+def is_exempt_path(route_path: str) -> bool:
+    """True when the route path equals an exempt entry or continues with "/" after one."""
+    return any(route_path == p or route_path.startswith(p + "/") for p in EXEMPT_PREFIXES)
 
 
 # Largest request body buffered before the password is verified so a client disconnect can be observed.
@@ -180,13 +184,13 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         """Gate every non-exempt route through authentication checks."""
-        path = request.url.path
+        # The route path has the deployment sub-path (root_path) removed, the same way Starlette's
+        # router sees it, so exempt matching works behind a prefix-stripping proxy.
+        path = get_route_path(request.scope)
+        root_path = request.scope.get("root_path", "").rstrip("/")
 
-        # Exempt paths pass through without auth.
-        # The /reset exemption uses an exact-or-/reset/ predicate (M2-tightened): a bare
-        # startswith("/reset") would also exempt /resetXYZ, so we match only path == "/reset"
-        # or path.startswith("/reset/") to keep any future /resetXYZ routes gated.
-        if path == "/reset" or path.startswith("/reset/") or any(path.startswith(prefix) for prefix in EXEMPT_PREFIXES):
+        # Exempt paths pass through without auth (exact match or continuing with "/").
+        if is_exempt_path(path):
             return await call_next(request)
 
         auth = request.app.state.settings.auth
@@ -194,8 +198,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
         # Step 1: needs_setup -> redirect to /setup
         if auth.needs_setup:
             if self._is_browser(request):
-                return RedirectResponse("/setup", status_code=302)
-            return JSONResponse({"detail": "Setup required", "setup_url": "/setup"}, status_code=401)
+                return RedirectResponse(f"{root_path}/setup", status_code=302)
+            return JSONResponse({"detail": "Setup required", "setup_url": f"{root_path}/setup"}, status_code=401)
 
         # Step 2: Disabled -> pass through + warning
         if auth.is_disabled:
@@ -230,8 +234,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
         # Step 7: Fallback -> redirect or 401
         if self._is_browser(request):
-            next_url = quote(str(request.url.path), safe="/")
-            return RedirectResponse(f"/login?next={next_url}", status_code=302)
+            next_url = quote(root_path + path, safe="/")
+            return RedirectResponse(f"{root_path}/login?next={next_url}", status_code=302)
         return JSONResponse({"detail": "Authentication required"}, status_code=401)
 
     @staticmethod
