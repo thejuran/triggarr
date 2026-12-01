@@ -988,3 +988,46 @@ def test_last_cycle_and_last_successful_search_round_trip(tmp_path: Path) -> Non
 
     assert loaded["radarr"]["Default"]["last_cycle"] == last_cycle
     assert loaded["radarr"]["Default"]["last_successful_search"] == "2026-10-08T12:00:00Z"
+
+
+def test_state_non_utf8_bytes_recover_and_set_aside(tmp_path: Path) -> None:
+    """A state file holding bytes that are not valid UTF-8 resets to defaults instead of crashing startup."""
+    state_file = tmp_path / "state.json"
+    raw = b'{"radarr": "SENTINEL-BYTES-9c1e\xff\xfe"}'
+    state_file.write_bytes(raw)
+
+    sink = io.StringIO()
+    handler_id = logger.add(sink, format="{message}", level="WARNING")
+    try:
+        state = load_state(state_file)
+    finally:
+        logger.remove(handler_id)
+
+    captured = sink.getvalue()
+    assert state["radarr"] == {}
+    assert state["sonarr"] == {}
+    assert state["search_log"] == []
+    assert (tmp_path / "state.json.corrupt").read_bytes() == raw
+    assert "UnicodeDecodeError" in captured
+    assert "SENTINEL-BYTES-9c1e" not in captured
+
+
+def test_state_deeply_nested_json_recovers_and_sets_aside(tmp_path: Path) -> None:
+    """JSON nested deeper than the parser can recurse resets to defaults instead of crashing startup."""
+    state_file = tmp_path / "state.json"
+    deep = "[" * 200_000 + "]" * 200_000
+    state_file.write_text(deep)
+
+    sink = io.StringIO()
+    handler_id = logger.add(sink, format="{message}", level="WARNING")
+    try:
+        state = load_state(state_file)
+    finally:
+        logger.remove(handler_id)
+
+    captured = sink.getvalue()
+    assert state["radarr"] == {}
+    assert state["sonarr"] == {}
+    assert state["search_log"] == []
+    assert (tmp_path / "state.json.corrupt").exists()
+    assert "RecursionError" in captured

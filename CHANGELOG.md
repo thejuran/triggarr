@@ -18,7 +18,7 @@ There is no v2.13.0: the v2.13 work (CI and review process) reached users in v2.
 
   * A Save Settings from a browser tab opened before you added or removed an instance is now refused with a "Settings not saved" notice, instead of bringing back a removed instance or deleting one. A save rejected for a bad value now says so instead of looking successful. Instance names ending in `_` save correctly.
 
-  * A `state.json` holding valid JSON that isn't an object (for example `[]`, `42` or `null`) no longer stops Triggarr from starting. It starts with default state and logs a warning. That file, and a `state.json` that isn't valid JSON, is now kept as `state.json.corrupt` before the reset.
+  * A damaged `state.json` no longer stops Triggarr from starting. Valid JSON that isn't an object (for example `[]`, `42` or `null`), bytes that aren't valid text, and extremely deep nesting now reset to default state with a warning, like malformed JSON already did. The bad file is kept as `state.json.corrupt` before the reset.
 
   * Database backups taken before an upgrade no longer pile up if the upgrade keeps failing and the container restarts in a loop. Triggarr keeps the original backup plus the 3 most recent.
 
