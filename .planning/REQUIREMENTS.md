@@ -16,7 +16,7 @@
 - D-01: Basic auth gets its own failed-attempt limit (RLIM-02).
 - D-02: The username-timing difference is accepted and documented, not equalized (RLIM-03). Revisit if multi-user support is ever added.
 - D-03: Cross-site browser requests are rejected by `Sec-Fetch-Site` now, following OWASP CSRF guidance, without waiting for a reproduced attack (BNDRY-02).
-- D-04: Production is reached directly, not through a reverse proxy. Established 2026-11-30 by a read-only inspection: the `triggarr` container publishes port 8484 on the `docker_default` network, the compose file has no reverse-proxy service, and the only tunnel (`cloudflared`, host network) routes to other services, not to port 8484. Phase 95 re-confirms this before choosing live checks, because the tunnel's routes are managed remotely and can change.
+- D-04: The owner's own production deployment is reached directly, not through a reverse proxy. This fact only decides which live checks are possible after merge (COMPAT-04); it does not narrow what the milestone supports. Users run Triggarr both directly and behind reverse proxies (SWAG, Traefik, nginx, Caddy, sub-paths), and every requirement here applies to all supported deployments. Established 2026-11-30 by a read-only inspection: the `triggarr` container publishes port 8484 on the `docker_default` network, the compose file has no reverse-proxy service, and the only tunnel (`cloudflared`, host network) routes to other services, not to port 8484. Phase 95 re-confirms this before choosing live checks, because the tunnel's routes are managed remotely and can change.
 
 ## v1 Requirements
 
@@ -81,9 +81,9 @@ Requirements for this milestone. Each maps to exactly one roadmap phase.
   - Acceptance: the existing browser end-to-end suite passes against the built image, plus a run that starts from a settings file whose hash predates v2.15.
 - [ ] **COMPAT-02**: API-key and Basic clients keep working across every boundary this milestone changed, and scheduled search cycles keep running during a burst of sign-in attempts.
   - Acceptance: against the built image, API-key requests with no Origin/Referer succeed; Basic requests get 200 with valid credentials and 401 plus `WWW-Authenticate` with invalid ones; a scheduled cycle completes on time while a sign-in burst is in progress.
-- [ ] **COMPAT-03**: Reverse-proxy setups are verified against a real running server in automated tests, since production does not use a proxy (D-04): nginx with and without Host rewriting, Traefik, Caddy, SWAG-style nginx, and a sub-path deployment.
+- [ ] **COMPAT-03**: Every supported way users reach Triggarr is verified against a real running server in automated tests: direct access over plain HTTP, nginx with and without Host rewriting, Traefik, Caddy, SWAG-style nginx, and a sub-path deployment. This matrix is the release guarantee for all users; it does not depend on how the owner's deployment is reached.
   - Acceptance: for each setup, browser-style login, a state-changing request, the Secure cookie flag over HTTPS, and the client address seen by the rate limiter behave as documented; any setup that needs a specific proxy setting has it written in the docs.
-- [ ] **COMPAT-04**: After merge, the production deployment is checked live, following the repository's live-check rules.
+- [ ] **COMPAT-04**: After merge, the owner's production deployment is checked live as one real-world sample on top of COMPAT-03 (not a substitute for it, and not a definition of what is supported), following the repository's live-check rules.
   - First re-confirm how production is reached (D-04). If still direct, check login and logout, the cookie's flags over plain HTTP on the LAN, a state-changing request from the browser, and that scheduled cycles continue. If a proxy or tunnel to Triggarr now exists, choose the matching COMPAT-03 checks with the owner before running them.
   - Acceptance: a recorded walkthrough with results, and any defect found is fixed or recorded with an owner decision.
 
@@ -122,4 +122,4 @@ Which phases cover which requirements. Filled during roadmap creation.
 
 ---
 *Requirements defined: 2026-11-30*
-*Last updated: 2026-11-30 after owner clarifications (HASH-03 slot lifetime, RLIM reservation rules, D-04 deployment fact)*
+*Last updated: 2026-11-30 after owner clarifications (HASH-03 slot lifetime, RLIM reservation rules, D-04 deployment fact) and scoping COMPAT-03/04 to all users*
