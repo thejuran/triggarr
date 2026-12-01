@@ -4,7 +4,8 @@ Sections:
 1. Async wrapper unit tests: results match the sync functions, and at most two
    hash operations run at once (this file's first section).
 2. Reservation limiter tests (added with the sign-in limiter work).
-3. Request-path tests (added with the handler changes).
+3. Request-path tests: responsiveness and burst evidence, plus pins for behavior
+   that must not change (the last section of this file).
 
 Tests read new names as ``auth_mod.<name>`` inside the test body so that a
 missing name fails only that test.
@@ -12,15 +13,37 @@ missing name fails only that test.
 
 from __future__ import annotations
 
+import ast
 import asyncio
+import base64
+import contextlib
 import gc
 import threading
+import time
+import tomllib
 from collections.abc import Callable
+from pathlib import Path
+from urllib.parse import urlencode
 
+import httpx
 import pytest
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
 import triggarr.auth as auth_mod
+from tests.test_auth_routes import (
+    _TEST_PASSWORD,
+    _TEST_PASSWORD_HASH,
+    _TEST_SESSION_SECRET,
+    _configured_auth,
+    _make_route_app,
+)
+from tests.test_reset import _configured_reset_auth, _init_toml, _make_reset_app
+from triggarr.auth import sign_session
+from triggarr.web.middleware import AuthMiddleware, OriginCheckMiddleware, SecurityHeadersMiddleware
+from triggarr.web.routes import _login_failures, _record_failure, _reset_rate_limiter, auth_state, router
 
 _PASSWORD = "correct-horse"
 _HASH = auth_mod.hash_password(_PASSWORD)
@@ -591,3 +614,786 @@ def test_login_failures_is_the_limiter_state():
     assert routes_mod._login_failures is routes_mod._login_limiter.failures
     limiter = routes_mod._login_limiter
     assert (limiter.max_attempts, limiter.window_seconds, limiter.max_tracked_ips) == (10, 300, 10000)
+
+
+# ---------------------------------------------------------------------------
+# Request-path tests
+#
+# Every test drives real requests through the real handlers on the test's own
+# event loop (httpx over ASGITransport, never TestClient). Bcrypt is held
+# behind a threading gate: when a handler runs it on the event loop, the gate's
+# wait blocks the loop and times out, which flags ``loop_blocked``.
+# ---------------------------------------------------------------------------
+
+_ADDR = "9.9.9.9"
+_PRE_V215_PASSWORD = "legacy-fake-pass-1"
+# Hash of the fake password above, produced before the async work existed.
+_PRE_V215_HASH = "$2b$12$Y5EYyFfT1RZ4AZzsh9t4ZOBp2HwSTrAdKBXNKlfnvUzoOUkfu90Xu"
+_LOOP_BLOCKED_MSG = "event loop was blocked while the password work ran"
+_CONFIG_TEXT = '[general]\nlog_level = "info"\n'
+
+
+@pytest.fixture(autouse=True)
+def _reset_request_path_state():
+    """Restore module-level auth state and hash limiters around every test."""
+    original = dict(auth_state)
+    auth_mod._reset_hash_limiters()
+    yield
+    auth_state.clear()
+    auth_state.update(original)
+    auth_mod._reset_hash_limiters()
+
+
+def _gate_hashpw(monkeypatch) -> _BcryptGate:
+    gate = _BcryptGate()
+    monkeypatch.setattr(auth_mod.bcrypt, "hashpw", gate.wrap(auth_mod.bcrypt.hashpw))
+    return gate
+
+
+def _assert_loop_free(*gates: _BcryptGate) -> None:
+    for gate in gates:
+        assert gate.loop_blocked is False, _LOOP_BLOCKED_MSG
+
+
+async def _wait_gate(predicate: Callable[[], bool], *gates: _BcryptGate) -> None:
+    """Wait for ``predicate``; the loop-blocked check comes first so it is the failure reported."""
+    reached = await _wait_until(predicate)
+    _assert_loop_free(*gates)
+    assert reached, "expected condition was not reached"
+
+
+def _client(app: FastAPI, host: str = _ADDR, *, raise_app_exceptions: bool = True) -> httpx.AsyncClient:
+    transport = httpx.ASGITransport(app=app, client=(host, 123), raise_app_exceptions=raise_app_exceptions)
+    return httpx.AsyncClient(transport=transport, base_url="http://test")
+
+
+def _spawn(tasks: list[asyncio.Task], coro) -> asyncio.Task:
+    task = asyncio.create_task(coro)
+    tasks.append(task)
+    return task
+
+
+async def _settle(gates, tasks: list[asyncio.Task]) -> None:
+    """Release every gate and finish or cancel leftover tasks so a failed test leaves nothing running."""
+    for gate in gates:
+        gate.release()
+    pending = [t for t in tasks if not t.done()]
+    if pending:
+        _, still = await asyncio.wait(pending, timeout=10)
+        for task in still:
+            task.cancel()
+        await asyncio.gather(*still, return_exceptions=True)
+    for task in tasks:
+        if task.done() and not task.cancelled():
+            task.exception()
+
+
+@contextlib.asynccontextmanager
+async def _scenario(app: FastAPI, *gates: _BcryptGate, host: str = _ADDR):
+    tasks: list[asyncio.Task] = []
+    client = _client(app, host)
+    try:
+        yield client, tasks
+    finally:
+        await _settle(gates, tasks)
+        await client.aclose()
+
+
+def _login(client: httpx.AsyncClient, password: str = _TEST_PASSWORD, username: str = "admin"):
+    return client.post("/login", data={"username": username, "password": password})
+
+
+def _basic_header(password: str = _TEST_PASSWORD, username: str = "admin") -> dict[str, str]:
+    encoded = base64.b64encode(f"{username}:{password}".encode()).decode()
+    return {"Authorization": f"Basic {encoded}"}
+
+
+def _session_header() -> dict[str, str]:
+    return {"cookie": f"triggarr_session={sign_session('admin', _TEST_SESSION_SECRET)}"}
+
+
+def _basic_app(password_hash: str = _TEST_PASSWORD_HASH) -> FastAPI:
+    app = _make_route_app(_configured_auth(method="Basic", password_hash=password_hash))
+
+    @app.get("/probe")
+    async def probe() -> dict[str, bool]:
+        return {"ok": True}
+
+    return app
+
+
+def _config_file(tmp_path: Path) -> Path:
+    path = tmp_path / "triggarr.toml"
+    path.write_text(_CONFIG_TEXT)
+    return path
+
+
+def _production_stack_app() -> FastAPI:
+    """Real routes behind the three middleware layers, in the order triggarr/__main__.py adds them."""
+    base = _make_route_app(_configured_auth())
+    app = FastAPI()
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(OriginCheckMiddleware)
+    app.add_middleware(AuthMiddleware)
+    static_dir = Path(__file__).resolve().parent.parent / "triggarr" / "static"
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+    app.include_router(router)
+    app.state = base.state
+    return app
+
+
+def _change_form(current: str, new: str) -> dict[str, str]:
+    return {"current_password": current, "new_password": new, "confirm_password": new}
+
+
+class _RawLogin:
+    """Drive POST /login straight through the ASGI interface.
+
+    httpx cannot disconnect mid-request without cancelling the app task, so
+    this delivers a real ``http.disconnect`` message and never cancels.
+    """
+
+    def __init__(
+        self,
+        app: FastAPI,
+        *,
+        host: str = _ADDR,
+        password: str = _TEST_PASSWORD,
+        receive_error: Exception | None = None,
+    ) -> None:
+        self._body = urlencode({"username": "admin", "password": password}).encode()
+        self._receive_error = receive_error
+        self._body_sent = False
+        self._disconnect = asyncio.Event()
+        self.delivered = 0
+        self.messages: list[dict] = []
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/login",
+            "raw_path": b"/login",
+            "root_path": "",
+            "query_string": b"",
+            "headers": [
+                (b"host", b"test"),
+                (b"origin", b"http://test"),
+                (b"content-type", b"application/x-www-form-urlencoded"),
+                (b"content-length", str(len(self._body)).encode()),
+            ],
+            "client": (host, 123),
+            "server": ("test", 80),
+        }
+        self.task = asyncio.create_task(app(scope, self._receive, self._send))
+
+    async def _receive(self) -> dict:
+        if not self._body_sent:
+            self._body_sent = True
+            return {"type": "http.request", "body": self._body, "more_body": False}
+        if self._receive_error is not None:
+            raise self._receive_error
+        await self._disconnect.wait()
+        self.delivered += 1
+        return {"type": "http.disconnect"}
+
+    async def _send(self, message: dict) -> None:
+        self.messages.append(message)
+
+    def deliver_disconnect(self) -> None:
+        self._disconnect.set()
+
+    @property
+    def status(self) -> int | None:
+        for message in self.messages:
+            if message["type"] == "http.response.start":
+                return message["status"]
+        return None
+
+    @property
+    def has_session_cookie(self) -> bool:
+        for message in self.messages:
+            if message["type"] == "http.response.start":
+                for name, value in message.get("headers", []):
+                    if name.lower() == b"set-cookie" and value.startswith(b"triggarr_session="):
+                        return True
+        return False
+
+    async def finish(self) -> None:
+        """Wait for the app call to end on its own; never cancels it."""
+        await asyncio.wait_for(asyncio.gather(self.task, return_exceptions=True), timeout=15)
+
+
+async def _disconnect_before_result(app: FastAPI, monkeypatch) -> None:
+    gate = _gate_checkpw(monkeypatch)
+    raw: _RawLogin | None = None
+    try:
+        raw = _RawLogin(app)
+        await _wait_gate(lambda: gate.started == 1, gate)
+        raw.deliver_disconnect()
+        await _wait_gate(lambda: raw.delivered >= 1, gate)
+        for _ in range(10):
+            await asyncio.sleep(0.005)
+        assert not raw.task.done()
+        assert gate.finished == 0
+        gate.release()
+        await raw.task
+        _assert_loop_free(gate)
+        assert len(_login_failures.get(_ADDR, [])) == 1
+        assert raw.has_session_cookie is False
+        assert raw.status != 303
+        assert await _wait_until(lambda: auth_mod._get_hash_limiter().borrowed_tokens == 0)
+        async with _client(app) as client:
+            resp = await _login(client)
+        assert resp.status_code == 303
+        assert len(_login_failures.get(_ADDR, [])) == 1
+    finally:
+        gate.release()
+        if raw is not None:
+            await raw.finish()
+
+
+class TestRequestPathOffload:
+    """Fail on handlers that run bcrypt on the event loop; pass once they do not."""
+
+    async def test_responsiveness_login_health_completes_while_check_in_flight(self, monkeypatch):
+        app = _make_route_app(_configured_auth())
+        gate = _gate_checkpw(monkeypatch)
+        async with _scenario(app, gate) as (client, tasks):
+            login = _spawn(tasks, _login(client))
+            await _wait_gate(lambda: gate.started == 1, gate)
+            health = await client.get("/health")
+            assert health.status_code == 200
+            assert not login.done()
+            assert gate.finished == 0
+            gate.release()
+            resp = await login
+            assert resp.status_code == 303
+            assert "triggarr_session" in resp.headers.get("set-cookie", "")
+            _assert_loop_free(gate)
+
+    async def test_responsiveness_setup_health_completes_while_hash_in_flight(self, monkeypatch, tmp_path):
+        app = _make_route_app(config_path=_config_file(tmp_path))
+        gate = _gate_hashpw(monkeypatch)
+        async with _scenario(app, gate) as (client, tasks):
+            setup = _spawn(
+                tasks,
+                client.post(
+                    "/setup",
+                    data={"username": "admin", "password": "test123", "confirm_password": "test123"},
+                ),
+            )
+            await _wait_gate(lambda: gate.started == 1, gate)
+            health = await client.get("/health")
+            assert health.status_code == 200
+            assert not setup.done()
+            assert gate.finished == 0
+            gate.release()
+            resp = await setup
+            assert resp.status_code == 200
+            assert "Account Created" in resp.text
+            _assert_loop_free(gate)
+
+    async def test_responsiveness_change_password_health_completes_during_verify_and_hash(
+        self, monkeypatch, tmp_path
+    ):
+        app = _make_route_app(_configured_auth(), _config_file(tmp_path))
+        verify_gate = _gate_checkpw(monkeypatch)
+        hash_gate = _gate_hashpw(monkeypatch)
+        async with _scenario(app, verify_gate, hash_gate) as (client, tasks):
+            change = _spawn(
+                tasks,
+                client.post(
+                    "/settings/password",
+                    data=_change_form(_TEST_PASSWORD, "newpass456"),
+                    headers=_session_header(),
+                ),
+            )
+            await _wait_gate(lambda: verify_gate.started == 1, verify_gate, hash_gate)
+            assert (await client.get("/health")).status_code == 200
+            assert not change.done()
+            assert verify_gate.finished == 0
+            verify_gate.release()
+            await _wait_gate(lambda: hash_gate.started == 1, verify_gate, hash_gate)
+            assert (await client.get("/health")).status_code == 200
+            assert not change.done()
+            assert hash_gate.finished == 0
+            hash_gate.release()
+            resp = await change
+            assert resp.status_code == 200
+            assert "Password updated" in resp.text
+            _assert_loop_free(verify_gate, hash_gate)
+
+    async def test_responsiveness_reset_health_completes_while_hash_in_flight(self, monkeypatch, tmp_path):
+        config_path = tmp_path / "triggarr.toml"
+        _init_toml(config_path)
+        app = _make_reset_app(auth_config=_configured_reset_auth(), config_path=config_path)
+        token = "offload-token-93"
+        app.state.reset_token = (token, time.monotonic() + 900)
+        gate = _gate_hashpw(monkeypatch)
+        async with _scenario(app, gate) as (client, tasks):
+            confirm = _spawn(
+                tasks,
+                client.post(
+                    "/reset/confirm",
+                    data={"token": token, "new_password": "newpass789!", "confirm_password": "newpass789!"},
+                ),
+            )
+            await _wait_gate(lambda: gate.started == 1, gate)
+            assert (await client.get("/health")).status_code == 200
+            assert not confirm.done()
+            assert gate.finished == 0
+            gate.release()
+            resp = await confirm
+            assert resp.status_code == 303
+            _assert_loop_free(gate)
+
+    async def test_responsiveness_basic_auth_health_completes_while_check_in_flight(self, monkeypatch):
+        app = _basic_app()
+        gate = _gate_checkpw(monkeypatch)
+        async with _scenario(app, gate) as (client, tasks):
+            protected = _spawn(tasks, client.get("/probe", headers=_basic_header()))
+            await _wait_gate(lambda: gate.started == 1, gate)
+            assert (await client.get("/health")).status_code == 200
+            assert not protected.done()
+            assert gate.finished == 0
+            gate.release()
+            resp = await protected
+            assert resp.status_code == 200
+            assert "triggarr_session" in resp.headers.get("set-cookie", "")
+            _assert_loop_free(gate)
+
+    async def test_responsiveness_scheduled_job_runs_while_check_in_flight(self, monkeypatch):
+        app = _make_route_app(_configured_auth())
+        gate = _gate_checkpw(monkeypatch)
+        job_ran = asyncio.Event()
+        scheduler = AsyncIOScheduler()
+
+        async def job() -> None:
+            job_ran.set()
+
+        try:
+            async with _scenario(app, gate) as (client, tasks):
+                _spawn(tasks, _login(client))
+                await _wait_gate(lambda: gate.started == 1, gate)
+                scheduler.start()
+                scheduler.add_job(job, trigger="date")
+                await asyncio.wait_for(job_ran.wait(), timeout=5)
+                assert gate.finished == 0
+                _assert_loop_free(gate)
+                gate.release()
+        finally:
+            if scheduler.running:
+                scheduler.shutdown(wait=False)
+
+    async def test_responsiveness_real_cost12_login_heartbeat(self):
+        app = _make_route_app(_configured_auth())
+        began = time.perf_counter()
+        assert auth_mod.verify_password(_TEST_PASSWORD, _TEST_PASSWORD_HASH)
+        hash_time = time.perf_counter() - began
+        stop = asyncio.Event()
+
+        async def heartbeat() -> float:
+            worst = 0.0
+            last = time.perf_counter()
+            while not stop.is_set():
+                await asyncio.sleep(0.001)
+                now = time.perf_counter()
+                worst = max(worst, now - last)
+                last = now
+            return worst
+
+        beat = asyncio.create_task(heartbeat())
+        try:
+            async with _client(app) as client:
+                await asyncio.sleep(0.02)
+                resp = await _login(client)
+        finally:
+            stop.set()
+            max_gap = await beat
+        assert resp.status_code == 303
+        assert max_gap < 0.5 * hash_time, (
+            f"largest heartbeat gap {max_gap:.3f}s against a {hash_time:.3f}s check: "
+            "the event loop was blocked while the password work ran"
+        )
+
+    async def test_responsiveness_basic_auth_flood_never_exceeds_hash_cap(self, monkeypatch):
+        app = _basic_app()
+        gate = _gate_checkpw(monkeypatch)
+        async with _scenario(app, gate) as (client, tasks):
+            requests = [_spawn(tasks, client.get("/probe", headers=_basic_header())) for _ in range(6)]
+            await _wait_gate(lambda: gate.in_flight == 2, gate)
+            assert (await client.get("/health")).status_code == 200
+            assert gate.max_in_flight == 2
+            gate.release()
+            results = await asyncio.gather(*requests)
+            assert [r.status_code for r in results] == [200] * 6
+            assert gate.max_in_flight == 2
+            _assert_loop_free(gate)
+            assert await _wait_until(lambda: auth_mod._get_hash_limiter().borrowed_tokens == 0)
+
+    async def test_login_burst_30_wrong_passwords_at_most_10_checks(self, monkeypatch):
+        app = _make_route_app(_configured_auth())
+        gate = _gate_checkpw(monkeypatch)
+        async with _scenario(app, gate) as (client, tasks):
+            logins = [_spawn(tasks, _login(client, "wrong-password")) for _ in range(30)]
+            await _wait_gate(lambda: sum(t.done() for t in logins) >= 20, gate)
+            refused = [t for t in logins if t.done()]
+            assert len(refused) == 20
+            for task in refused:
+                resp = task.result()
+                assert resp.status_code == 429
+                assert "Too many login attempts" in resp.text
+                assert "retry-after" in resp.headers
+            assert gate.finished == 0
+            assert gate.started <= 2
+            gate.release()
+            rest = await asyncio.gather(*[t for t in logins if t not in refused])
+            assert len(rest) == 10
+            for resp in rest:
+                assert resp.status_code == 200
+                assert "Invalid username or password" in resp.text
+            assert gate.started == 10
+            assert len(_login_failures[_ADDR]) == 10
+            _assert_loop_free(gate)
+
+    async def test_login_reservation_refused_while_success_in_flight_then_unit_released(self, monkeypatch):
+        app = _make_route_app(_configured_auth())
+        for _ in range(9):
+            _record_failure(_ADDR)
+        gate = _gate_checkpw(monkeypatch)
+        async with _scenario(app, gate) as (client, tasks):
+            first = _spawn(tasks, _login(client))
+            await _wait_gate(lambda: gate.started == 1, gate)
+            refused = await _login(client, "wrong-password")
+            assert refused.status_code == 429
+            assert gate.started == 1
+            gate.release()
+            resp = await first
+            assert resp.status_code == 303
+            assert len(_login_failures[_ADDR]) == 9
+            later = await _login(client, "wrong-password")
+            assert later.status_code == 200
+            _assert_loop_free(gate)
+
+    async def test_login_reservation_kept_when_request_cancelled(self, monkeypatch):
+        app = _make_route_app(_configured_auth())
+        gate = _gate_checkpw(monkeypatch)
+        async with _scenario(app, gate) as (client, tasks):
+            login = _spawn(tasks, _login(client))
+            await _wait_gate(lambda: gate.started == 1, gate)
+            login.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await login
+            assert auth_mod._get_hash_limiter().borrowed_tokens == 1
+            gate.release()
+            assert await _wait_until(lambda: auth_mod._get_hash_limiter().borrowed_tokens == 0)
+            assert len(_login_failures.get(_ADDR, [])) == 1
+            _assert_loop_free(gate)
+
+    async def test_login_burst_with_cancelled_requests_counts_all_and_restores_capacity(self, monkeypatch):
+        app = _make_route_app(_configured_auth())
+        gate = _gate_checkpw(monkeypatch)
+        async with _scenario(app, gate) as (client, tasks):
+            logins = [_spawn(tasks, _login(client, "wrong-password")) for _ in range(12)]
+            await _wait_gate(lambda: gate.in_flight == 2, gate)
+            for task in [t for t in logins if not t.done()][:3]:
+                task.cancel()
+            gate.release()
+            await asyncio.gather(*logins, return_exceptions=True)
+            assert len(_login_failures.get(_ADDR, [])) == 10
+            assert gate.started <= 10
+            assert await _wait_until(lambda: auth_mod._get_hash_limiter().borrowed_tokens == 0)
+            assert (await client.get("/health")).status_code == 200
+            _assert_loop_free(gate)
+
+    async def test_login_reservation_kept_when_client_disconnects_before_result(self, monkeypatch):
+        await _disconnect_before_result(_make_route_app(_configured_auth()), monkeypatch)
+
+    async def test_login_reservation_kept_when_client_disconnects_while_queued_for_a_slot(self, monkeypatch):
+        app = _make_route_app(_configured_auth())
+        gate = _gate_checkpw(monkeypatch)
+        raw: _RawLogin | None = None
+        try:
+            async with _scenario(app, gate, host="8.8.8.8") as (client, tasks):
+                holders = [_spawn(tasks, _login(client)) for _ in range(2)]
+                await _wait_gate(lambda: gate.in_flight == 2, gate)
+                raw = _RawLogin(app)
+                limiter = auth_mod._get_hash_limiter()
+                await _wait_gate(lambda: limiter.statistics().tasks_waiting == 1, gate)
+                raw.deliver_disconnect()
+                await _wait_gate(lambda: raw.delivered >= 1, gate)
+                for _ in range(10):
+                    await asyncio.sleep(0.005)
+                assert not raw.task.done()
+                gate.release()
+                results = await asyncio.gather(*holders)
+                assert [r.status_code for r in results] == [303, 303]
+                await raw.task
+                _assert_loop_free(gate)
+                assert len(_login_failures.get(_ADDR, [])) == 1
+                assert "8.8.8.8" not in _login_failures
+                assert gate.max_in_flight == 2
+                assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
+        finally:
+            gate.release()
+            if raw is not None:
+                await raw.finish()
+
+    async def test_login_reservation_kept_when_client_disconnects_under_production_middleware_stack(
+        self, monkeypatch
+    ):
+        await _disconnect_before_result(_production_stack_app(), monkeypatch)
+
+    async def test_login_disconnect_watch_failure_does_not_fail_a_correct_sign_in(self, monkeypatch):
+        real_checkpw = auth_mod.bcrypt.checkpw
+        sentinel = "recv-SENTINEL-93"
+
+        async def run(app: FastAPI) -> None:
+            _reset_rate_limiter()
+            gate = _BcryptGate()
+            monkeypatch.setattr(auth_mod.bcrypt, "checkpw", gate.wrap(real_checkpw))
+            records: list[dict] = []
+            sink_id = logger.add(lambda message: records.append(message.record), level="WARNING", format="{message}")
+            raw: _RawLogin | None = None
+            try:
+                raw = _RawLogin(app, receive_error=RuntimeError(sentinel))
+                await _wait_gate(lambda: gate.started == 1, gate)
+                gate.release()
+                await raw.task
+                _assert_loop_free(gate)
+                assert raw.status == 303
+                assert raw.has_session_cookie is True
+                assert _ADDR not in _login_failures
+                watch = [r for r in records if r["name"] == "triggarr.web.disconnect"]
+                assert len(watch) == 1
+                assert watch[0]["level"].name == "WARNING"
+                text = watch[0]["message"] + " " + repr(watch[0]["extra"])
+                assert "RuntimeError" in text
+                assert "ExceptionGroup" not in text
+                for secret in (sentinel, _TEST_PASSWORD, _ADDR):
+                    assert secret not in text
+                assert await _wait_until(lambda: auth_mod._get_hash_limiter().borrowed_tokens == 0)
+            finally:
+                logger.remove(sink_id)
+                gate.release()
+                if raw is not None:
+                    await raw.finish()
+
+        await run(_make_route_app(_configured_auth()))
+        await run(_production_stack_app())
+
+
+class TestRequestPathPins:
+    """Behavior that must not change; passes before and after the handler changes."""
+
+    async def test_login_reservation_success_refunds_only_its_own_unit(self):
+        app = _make_route_app(_configured_auth())
+        async with _client(app) as client:
+            for _ in range(9):
+                assert (await _login(client, "wrong-password")).status_code == 200
+            assert (await _login(client)).status_code == 303
+            assert len(_login_failures[_ADDR]) == 9
+            assert (await _login(client, "wrong-password")).status_code == 200
+            assert len(_login_failures[_ADDR]) == 10
+            assert (await _login(client, "wrong-password")).status_code == 429
+
+    async def test_login_raw_asgi_without_disconnect_signs_in_and_keeps_no_unit(self):
+        app = _make_route_app(_configured_auth())
+        raw = _RawLogin(app)
+        await raw.finish()
+        assert raw.status == 303
+        assert raw.has_session_cookie is True
+        assert _ADDR not in _login_failures
+
+    async def test_rate_limit_response_wording_and_retry_after_round_up(self):
+        app = _make_route_app(_configured_auth())
+        async with _client(app) as client:
+            now = time.monotonic()
+            oldest = now - 200.0
+            _login_failures[_ADDR] = [oldest] + [now - 10.0] * 9
+            resp = await _login(client)
+            remaining = 300 - (time.monotonic() - oldest)
+            assert resp.status_code == 429
+            retry_after = int(resp.headers["retry-after"])
+            assert retry_after in (99, 100)
+            assert retry_after >= remaining
+            assert "Too many login attempts, try again in 2 minutes" in resp.text
+
+            _reset_rate_limiter()
+            now = time.monotonic()
+            _login_failures[_ADDR] = [now - 250.0] + [now - 10.0] * 9
+            resp = await _login(client)
+            assert resp.status_code == 429
+            assert "Too many login attempts, try again in 1 minute" in resp.text
+            assert "1 minutes" not in resp.text
+
+    async def test_rate_limit_wrong_username_and_empty_fields_count_without_a_check(self, monkeypatch):
+        calls: list[int] = []
+        real = auth_mod.bcrypt.checkpw
+
+        def counting(*args, **kwargs):
+            calls.append(1)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(auth_mod.bcrypt, "checkpw", counting)
+        app = _make_route_app(_configured_auth())
+        async with _client(app) as client:
+            for _ in range(5):
+                resp = await _login(client, username="someone-else")
+                assert resp.status_code == 200
+            for _ in range(5):
+                resp = await _login(client, password="")
+                assert resp.status_code == 200
+            assert (await _login(client)).status_code == 429
+        assert calls == []
+
+    async def test_compat_pre_milestone_hash_still_signs_in(self):
+        assert auth_mod.verify_password(_PRE_V215_PASSWORD, _PRE_V215_HASH)
+        form_app = _make_route_app(_configured_auth(password_hash=_PRE_V215_HASH))
+        async with _client(form_app) as client:
+            assert (await _login(client, _PRE_V215_PASSWORD)).status_code == 303
+        basic_app = _basic_app(_PRE_V215_HASH)
+        async with _client(basic_app) as client:
+            resp = await client.get("/probe", headers=_basic_header(_PRE_V215_PASSWORD))
+            assert resp.status_code == 200
+
+    async def test_compat_wrong_password_rejected_on_every_path(self, tmp_path):
+        form_app = _make_route_app(_configured_auth())
+        async with _client(form_app) as client:
+            resp = await _login(client, "wrong-password")
+            assert resp.status_code == 200
+            assert "Invalid username or password" in resp.text
+        async with _client(_basic_app()) as client:
+            resp = await client.get("/probe", headers=_basic_header("wrong-password"))
+            assert resp.status_code == 401
+            assert resp.headers["www-authenticate"] == 'Basic realm="Triggarr"'
+        app = _make_route_app(_configured_auth(), _config_file(tmp_path))
+        async with _client(app) as client:
+            resp = await client.post(
+                "/settings/password", data=_change_form("wrong-password", "newpass456"), headers=_session_header()
+            )
+            assert "Current password is incorrect" in resp.text
+        assert app.state.settings.auth.password_hash.get_secret_value() == _TEST_PASSWORD_HASH
+
+    async def test_compat_over_72_bytes_behaves_as_today_on_every_path(self, tmp_path):
+        too_long = "a" * 73
+        async with _client(_make_route_app(_configured_auth())) as client:
+            resp = await _login(client, too_long)
+            assert resp.status_code == 200
+            assert "Invalid username or password" in resp.text
+            assert len(_login_failures[_ADDR]) == 1
+        async with _client(_basic_app()) as client:
+            resp = await client.get("/probe", headers=_basic_header(too_long))
+            assert resp.status_code == 401
+        app = _make_route_app(_configured_auth(), _config_file(tmp_path))
+        async with _client(app) as client:
+            resp = await client.post(
+                "/settings/password", data=_change_form(too_long, "newpass456"), headers=_session_header()
+            )
+            assert "Current password is incorrect" in resp.text
+            resp = await client.post(
+                "/settings/password", data=_change_form(_TEST_PASSWORD, too_long), headers=_session_header()
+            )
+            assert "Password must be 72 characters or fewer" in resp.text
+        config_path = tmp_path / "reset.toml"
+        _init_toml(config_path)
+        reset_app = _make_reset_app(auth_config=_configured_reset_auth(), config_path=config_path)
+        reset_app.state.reset_token = ("over72-token", time.monotonic() + 900)
+        async with _client(reset_app) as client:
+            resp = await client.post(
+                "/reset/confirm",
+                data={"token": "over72-token", "new_password": too_long, "confirm_password": too_long},
+            )
+            assert resp.status_code == 200
+            assert "Password must be 72 characters or fewer" in resp.text
+        setup_app = _make_route_app(config_path=_config_file(tmp_path))
+        transport = httpx.ASGITransport(app=setup_app, client=(_ADDR, 123), raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            resp = await client.post(
+                "/setup", data={"username": "admin", "password": too_long, "confirm_password": too_long}
+            )
+            assert resp.status_code == 500
+
+    async def test_compat_concurrent_password_changes_only_one_wins(self, tmp_path):
+        app = _make_route_app(_configured_auth(), _config_file(tmp_path))
+        async with _client(app) as client:
+            first, second = await asyncio.gather(
+                client.post(
+                    "/settings/password", data=_change_form(_TEST_PASSWORD, "newpass-one1"), headers=_session_header()
+                ),
+                client.post(
+                    "/settings/password", data=_change_form(_TEST_PASSWORD, "newpass-two2"), headers=_session_header()
+                ),
+            )
+        outcomes = [("Password updated" in r.text, "Current password is incorrect" in r.text) for r in (first, second)]
+        assert sorted(outcomes) == [(False, True), (True, False)]
+        winner, loser = ("newpass-one1", "newpass-two2") if outcomes[0][0] else ("newpass-two2", "newpass-one1")
+        stored = app.state.settings.auth.password_hash.get_secret_value()
+        assert auth_mod.verify_password(winner, stored)
+        assert not auth_mod.verify_password(loser, stored)
+
+    async def test_compat_concurrent_reset_confirms_only_one_applies(self, tmp_path):
+        config_path = tmp_path / "triggarr.toml"
+        _init_toml(config_path)
+        app = _make_reset_app(auth_config=_configured_reset_auth(), config_path=config_path)
+        token = "concurrent-token-93"
+        app.state.reset_token = (token, time.monotonic() + 900)
+        passwords = ("resetpass-one1", "resetpass-two2")
+        async with _client(app) as client:
+            responses = await asyncio.gather(
+                *[
+                    client.post(
+                        "/reset/confirm", data={"token": token, "new_password": pw, "confirm_password": pw}
+                    )
+                    for pw in passwords
+                ]
+            )
+        assert sorted(r.status_code for r in responses) == [303, 429]
+        winner, loser = (
+            (passwords[0], passwords[1]) if responses[0].status_code == 303 else (passwords[1], passwords[0])
+        )
+        stored = app.state.settings.auth.password_hash.get_secret_value()
+        assert auth_mod.verify_password(winner, stored)
+        assert not auth_mod.verify_password(loser, stored)
+        with open(config_path, "rb") as handle:
+            assert tomllib.load(handle)["auth"]["password_hash"] == stored
+
+    def test_compat_password_work_stays_inside_search_lock(self):
+        source = (Path(__file__).resolve().parent.parent / "triggarr" / "web" / "routes.py").read_text()
+        tree = ast.parse(source)
+        parents: dict[ast.AST, ast.AST] = {}
+        for node in ast.walk(tree):
+            for child in ast.iter_child_nodes(node):
+                parents[child] = node
+        names = {"verify_password", "verify_password_async", "hash_password", "hash_password_async"}
+
+        def password_calls(func_name: str) -> list[ast.Call]:
+            func = next(
+                n
+                for n in ast.walk(tree)
+                if isinstance(n, ast.AsyncFunctionDef | ast.FunctionDef) and n.name == func_name
+            )
+            return [
+                n
+                for n in ast.walk(func)
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in names
+            ]
+
+        def inside_search_lock(node: ast.AST) -> bool:
+            current = parents.get(node)
+            while current is not None:
+                if isinstance(current, ast.AsyncWith) and any(
+                    ast.unparse(item.context_expr) == "request.app.state.search_lock" for item in current.items
+                ):
+                    return True
+                current = parents.get(current)
+            return False
+
+        change = password_calls("change_password")
+        confirm = password_calls("reset_confirm_post")
+        assert len(change) == 2
+        assert len(confirm) == 1
+        for call in change + confirm:
+            assert inside_search_lock(call)
