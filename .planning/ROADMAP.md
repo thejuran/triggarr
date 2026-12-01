@@ -274,30 +274,30 @@ Plans:
 
 **Wave 1**
 
-- [ ] 93-01-PLAN.md — async password hashing wrappers: 2-slot cap, queueing, slot kept until the hash finishes on cancellation
+- [x] 93-01-PLAN.md — async password hashing wrappers: 2-slot cap, queueing, slot kept until the hash finishes on cancellation
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 93-02-PLAN.md — attempt limiter with atomic reserve and own-entry release; login limiter helpers delegate to it
+- [x] 93-02-PLAN.md — attempt limiter with atomic reserve and own-entry release; login limiter helpers delegate to it
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 93-03-PLAN.md — request-level tests committed alone and recorded failing on the pre-change handlers
+- [x] 93-03-PLAN.md — request-level tests committed alone and recorded failing on the pre-change handlers
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 93-04-PLAN.md — login reserves before an off-loop check; setup, change, reset and Basic auth await the wrappers
+- [x] 93-04-PLAN.md — login reserves before an off-loop check; setup, change, reset and Basic auth await the wrappers
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 93-05-PLAN.md — acceptance evidence on the final code and the merge-hold record
+- [x] 93-05-PLAN.md — acceptance evidence on the final code and the merge-hold record
 
-Notes: the reservation helper is built reusable here so Phase 94 can apply it to Basic auth; Basic-auth limiting itself is Phase 94 (RLIM-02). Lock scope for password change and reset is unchanged.
+Notes: the reservation helper is built reusable here so Phase 94 can apply it to Basic auth; Basic-auth limiting itself is Phase 94 (RLIM-02). Lock scope for password change and reset is unchanged. Merge held: this phase's PR is not merged to `main` on its own; it merges immediately before Phase 94's PR, once both have passed their checks, and production is redeployed only after both are merged (93-CONTEXT D-01..D-03).
 
 ### Phase 94: Auth-Boundary Review, Reproduce Then Fix
 
 **Goal**: Every auth-boundary review item has a written verdict backed by tests, reproduced defects are fixed with regression tests, and the three owner-decided protections (a Basic-auth failed-attempt limit, wrong usernames counted like wrong passwords, cross-site browser requests rejected) are in place without breaking API-key, Basic or correctly proxied browser access.
-**Depends on**: Phase 93 (reuses the async password check and the reservation helper)
+**Depends on**: Phase 93 (reuses the async password check and the reservation helper); built on the Phase 93 branch, whose PR stays unmerged until this phase has also passed its checks (merge held, 93-CONTEXT D-01..D-03)
 **Requirements**: BNDRY-01, BNDRY-02, BNDRY-03, BNDRY-04, BNDRY-05, RLIM-02, RLIM-03
 **Success Criteria** (what must be TRUE):
 

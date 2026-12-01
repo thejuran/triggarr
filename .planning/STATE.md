@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "executing: Phase 93 (5 plans, wave 1 of 5)"
-stopped_at: "Phase 93 execution started; plan 93-01 running"
-last_updated: "2026-12-01T04:19:17.000Z"
-last_activity: 2026-12-01 — Phase 93 planned: 5 plans in 5 waves, plan-checker passed ([93-01..05-PLAN.md](phases/93-password-hashing-off-the-event-loop/)) (merge held until Phase 94 is ready)
+status: "executing: Phase 93 plans executed, phase review not started (merge held for Phase 94)"
+stopped_at: "Phase 93 plans 93-01..93-05 executed; next is the phase-end review and the PR (merge held for Phase 94)"
+last_updated: "2026-12-01T04:56:00.000Z"
+last_activity: 2026-12-01 — Phase 93 plan 93-05 executed: acceptance evidence on the final code and the merge-hold record ([93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md)) (merge held for Phase 94)
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 5
-  completed_plans: 0
+  completed_plans: 5
   percent: 0
 ---
 
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** v2.15 Authentication Safety & Responsiveness: roadmap created (Phases 93-95); Phase 93 planned, execution next
+**Current focus:** v2.15 Authentication Safety & Responsiveness: roadmap created (Phases 93-95); Phase 93 plans executed, phase review next (merge held for Phase 94)
 
 > **Releases:** latest release **v2.14.0** (published 2026-12-01, tag on `f94a3aa8`, PR #70): the v2.14 Reliability fixes, Dependabot #61 and the state.json startup-crash fixes. Production runs the `:main` image (owner decision 2026-11-15). Before that: v2.12.1 (2026-11-15, tag on `3cede40`, PR #60). There is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 ## Current Position
 
 Phase: 93 (password-hashing-off-event-loop) — EXECUTING
-Plan: 0 of 5 executed
-Status: executing: Phase 93 (5 plans in 5 waves)
-Last activity: 2026-12-01 — Phase 93 planned: 5 plans in 5 waves, plan-checker passed ([93-01..05-PLAN.md](phases/93-password-hashing-off-the-event-loop/))
+Plan: 5 of 5 executed
+Status: executing: Phase 93 plans executed, phase review not started (merge held for Phase 94)
+Last activity: 2026-12-01 — Phase 93 plan 93-05 executed: acceptance evidence and merge-hold record (merge held for Phase 94)
 
 ### v2.15 milestone shape
 
@@ -144,7 +144,7 @@ For v2.14: Phase 87 is the shared substrate for Phase 90 (both touch the instanc
 
 ### Blockers/Concerns
 
-- 2026-12-01 (owner decision, Phase 93 D-01..D-03): **Phase 93 merge hold.** The Phase 93 PR is reviewed and accepted as normal but is NOT merged to `main` until Phase 94 (Basic-auth failure limit, RLIM-02) has also passed its checks; then merge 93, then 94, then redeploy production. Reason: production follows `:main`, and 93 alone would leave the offloaded Basic path without a failure limit. Accepting 93 does not lift this hold.
+- 2026-12-01 (owner decision, Phase 93 D-01..D-03): **Phase 93 merge hold.** The Phase 93 PR is reviewed and accepted as normal but is NOT merged to `main` until Phase 94 (Basic-auth failure limit, RLIM-02) has also passed its checks; then merge 93, then 94, then redeploy production. Reason: production follows `:main`, and 93 alone would leave the offloaded Basic path without a failure limit. Accepting 93 does not lift this hold. Wording for the PR description, checkpoint records and this file is in [93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md).
 - 2026-11-13 (resolved the same day): CI on main failed after the PR #54 merge for three date-driven reasons (a new `opentelemetry-api` advisory, review-tooling tests that read the real clock, and two HIGH `zlib1g` findings in the base image). PR #57 fixed all three; main CI passes at `aeead4b`. The temporary Dockerfile step it added is tracked for removal in backlog/MAINTENANCE.md.
 - _[Security-sensitive detail removed before publication; the full record is kept privately.]_
 
@@ -204,7 +204,7 @@ Resume file: .planning/phases/93-password-hashing-off-the-event-loop/93-CONTEXT.
 
 ## Operator Next Steps
 
-- v2.15: Phase 93 context gathered. Next: `/bm:plan-phase 93` (Password Hashing Off the Event Loop). Phase 93 merge is held until Phase 94 is ready (see Blockers/Concerns)
+- v2.15 Phase 93: executed; next is the phase-end review and the PR. MERGE HOLD: do not merge the Phase 93 PR on its own; acceptance does not lift the hold. Build Phase 94 on the Phase 93 branch, merge 93 then 94 once both have passed their checks, redeploy only after both are merged. See [93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md)
 - v2.14.0 released 2026-12-01 (PR #70 merged as `f94a3aa8`, tag `v2.14.0`). Post-release closeout (STATE release record, held 92 review evidence, backlog IN-05) rides with the Phase 93 PR
 - Push the held planning commits on `phase-92-built-image-recovery-demonstration` (and the held `planning/post-v2.12.1` branch) with the next substantive PR, not on their own. Production compose tracks `:main`; whether the NAS has been recreated on the `98bed220` image has not been checked
 - `.planning/` is excluded locally (`.git/info/exclude`): tracked planning files are carried by Git, new ones need `git add -f`
