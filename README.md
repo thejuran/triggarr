@@ -58,6 +58,16 @@ Run `docker compose up -d`, then visit [http://localhost:8484](http://localhost:
 4. It polls *arr's history to track which searches resulted in a grabbed release (closed-loop)
 5. Results appear on the web dashboard in real time; history is persisted in SQLite
 
+### Search delivery limits
+
+Triggarr makes a duplicate search unlikely, not impossible. It cannot always tell whether an app acted on a search command.
+
+- **Unconfirmed searches.** When Triggarr sends a search command and cannot tell whether the app acted on it (the reply timed out, the connection dropped after sending, or the app or a proxy answered with a server error such as HTTP 500, 502, 503 or 504), it does not resend the command. It records the search as "unconfirmed". An unconfirmed command may or may not have run.
+- **What happens next.** Triggarr keeps watching for a download for the normal tracking window. If a download appears, the search shows as grabbed. If not, it stays "unconfirmed" in History. The instance card shows how many commands in the last cycle were unconfirmed. An unconfirmed command does not count as a failure, and it does not count toward the grab rate unless a download is detected. The one exception is the repeated-error alert (Max Consecutive Failures). In a cycle with unconfirmed commands, any accepted command resets it; when no command was accepted, the cycle counts toward it if the app rejected a search command outright (for example HTTP 400), if it answered search commands with server errors, if a configured tag isn't found, or if the app returned malformed data (including a malformed tag list), and the alert names what happened rather than saying the searches failed. In such a cycle, timeouts and dropped connections alone never count toward it, and neither does a tag list that could not be loaded at all (no usable reply). Cycles without unconfirmed commands keep the existing rule: a cycle graded Failed counts toward the alert, including one where the tag list could not be loaded.
+- **If the instance is removed.** When you remove an instance while one of its searches is still unconfirmed and being watched, Triggarr stops watching it. History keeps showing it as "unconfirmed" rather than "Instance removed", and its tooltip says watching stopped because the instance was removed, so whether the search ran stays unknown. Triggarr never checks or credits it again, including to a new instance added under the same name. The same happens at startup to such a search left behind by an instance removed earlier.
+- **When a command is sent again.** A command is sent a second time only when the request provably never left Triggarr (the connection could not be established). Any server-error reply is final for that command: it is not sent again.
+- **What is still uncertain.** If the app starts a search but its reply is lost or replaced by a server error (for example HTTP 500 or 503, or a CDN-specific code such as 520-524), Triggarr records the search as unconfirmed and does not resend it, so it will not start a second search. The one case that could still repeat is the single resend after a connection failure: Triggarr treats that request as never sent, and if that judgment were wrong the app could run the search twice. Triggarr does not ask the app afterwards whether the command arrived.
+
 ## Install
 
 ### Docker (recommended)

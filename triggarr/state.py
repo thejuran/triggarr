@@ -58,6 +58,19 @@ class LastCycleRecord(TypedDict, total=False):
     eligible: dict[str, int]  # per active, evaluated queue: the eligible item count the engine could draw from (R-01)
     fetch_error: str | None  # sanitized reason the whole-cycle fetch failed, else None
     finished_at: str  # ISO Z timestamp -- same value as last_run
+    # search commands whose delivery could not be confirmed; absent on records written before
+    # Phase 91 -- readers must treat absence as zero
+    unconfirmed: int
+    # [{"reason": sanitized str, "count": int}]; absent on records written before Phase 91 --
+    # readers must treat absence as an empty list
+    unconfirmed_reasons: list[dict]
+    # how many of the unconfirmed commands were explicit HTTP 5xx replies; absent on older
+    # records -- readers must treat absence as zero
+    unconfirmed_http_5xx: int
+    # how many of the unevaluated entries are confirmed configuration/data failures (tag not found,
+    # malformed *arr data) rather than uncertainty (tag fetch failed); absent on older records --
+    # readers must treat absence as zero
+    unevaluated_confirmed: int
 
 
 class AppState(TypedDict, total=False):
@@ -86,7 +99,7 @@ class AppState(TypedDict, total=False):
     cutoff_count: int | None  # Total cutoff-unmet items (before filtering)
     cutoff_searchable: int | None  # Searchable units for cutoff (Sonarr: seasons; None for Radarr)
     total_items: int | None  # Total library items (Radarr: movies, Sonarr: episodes)
-    # [{"tag": name, "field": "missing"|"cutoff", "reason": "not_found"|"fetch_failed"}] --
+    # [{"tag": name, "field": "missing"|"cutoff", "reason": "not_found"|"fetch_failed"|"malformed"}] --
     # active tag-scoped queues skipped this cycle
     tag_warnings: list[dict]
     # Phase 79: {field: configured tag} for queues whose tag is unresolved this

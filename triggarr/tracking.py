@@ -49,7 +49,14 @@ from loguru import logger
 from triggarr.clients.base import ArrClient, _sanitize_exc
 from triggarr.clients.sonarr import SonarrClient
 from triggarr.correlation import SearchRecord, _parse_iso, correlate_grabs, sonarr_identity_problem
-from triggarr.db import OwnedGrab, get_owned_grabs, get_trackable_entries, update_outcome_and_stats
+from triggarr.db import (
+    OUTCOME_UNCONFIRMED,
+    OUTCOME_UNCONFIRMED_EXPIRED,
+    OwnedGrab,
+    get_owned_grabs,
+    get_trackable_entries,
+    update_outcome_and_stats,
+)
 from triggarr.models.arr import EpisodeSummary, GrabEvent
 
 # One list call per series covers a season pack or complete-series pack of
@@ -94,7 +101,8 @@ async def run_tracking_check(
 
     Returns:
         Dict with counts: ``{"grabbed": N, "partial": N, "partial_expired": N,
-        "unresolved": N, "errors": N, "identity_skipped": N}``.
+        "unresolved": N, "unconfirmed_expired": N, "errors": N,
+        "identity_skipped": N}``.
         ``identity_skipped`` counts Sonarr grabs dropped for lacking a
         trustworthy episode/season identity; always present, always 0 for
         non-Sonarr apps.
@@ -104,6 +112,7 @@ async def run_tracking_check(
         "partial": 0,
         "partial_expired": 0,
         "unresolved": 0,
+        "unconfirmed_expired": 0,
         "errors": 0,
         "identity_skipped": 0,
     }
@@ -819,17 +828,42 @@ def _determine_outcome(
 ) -> tuple[str | None, str, dict[str, int] | None]:
     """Determine the new outcome for a single search entry.
 
+    A watched ``unconfirmed`` row (the search command's delivery was not
+    confirmed) is resolved with the same per-app rules as an accepted
+    ``searched`` row: a detected download makes it ``grabbed`` (or Sonarr
+    ``partial``) with the same detail and stat credit. The current outcome is
+    rewritten to ``searched`` before the Sonarr rule runs because its
+    first-partial branch keys on ``searched``; without the rewrite a partially
+    grabbed unconfirmed season would never reach ``partial`` and its grabs
+    would never be claimed. The one difference is expiry with no download at
+    all: that ends as ``unconfirmed_expired`` rather than ``unresolved``,
+    because nothing shows the search ever ran.
+
     Returns:
         Tuple of (outcome, detail, stat_increments). outcome is None
         if no update should be made (still waiting within window).
     """
+    watched_unconfirmed = current_outcome == OUTCOME_UNCONFIRMED
+    effective_current = "searched" if watched_unconfirmed else current_outcome
+
     if app == "Radarr":
-        return _radarr_outcome(queue_type, grab_count, matched_grabs, window_expired)
-    if app == "Sonarr":
-        return _sonarr_outcome(queue_type, current_outcome, missing_count, grab_count, matched_grabs, window_expired)
-    if app == "Lidarr":
-        return _lidarr_outcome(queue_type, grab_count, matched_grabs, window_expired)
-    return None, "", None
+        result = _radarr_outcome(queue_type, grab_count, matched_grabs, window_expired)
+    elif app == "Sonarr":
+        result = _sonarr_outcome(
+            queue_type, effective_current, missing_count, grab_count, matched_grabs, window_expired,
+        )
+    elif app == "Lidarr":
+        result = _lidarr_outcome(queue_type, grab_count, matched_grabs, window_expired)
+    else:
+        return None, "", None
+
+    if watched_unconfirmed and result[0] == "unresolved":
+        return (
+            OUTCOME_UNCONFIRMED_EXPIRED,
+            "no download detected within tracking window; search command unconfirmed",
+            None,
+        )
+    return result
 
 
 def _radarr_outcome(

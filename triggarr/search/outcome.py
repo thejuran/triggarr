@@ -7,7 +7,11 @@ last_success stamp. Phase 79 reports an unresolved tag by calling
 ``CycleTally.mark_unevaluated``; Phase 80 reports malformed *arr records by
 calling ``CycleTally.record_malformed(queue, count)`` -- the persisted
 record gains one additive field, ``malformed_by_queue``, breaking the
-existing ``malformed_skipped`` aggregate down per active queue.
+existing ``malformed_skipped`` aggregate down per active queue. Phase 91 adds
+the additive ``unconfirmed`` / ``unconfirmed_reasons`` /
+``unconfirmed_http_5xx`` / ``unevaluated_confirmed`` fields for search commands whose delivery could not
+be confirmed, and ``cycle_alert_verdict`` holds the rule for which cycles move
+the scheduler's consecutive-failure counter.
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -46,6 +51,7 @@ def grade_cycle(
     *,
     accepted: int,
     failed: int,
+    unconfirmed: int,
     malformed_skipped: int,
     unevaluated_active: int,
     fetch_failed: bool,
@@ -72,13 +78,131 @@ def grade_cycle(
     requires >=1 accepted, and "the engine did no work while work existed"
     should count toward the SAFETY-03 alert. This supersedes RESEARCH Open
     Question 1's "Partial" recommendation.
+
+    Unconfirmed commands (delivery unknown) never grade a cycle Failed: any
+    cycle with ``unconfirmed >= 1`` grades Partial at worst, including one
+    where every dispatched command was unconfirmed. ``unconfirmed`` is
+    deliberately not part of ``incomplete`` -- that would route an
+    all-unconfirmed cycle to Failed.
+
+    The grade is not the alert signal. Whether a cycle moves the scheduler's
+    consecutive-failure counter is decided by ``cycle_alert_verdict``: a
+    Failed cycle advances it, and so does a Partial cycle with nothing
+    accepted that holds a confirmed failure, an explicit HTTP 5xx reply to a
+    search command, or a confirmed queue configuration/data failure.
     """
     incomplete = fetch_failed or unevaluated_active > 0 or malformed_skipped > 0
     if accepted >= 1:
-        return GRADE_SUCCESS if failed == 0 and not incomplete else GRADE_PARTIAL
+        return GRADE_SUCCESS if failed == 0 and unconfirmed == 0 and not incomplete else GRADE_PARTIAL
+    if unconfirmed >= 1:
+        return GRADE_PARTIAL
     if failed > 0 or incomplete or eligible_active > 0:
         return GRADE_FAILED
     return GRADE_NOTHING_NEEDED
+
+
+class CounterAction(StrEnum):
+    """What a finished cycle does to the consecutive-failure counter."""
+
+    ADVANCE = "advance"
+    RESET = "reset"
+    UNCHANGED = "unchanged"
+
+
+class AdvanceReason(StrEnum):
+    """Why a finished cycle advanced the counter; the scheduler only chooses wording from it."""
+
+    UNREACHABLE = "unreachable"
+    GRADED_FAILED = "graded_failed"
+    COMMAND_FAILURES = "command_failures"
+    SERVER_ERRORS = "server_errors"
+    QUEUE_PROBLEMS = "queue_problems"
+
+
+@dataclass(frozen=True)
+class CycleAlertVerdict:
+    """The counter action for a cycle plus the tamper-safe counts that explain it."""
+
+    action: CounterAction
+    reason: AdvanceReason | None = None
+    grade: str | None = None
+    accepted: int = 0
+    failed: int = 0
+    unconfirmed: int = 0
+    http_5xx: int = 0
+    unevaluated: int = 0
+    unevaluated_confirmed: int = 0
+    malformed: int = 0
+    fetch_failed: bool = False
+
+    @property
+    def timed_out(self) -> int:
+        """Unconfirmed commands that were not explicit HTTP 5xx replies (timeouts, dropped connections)."""
+        return max(0, self.unconfirmed - self.http_5xx)
+
+
+def cycle_alert_verdict(record: object) -> CycleAlertVerdict:
+    """Decide how a persisted cycle record moves the consecutive-failure counter (D-18).
+
+    * Failed grade: advance (existing behavior; covers every cycle without
+      unconfirmed commands, including malformed-only or unevaluated-only ones).
+    * Partial grade with unconfirmed commands and nothing accepted: advance
+      when the cycle holds at least one qualifying signal -- a confirmed
+      command failure, an explicit HTTP 5xx reply to a search command, or a
+      confirmed queue configuration/data failure (a queue skipped because its
+      configured tag was not found or the *arr returned malformed data, or
+      malformed records skipped). Otherwise leave the counter unchanged:
+      timeouts, dropped connections and a queue skipped only because the tag
+      list could not be loaded are mere uncertainty.
+    * Anything else (Success, Nothing needed searching, any Partial with an
+      accepted command, a missing or tampered record): reset.
+
+    ``record`` comes from state.json, so every count is read with
+    ``as_count``; a missing 5xx or confirmed-queue count (older records)
+    reads as zero.
+    """
+    if not isinstance(record, dict):
+        return CycleAlertVerdict(CounterAction.RESET)
+    raw_grade = record.get("grade")
+    grade = raw_grade if isinstance(raw_grade, str) else None
+    raw_unevaluated = record.get("unevaluated")
+    unevaluated = len(raw_unevaluated) if isinstance(raw_unevaluated, list) else 0
+    accepted = as_count(record.get("accepted"))
+    failed = as_count(record.get("failed"))
+    unconfirmed = as_count(record.get("unconfirmed"))
+    http_5xx = as_count(record.get("unconfirmed_http_5xx"))
+    unevaluated_confirmed = min(as_count(record.get("unevaluated_confirmed")), unevaluated)
+    malformed = as_count(record.get("malformed_skipped"))
+    fetch_failed = bool(record.get("fetch_error"))
+
+    action = CounterAction.RESET
+    reason: AdvanceReason | None = None
+    if grade == GRADE_FAILED:
+        action = CounterAction.ADVANCE
+        reason = AdvanceReason.UNREACHABLE if fetch_failed else AdvanceReason.GRADED_FAILED
+    elif grade == GRADE_PARTIAL and unconfirmed > 0 and accepted == 0:
+        queue_problems = unevaluated_confirmed + malformed
+        if failed > 0:
+            action, reason = CounterAction.ADVANCE, AdvanceReason.COMMAND_FAILURES
+        elif queue_problems > 0:
+            action, reason = CounterAction.ADVANCE, AdvanceReason.QUEUE_PROBLEMS
+        elif http_5xx > 0:
+            action, reason = CounterAction.ADVANCE, AdvanceReason.SERVER_ERRORS
+        else:
+            action = CounterAction.UNCHANGED
+    return CycleAlertVerdict(
+        action=action,
+        reason=reason,
+        grade=grade,
+        accepted=accepted,
+        failed=failed,
+        unconfirmed=unconfirmed,
+        http_5xx=http_5xx,
+        unevaluated=unevaluated,
+        unevaluated_confirmed=unevaluated_confirmed,
+        malformed=malformed,
+        fetch_failed=fetch_failed,
+    )
 
 
 def active_queues(missing_count: int, cutoff_count: int) -> list[str]:
@@ -105,10 +229,28 @@ class CycleTally:
     eligible: dict[str, int] = field(default_factory=dict)
     malformed_by_queue: dict[str, int] = field(default_factory=dict)
     fetch_error: str | None = None
+    unconfirmed: int = 0
+    unconfirmed_http_5xx: int = 0
+    unconfirmed_reasons: dict[str, int] = field(default_factory=dict)
+    # Queues (one entry per mark) whose unevaluated state is a confirmed configuration/data failure.
+    unevaluated_confirmed_queues: list[str] = field(default_factory=list)
 
     def record_accepted(self) -> None:
         """Record one *arr search command the instance accepted."""
         self.accepted += 1
+
+    def record_unconfirmed(self, reason: str, *, http_5xx: bool = False) -> None:
+        """Record one search command whose delivery could not be confirmed.
+
+        ``reason`` must already be sanitized. ``http_5xx`` marks a command the
+        app answered with an explicit HTTP 5xx reply (as opposed to a timeout
+        or dropped connection). Never touches ``accepted``, ``failed`` or
+        ``failure_reasons``.
+        """
+        self.unconfirmed += 1
+        if http_5xx:
+            self.unconfirmed_http_5xx += 1
+        self.unconfirmed_reasons[reason] = self.unconfirmed_reasons.get(reason, 0) + 1
 
     def record_failed(self, reason: str) -> None:
         """Record one failed search command. ``reason`` must already be sanitized."""
@@ -135,11 +277,20 @@ class CycleTally:
         self.malformed_by_queue[queue] = self.malformed_by_queue.get(queue, 0) + count
         self.malformed_skipped += count
 
-    def mark_unevaluated(self, queue: str, reason: str) -> None:
-        """Phase 79 hook: record that an active queue could not be evaluated."""
+    def mark_unevaluated(self, queue: str, reason: str, *, confirmed: bool = False) -> None:
+        """Phase 79 hook: record that an active queue could not be evaluated.
+
+        ``confirmed`` marks a configuration/data failure the app definitively
+        reported (the configured tag is not in the tag list, or the *arr
+        returned malformed data), as opposed to mere uncertainty such as a
+        failed tag-list fetch. It feeds ``cycle_alert_verdict`` through the
+        persisted ``unevaluated_confirmed`` count.
+        """
         if queue not in QUEUES:
             raise ValueError(f"queue must be one of {QUEUES}, got {queue!r}")
         self.unevaluated.append({"queue": queue, "reason": reason})
+        if confirmed:
+            self.unevaluated_confirmed_queues.append(queue)
 
     def record_fetch_failure(self, reason: str) -> None:
         """Record that the whole-cycle fetch failed. ``reason`` must already be sanitized."""
@@ -169,6 +320,7 @@ class CycleTally:
         active = list(active_queues)
         filtered_unevaluated = [entry for entry in self.unevaluated if entry["queue"] in active]
         unevaluated_queues = {entry["queue"] for entry in filtered_unevaluated}
+        unevaluated_confirmed = sum(1 for queue in self.unevaluated_confirmed_queues if queue in active)
         eligible = {queue: self.eligible.get(queue, 0) for queue in active if queue not in unevaluated_queues}
         malformed_by_queue = {
             queue: self.malformed_by_queue[queue] for queue in active if self.malformed_by_queue.get(queue, 0) > 0
@@ -178,6 +330,7 @@ class CycleTally:
         grade = grade_cycle(
             accepted=self.accepted,
             failed=self.failed,
+            unconfirmed=self.unconfirmed,
             malformed_skipped=malformed_skipped,
             unevaluated_active=len(filtered_unevaluated),
             fetch_failed=self.fetch_error is not None,
@@ -187,6 +340,10 @@ class CycleTally:
         failure_reasons = [
             {"reason": reason, "count": count}
             for reason, count in sorted(self.failure_reasons.items(), key=lambda item: (-item[1], item[0]))
+        ]
+        unconfirmed_reasons = [
+            {"reason": reason, "count": count}
+            for reason, count in sorted(self.unconfirmed_reasons.items(), key=lambda item: (-item[1], item[0]))
         ]
 
         return {
@@ -201,10 +358,14 @@ class CycleTally:
             "eligible": eligible,
             "fetch_error": self.fetch_error,
             "finished_at": finished_at,
+            "unconfirmed": self.unconfirmed,
+            "unconfirmed_reasons": unconfirmed_reasons,
+            "unconfirmed_http_5xx": self.unconfirmed_http_5xx,
+            "unevaluated_confirmed": unevaluated_confirmed,
         }
 
 
-def _as_count(value: object) -> int:
+def as_count(value: object) -> int:
     """Coerce a tampered-record value to a non-negative int, defaulting to 0."""
     if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
         return value
@@ -224,7 +385,8 @@ def cycle_view(record: object, app_label: str) -> dict | None:
     a malformed persisted record renders as "Not run yet", never crashes.
 
     Reasons are grouped sanitized strings (D-09/D-10): fetch failure, then one
-    row per failure reason, then one row per unevaluated queue, then
+    row per failure reason, then one row per unconfirmed reason (worded
+    "Search command to {App} unconfirmed ({reason})"), then one row per unevaluated queue, then
     malformed-record row(s), then (only for a clean Failed-by-amended-R-01
     cycle) a row explaining eligible work that was never dispatched. Inputs
     are already-sanitized strings; Jinja autoescape handles HTML, and media
@@ -239,7 +401,7 @@ def cycle_view(record: object, app_label: str) -> dict | None:
     "N malformed record(s) skipped" row, so pre-Phase-80 state still renders.
 
     Each reason also carries a structured ``kind`` (one of ``fetch_failed``,
-    ``failure``, ``unevaluated``, ``malformed``, ``eligible_not_searched``),
+    ``failure``, ``unconfirmed``, ``unevaluated``, ``malformed``, ``eligible_not_searched``),
     set once here at the row's construction, and a numeric ``skip_count`` on
     malformed rows -- so the card groups and counts rows without matching
     display text (Phase 86, D-03).
@@ -250,10 +412,11 @@ def cycle_view(record: object, app_label: str) -> dict | None:
     if not isinstance(grade, str) or grade not in GRADE_LABELS:
         return None
 
-    accepted = _as_count(record.get("accepted"))
-    failed = _as_count(record.get("failed"))
-    malformed_skipped = _as_count(record.get("malformed_skipped"))
-    persistence_failed = _as_count(record.get("persistence_failed"))
+    accepted = as_count(record.get("accepted"))
+    failed = as_count(record.get("failed"))
+    malformed_skipped = as_count(record.get("malformed_skipped"))
+    persistence_failed = as_count(record.get("persistence_failed"))
+    unconfirmed = as_count(record.get("unconfirmed"))
 
     raw_finished_at = record.get("finished_at")
     finished_at = raw_finished_at if isinstance(raw_finished_at, str) else None
@@ -275,12 +438,26 @@ def cycle_view(record: object, app_label: str) -> dict | None:
             reason = entry.get("reason")
             if not isinstance(reason, str):
                 continue
-            count = _as_count(entry.get("count"))
+            count = as_count(entry.get("count"))
             if _HTTP_STATUS_RE.match(reason):
                 text = f"Command rejected by {app_label} ({reason})"
             else:
                 text = f"Search command to {app_label} failed ({reason})"
             reasons.append({"text": _truncate(text), "count": count, "kind": "failure"})
+
+    raw_unconfirmed_reasons = record.get("unconfirmed_reasons")
+    unconfirmed_rows = 0
+    if isinstance(raw_unconfirmed_reasons, list):
+        for entry in raw_unconfirmed_reasons:
+            if not isinstance(entry, dict):
+                continue
+            reason = entry.get("reason")
+            if not isinstance(reason, str):
+                continue
+            count = as_count(entry.get("count"))
+            text = f"Search command to {app_label} unconfirmed ({reason})"
+            reasons.append({"text": _truncate(text), "count": count, "kind": "unconfirmed"})
+            unconfirmed_rows += 1
 
     raw_unevaluated = record.get("unevaluated")
     unevaluated_rows = 0
@@ -305,7 +482,7 @@ def cycle_view(record: object, app_label: str) -> dict | None:
     malformed_rows_appended = 0
     if isinstance(raw_malformed_by_queue, dict):
         for queue in QUEUES:
-            n = _as_count(raw_malformed_by_queue.get(queue))
+            n = as_count(raw_malformed_by_queue.get(queue))
             if n <= 0:
                 continue
             label = _MALFORMED_QUEUE_LABELS[queue]
@@ -329,13 +506,14 @@ def cycle_view(record: object, app_label: str) -> dict | None:
         grade == GRADE_FAILED
         and accepted == 0
         and failed == 0
+        and unconfirmed == 0
         and not fetch_failed
         and unevaluated_rows == 0
         and malformed_skipped == 0
     ):
         raw_eligible = record.get("eligible")
         eligible_map = raw_eligible if isinstance(raw_eligible, dict) else {}
-        eligible_total = sum(_as_count(value) for value in eligible_map.values())
+        eligible_total = sum(as_count(value) for value in eligible_map.values())
         if eligible_total > 0:
             text = (
                 "1 eligible item not searched this cycle"
@@ -344,13 +522,16 @@ def cycle_view(record: object, app_label: str) -> dict | None:
             )
             reasons.append({"text": _truncate(text), "count": 1, "kind": "eligible_not_searched"})
 
-    has_detail = (grade in (GRADE_PARTIAL, GRADE_FAILED) or unevaluated_rows > 0) and len(reasons) > 0
+    has_detail = (
+        grade in (GRADE_PARTIAL, GRADE_FAILED) or unevaluated_rows > 0 or unconfirmed_rows > 0
+    ) and len(reasons) > 0
 
     return {
         "grade": grade,
         "grade_label": GRADE_LABELS[grade],
         "accepted": accepted,
         "failed": failed,
+        "unconfirmed": unconfirmed,
         "persistence_failed": persistence_failed,
         "malformed_skipped": malformed_skipped,
         "finished_at": finished_at,

@@ -1,0 +1,82 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "4de13ae80d8e9abe2c12353c9a909a3502845c60",
+  "inspected_base_sha": "80665224a03eb288083bb317669fd15b94abf3c0",
+  "pr_url": "https://github.com/thejuran/triggarr/pull/68",
+  "scope": "Full requested application, test and README diff, plus all seven changed phase plans.",
+  "verdict": "findings",
+  "summary": "One low-severity README accuracy finding. No additional application defect identified. Harness evidence reports 3968 passed and 1 skipped on the requested head.",
+  "coverage": [
+    "Inspected all 24 files in the primary scoped diff and all seven changed PLAN.md files; recovered truncated output through focused reads.",
+    "Reviewed transport classification, retry limits, sanitized exceptions and all three search clients.",
+    "Traced engine accounting, dispatch timestamps, attempted-item ordering, persistence failures, grading and alert counters.",
+    "Reviewed pending-row caps, retention, filtering, tracking expiry, Sonarr partial ownership and grab-rate exclusions.",
+    "Traced instance removal and configuration changes through shared locking and stable-ID isolation.",
+    "Reviewed templates, escaping, legacy records and regression assertions.",
+    "Reviewed plan supersession notices, acceptance requirements and security boundaries; no CI or publication-policy weakening identified.",
+    "Confirmed application code and tests are unchanged from checkpoint 3d947ce0."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed phase plans.",
+    ".planning/**/codex/**, planning JSONL transcripts and generated review artifacts.",
+    "Files outside the working copy."
+  ],
+  "commands_run": [
+    {"command":"git rev-parse HEAD","exit_code":0,"purpose":"Verify inspected head."},
+    {"command":"git cat-file -e 80665224a03eb288083bb317669fd15b94abf3c0","exit_code":0,"purpose":"Confirm base exists."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..4de13ae80d8e9abe2c12353c9a909a3502845c60 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'","exit_code":0,"purpose":"Inspect primary scoped diff; output required subsequent focused reads."},
+    {"command":"git diff --stat 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'","exit_code":0,"purpose":"Inventory primary scope."},
+    {"command":"git diff --stat 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- ':(glob).planning/**/*-PLAN.md'","exit_code":0,"purpose":"Inventory changed plans."},
+    {"command":"cat .codex-review-evidence/pytest.txt","exit_code":0,"purpose":"Read harness test evidence."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- triggarr/clients triggarr/cycle.py triggarr/cycle_health.py","exit_code":0,"purpose":"Inspect client changes."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- triggarr/db.py triggarr/search/engine.py","exit_code":0,"purpose":"Inspect database and engine changes."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- triggarr/search/outcome.py triggarr/search/scheduler.py","exit_code":0,"purpose":"Inspect grading and scheduling changes."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- tests/test_clients.py tests/test_delivery_client_path.py","exit_code":0,"purpose":"Inspect client and integration tests; run twice to recover output."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- triggarr/search/engine.py triggarr/search/outcome.py triggarr/search/scheduler.py","exit_code":0,"purpose":"Recover application diff details."},
+    {"command":"sed -n '1,250p' triggarr/search/outcome.py","exit_code":0,"purpose":"Read grading and alert rules."},
+    {"command":"git diff --name-only 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- ':(glob).planning/**/*-PLAN.md'","exit_code":0,"purpose":"Enumerate plans."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- tests/test_db.py tests/test_outcome.py","exit_code":0,"purpose":"Inspect database and outcome regressions."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- tests/test_search.py","exit_code":0,"purpose":"Inspect engine regressions."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- tests/test_scheduler.py tests/test_tracking.py","exit_code":0,"purpose":"Inspect scheduler and tracking regressions."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- tests/test_web.py tests/test_docs_accuracy.py tests/test_queue_malformed_matrix.py; sed -n '4590,4640p' tests/test_db.py; sed -n '50,90p' tests/test_delivery_client_path.py","exit_code":0,"purpose":"Inspect remaining tests and recover truncated sections."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- '.planning/**/91-01-PLAN.md' '.planning/**/91-02-PLAN.md'","exit_code":0,"purpose":"Review plans 01 and 02."},
+    {"command":"sed -n '165,260p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md; sed -n '1,85p' .planning/phases/91-search-command-delivery-confidence/91-02-PLAN.md","exit_code":0,"purpose":"Recover truncated plan sections."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- '.planning/**/91-03-PLAN.md'","exit_code":0,"purpose":"Review plan 03."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- '.planning/**/91-04-PLAN.md'","exit_code":0,"purpose":"Review plan 04."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- '.planning/**/91-05-PLAN.md'","exit_code":0,"purpose":"Review plan 05."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- '.planning/**/91-06-PLAN.md'","exit_code":0,"purpose":"Review plan 06."},
+    {"command":"git diff 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- '.planning/**/91-07-PLAN.md'","exit_code":0,"purpose":"Review plan 07."},
+    {"command":"sed -n '245,375p' triggarr/search/outcome.py; sed -n '1260,1335p' triggarr/search/engine.py; sed -n '1550,1655p' triggarr/search/engine.py; sed -n '1880,1970p' triggarr/search/engine.py; sed -n '4560,4600p' tests/test_db.py; sed -n '150,170p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md","exit_code":0,"purpose":"Trace dispatch and recover remaining truncated sections."},
+    {"command":"rg -n 'async def search_|self.post|follow_redirects|AsyncClient|search_lock|close_out_removed|_run_one_cycle|outcome.*searched|PENDING_OUTCOMES' triggarr/clients triggarr/search/scheduler.py triggarr/web/routes.py triggarr/tracking.py triggarr/db.py; sed -n '120,230p' triggarr/tracking.py; sed -n '690,805p' triggarr/tracking.py; sed -n '1200,1310p' triggarr/db.py; sed -n '1,160p' triggarr/clients/base.py","exit_code":0,"purpose":"Trace callers, concurrency boundaries and tracking selection."},
+    {"command":"python3 -B - <<'PY'\nimport runpy\nm = runpy.run_path('triggarr/search/outcome.py')\ntally = m['CycleTally']()\ntally.mark_unevaluated('missing', \"couldn't load tags\")\nrecord = tally.to_record(active_queues=['missing'], finished_at='2026-11-30T00:00:00Z')\nverdict = m['cycle_alert_verdict'](record)\nprint({'grade': record['grade'], 'unconfirmed': record['unconfirmed'], 'unevaluated_confirmed': record['unevaluated_confirmed'], 'counter_action': verdict.action.value})\nassert verdict.action.value == 'advance'\nPY","exit_code":1,"purpose":"Attempt reproduction; shell could not create heredoc temporary file."},
+    {"command":"git diff --quiet 3d947ce0..HEAD -- triggarr tests; git status --short; test -x .venv/bin/python","exit_code":0,"purpose":"Check checkpoint equality, working-copy status and interpreter availability."},
+    {"command":"python3 -B -c 'import runpy; m = runpy.run_path(\"triggarr/search/outcome.py\"); t = m[\"CycleTally\"](); t.mark_unevaluated(\"missing\", \"could not load tags\"); r = t.to_record(active_queues=[\"missing\"], finished_at=\"2026-11-30T00:00:00Z\"); v = m[\"cycle_alert_verdict\"](r); print({\"grade\": r[\"grade\"], \"unconfirmed\": r[\"unconfirmed\"], \"unevaluated_confirmed\": r[\"unevaluated_confirmed\"], \"counter_action\": v.action.value}); assert v.action.value == \"advance\"'","exit_code":0,"purpose":"Reproduce tag-load-only alert advancement without file writes."},
+    {"command":"sed -n '462,550p' triggarr/search/scheduler.py; sed -n '925,955p' triggarr/web/routes.py; sed -n '1390,1435p' triggarr/web/routes.py; sed -n '1320,1440p' triggarr/db.py; nl -ba README.md | sed -n '61,74p'; git diff --exit-code 3d947ce0..HEAD -- triggarr tests","exit_code":0,"purpose":"Trace scheduling/removal transactions, locate finding and verify checkpoint equality."},
+    {"command":"git diff --check 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'; git diff --name-only 80665224a03eb288083bb317669fd15b94abf3c0..HEAD -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'; git rev-parse HEAD","exit_code":0,"purpose":"Final scope, whitespace and head verification."}
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "low",
+      "title": "Qualify the README's claim that failed tag loads never advance alerts",
+      "file": "README.md",
+      "line_start": 66,
+      "line_end": 66,
+      "trigger": "An instance's only active queue requires a tag, fetching the tag list fails, and no search command is dispatched.",
+      "execution_path": "_resolve_tag_scope marks the queue unevaluated with confirmed=False; CycleTally.to_record grades the cycle failed because there are no unconfirmed commands; cycle_alert_verdict returns ADVANCE; scheduled and manual searches call _evaluate_cycle_outcome and increment the counter.",
+      "consequence": "Operators can receive a Max Consecutive Failures alert in a situation the new README explicitly says never counts toward it.",
+      "evidence": "A direct execution of the production tally and verdict returned grade='failed', unconfirmed=0, unevaluated_confirmed=0, counter_action='advance'. tests/test_outcome.py and test_unevaluated_or_malformed_without_unconfirmed_keeps_failed_behavior in tests/test_scheduler.py intentionally preserve this behavior. The README's phrase-presence tests do not check this distinction.",
+      "suggested_fix": "Scope the unchanged-counter statement to Partial cycles containing unconfirmed commands and no accepted command. Explicitly state that cycles without unconfirmed commands retain the existing Failed-cycle alert behavior.",
+      "reproduced": true,
+      "reproduction_command": "python3 -B -c 'import runpy; m = runpy.run_path(\"triggarr/search/outcome.py\"); t = m[\"CycleTally\"](); t.mark_unevaluated(\"missing\", \"could not load tags\"); r = t.to_record(active_queues=[\"missing\"], finished_at=\"2026-11-30T00:00:00Z\"); v = m[\"cycle_alert_verdict\"](r); print(r[\"grade\"], v.action.value); assert v.action.value == \"advance\"'",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "Did not independently rerun pytest: the sandbox is read-only and the suite requires writable fixtures. Used the supplied exact-head harness evidence, not as approval.",
+    "No live Radarr, Sonarr, Lidarr or browser execution; transport and rendering behavior assessed through source and regression tests.",
+    "The first reproduction attempt failed because heredoc temporary-file creation was denied; the equivalent write-free command succeeded."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

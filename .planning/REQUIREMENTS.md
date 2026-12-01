@@ -10,7 +10,7 @@
 - No generic retry framework, no blanket I/O or offloading rewrite, and no claim of exactly-once delivery.
 - Each fix lands with a regression test that fails on the unfixed code. A cleanup fix must show the resource was actually closed, not only that the error still surfaces.
 - Check the current implementation before planning each carried-forward fix (the database cursor-lifetime concern from 999.13 was not found by research; re-check it briefly at phase planning and record the result).
-- Existing invariants hold: API keys never exposed, sanitized logging, cycle grades, the consecutive-failure counter counting Failed only, schema migrations forward-only, identity isolation by stable instance ID.
+- Existing invariants hold: API keys never exposed, sanitized logging, cycle grades, the consecutive-failure counter counting Failed only (with the one exception DELIV-04 defines for cycles containing unconfirmed commands), schema migrations forward-only, identity isolation by stable instance ID.
 
 ## v1 Requirements
 
@@ -18,9 +18,9 @@ Requirements for this milestone. Each maps to exactly one roadmap phase.
 
 ### State & Config Consistency
 
-- [ ] **CONSIST-01**: When removing an instance fails to save the settings file, the user still sees the instance, and its settings, schedule and connection keep working as before the attempt.
-- [ ] **CONSIST-02**: When removing an instance fails to save, the user sees an error that says the instance was not removed, with no internal details.
-- [ ] **CONSIST-03**: When the saved state file holds valid JSON that is not an object (`[]`, `42`, `null`), Triggarr starts with default state and logs a warning, instead of crashing.
+- [x] **CONSIST-01**: When removing an instance fails to save the settings file, the user still sees the instance, and its settings, schedule and connection keep working as before the attempt.
+- [x] **CONSIST-02**: When removing an instance fails to save, the user sees an error that says the instance was not removed, with no internal details.
+- [x] **CONSIST-03**: When the saved state file holds valid JSON that is not an object (`[]`, `42`, `null`), Triggarr starts with default state and logs a warning, instead of crashing.
 
 ### Resource Lifecycle
 
@@ -33,7 +33,12 @@ Requirements for this milestone. Each maps to exactly one roadmap phase.
 - [ ] **DELIV-01**: A search command whose request may have reached the *arr app (the response timed out or the connection dropped after sending) is not sent again automatically.
 - [ ] **DELIV-02**: A search command that provably never left Triggarr (the connection could not be established) is still retried, and read requests keep their existing retry.
 - [ ] **DELIV-03**: A search command with unknown delivery is recorded as "unconfirmed", distinct from accepted and failed, in the cycle result and in search history.
-- [ ] **DELIV-04**: Unconfirmed commands never grade a cycle Failed and never add to the consecutive-failure counter; a cycle containing any unconfirmed command grades Partial at worst (owner decision 2026-11-15).
+- [ ] **DELIV-04**: Unconfirmed commands never grade a cycle Failed; a cycle containing any unconfirmed command grades Partial at worst (owner decision 2026-11-15). Unconfirmed delivery alone does not advance or reset the consecutive-failure counter. For cycles containing unconfirmed commands:
+  - If any command was confirmed accepted, reset the counter.
+  - If none was confirmed accepted, advance the counter if there were confirmed command failures (including explicit rejections such as HTTP 400), server-error responses (5xx), or confirmed queue configuration/data failures.
+  - Otherwise, leave the counter unchanged.
+  Timeouts and dropped connections alone remain neutral. Cycles without unconfirmed commands retain existing behavior.
+  (Counter wording revised 2026-11-30 to match owner decision D-18 in 91-CONTEXT.md.)
 - [ ] **DELIV-05**: The user can see on the instance card how many commands in the last cycle were unconfirmed.
 - [ ] **DELIV-06**: An item whose search command was unconfirmed counts as attempted for queue ordering, so it is not searched again ahead of items never tried.
 - [ ] **DELIV-07**: The documentation states the remaining delivery limits plainly: a duplicate search is made unlikely, not impossible, and an unconfirmed command may or may not have run.
@@ -45,10 +50,10 @@ Requirements for this milestone. Each maps to exactly one roadmap phase.
 
 ### Removed-Instance Searches
 
-- [ ] **RMINST-01**: When a Sonarr, Radarr or Lidarr instance is removed, its still-pending searches get the final outcome "Instance removed" (owner decisions 2026-11-15 and 2026-11-18); they stay visible in History like any other finished search, and are distinct from the existing "Legacy" label.
-- [ ] **RMINST-02**: "Instance removed" searches no longer count toward the pending-search limit and are never checked or credited again.
-- [ ] **RMINST-03**: A new instance of any app (Sonarr, Radarr or Lidarr) added under the same name never selects, displays as its own in-progress work, or receives credit for the removed instance's searches.
-- [ ] **RMINST-04**: Pending searches of any app already orphaned by a removal before this release are brought to the same "Instance removed" outcome at upgrade or startup.
+- [x] **RMINST-01**: When a Sonarr, Radarr or Lidarr instance is removed, its still-pending searches get the final outcome "Instance removed" (owner decisions 2026-11-15 and 2026-11-18); they stay visible in History like any other finished search, and are distinct from the existing "Legacy" label.
+- [x] **RMINST-02**: "Instance removed" searches no longer count toward the pending-search limit and are never checked or credited again.
+- [x] **RMINST-03**: A new instance of any app (Sonarr, Radarr or Lidarr) added under the same name never selects, displays as its own in-progress work, or receives credit for the removed instance's searches.
+- [x] **RMINST-04**: Pending searches of any app already orphaned by a removal before this release are brought to the same "Instance removed" outcome at upgrade or startup.
 
 ### Telemetry
 
@@ -92,9 +97,9 @@ Which phases cover which requirements.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| CONSIST-01 | Phase 87 | Pending |
-| CONSIST-02 | Phase 87 | Pending |
-| CONSIST-03 | Phase 87 | Pending |
+| CONSIST-01 | Phase 87 | Complete |
+| CONSIST-02 | Phase 87 | Complete |
+| CONSIST-03 | Phase 87 | Complete |
 | BKUP-01 | Phase 88 | Complete |
 | BKUP-02 | Phase 88 | Complete |
 | TELEM-01 | Phase 88 | Complete |
@@ -102,10 +107,10 @@ Which phases cover which requirements.
 | LIFE-01 | Phase 89 | Complete |
 | LIFE-02 | Phase 89 | Complete |
 | LIFE-03 | Phase 89 | Complete |
-| RMINST-01 | Phase 90 | Pending |
-| RMINST-02 | Phase 90 | Pending |
-| RMINST-03 | Phase 90 | Pending |
-| RMINST-04 | Phase 90 | Pending |
+| RMINST-01 | Phase 90 | Complete |
+| RMINST-02 | Phase 90 | Complete |
+| RMINST-03 | Phase 90 | Complete |
+| RMINST-04 | Phase 90 | Complete |
 | DELIV-01 | Phase 91 | Pending |
 | DELIV-02 | Phase 91 | Pending |
 | DELIV-03 | Phase 91 | Pending |
@@ -124,4 +129,4 @@ Which phases cover which requirements.
 
 ---
 *Requirements defined: 2026-11-15*
-*Last updated: 2026-11-18 after the Phase 90 scope decision (RMINST-01..04 widened to Sonarr, Radarr and Lidarr)*
+*Last updated: 2026-11-30: CONSIST-01..03 marked complete (Phase 87 merged 2026-11-16, PR #62); DELIV-04 counter wording revised to owner decision D-18*

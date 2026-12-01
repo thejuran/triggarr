@@ -72,6 +72,45 @@ async def test_init_db_creates_table(tmp_path):
     await db.close()
 
 
+async def test_insert_search_entry_rejects_naive_timestamp(tmp_path):
+    """A timezone-naive window start is rejected rather than silently read as local time."""
+    from datetime import datetime
+
+    db, _ = await _init_test_db(tmp_path)
+    try:
+        with pytest.raises(ValueError, match="timezone-aware"):
+            await insert_search_entry(db, "Radarr", "missing", "Movie A", timestamp=datetime(2026, 1, 1, 12, 0))
+        assert await get_recent_searches(db) == []
+    finally:
+        await db.close()
+
+
+async def test_insert_search_entry_rejects_timezone_without_utc_offset(tmp_path):
+    """An aware-looking tzinfo whose utcoffset() is None is rejected like a naive timestamp."""
+    from datetime import UTC, datetime, tzinfo
+
+    class _NoOffset(tzinfo):
+        def utcoffset(self, dt):
+            return None
+
+        def dst(self, dt):
+            return None
+
+        def tzname(self, dt):
+            return "none"
+
+    assert datetime(2026, 1, 1, tzinfo=UTC).utcoffset() is not None
+    db, _ = await _init_test_db(tmp_path)
+    try:
+        with pytest.raises(ValueError, match="timezone-aware"):
+            await insert_search_entry(
+                db, "Radarr", "missing", "Movie A", timestamp=datetime(2026, 1, 1, tzinfo=_NoOffset())
+            )
+        assert await get_recent_searches(db) == []
+    finally:
+        await db.close()
+
+
 async def test_insert_and_retrieve(tmp_path):
     """Inserted entries are retrieved in newest-first order with correct keys."""
     db, db_path = await _init_test_db(tmp_path)
@@ -3217,13 +3256,19 @@ async def _null_outcomes(db, row_ids) -> None:
 
 def test_pending_predicate_constants():
     """The pending rule is defined once: the tuple, the removed-instance outcome and both SQL twins."""
+    import triggarr.db as db_module
     from triggarr.db import _NOT_PENDING_SQL, _PENDING_SQL, OUTCOME_INSTANCE_REMOVED, PENDING_OUTCOMES
 
-    assert PENDING_OUTCOMES == ("searched", "partial")
+    assert PENDING_OUTCOMES == ("searched", "partial", "unconfirmed")
     assert OUTCOME_INSTANCE_REMOVED == "instance_removed"
     assert OUTCOME_INSTANCE_REMOVED not in PENDING_OUTCOMES
-    assert _PENDING_SQL == "COALESCE(outcome, 'searched') IN ('searched', 'partial')"
-    assert _NOT_PENDING_SQL == "COALESCE(outcome, 'searched') NOT IN ('searched', 'partial')"
+    assert _PENDING_SQL == "COALESCE(outcome, 'searched') IN ('searched', 'partial', 'unconfirmed')"
+    assert _NOT_PENDING_SQL == "COALESCE(outcome, 'searched') NOT IN ('searched', 'partial', 'unconfirmed')"
+    assert db_module.OUTCOME_UNCONFIRMED == "unconfirmed"
+    assert db_module.OUTCOME_UNCONFIRMED_EXPIRED == "unconfirmed_expired"
+    assert db_module.UNCONFIRMED_OUTCOMES == ("unconfirmed", "unconfirmed_expired")
+    assert db_module.OUTCOME_UNCONFIRMED in PENDING_OUTCOMES
+    assert db_module.OUTCOME_UNCONFIRMED_EXPIRED not in PENDING_OUTCOMES
 
 
 async def test_pending_predicate_null_outcome_counts_toward_cap(tmp_path):
@@ -4112,17 +4157,17 @@ async def test_orphan_sweep_logs_per_app_counts_before_closing(tmp_path, log_lin
     await _add_row(db, "Lidarr", "sid-gone2", "l a")
     await _add_row(db, "Sonarr", "sid-s", "configured")
     assert await close_out_orphaned_pending_searches(db, configured=_CONFIGURED) == 4
-    per_app = [m for level, m in log_lines if level == "INFO" and "as Instance removed" in m]
+    per_app = [m for level, m in log_lines if level == "INFO" and "Startup: closing" in m]
     assert sorted(per_app) == [
-        "Startup: closing 1 pending search(es) of Lidarr as Instance removed (no configured instance owns them)",
-        "Startup: closing 3 pending search(es) of Radarr as Instance removed (no configured instance owns them)",
+        "Startup: closing 1 pending search(es) of Lidarr (no configured instance owns them)",
+        "Startup: closing 3 pending search(es) of Radarr (no configured instance owns them)",
     ]
     messages = [m for _level, m in log_lines]
     first_write = next(i for i, m in enumerate(messages) if m.startswith("Orphan sweep: closed"))
     assert all(messages.index(m) < first_write for m in per_app)
     log_lines.clear()
     assert await close_out_orphaned_pending_searches(db, configured=_CONFIGURED) == 0
-    assert not [m for _level, m in log_lines if "as Instance removed" in m]
+    assert not [m for _level, m in log_lines if "Startup: closing" in m]
     await db.close()
 
 
@@ -4224,4 +4269,368 @@ async def test_orphan_sweep_without_recorded_cutover_still_spares_configured_row
     before = await _rows(db, kept)
     assert await close_out_orphaned_pending_searches(db, configured=_CONFIGURED) == 0
     assert await _rows(db, kept) == before
+    await db.close()
+
+
+# ---------------------------------------------------------------------------
+# Unconfirmed outcome states (Phase 91)
+# ---------------------------------------------------------------------------
+
+
+async def _fill_pending(db, n: int, outcome: str, *, app: str = "Radarr", stable_id: str | None = "sid-a") -> None:
+    for i in range(n):
+        await insert_search_entry(
+            db, app, "missing", f"{outcome} {i}", outcome=outcome, item_id=500 + i, instance_id="Main",
+            instance_stable_id=stable_id, max_rows=1,
+        )
+
+
+async def test_unconfirmed_row_is_trackable(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Radarr", "missing", "Maybe", outcome="unconfirmed", item_id=7, instance_id="Main",
+        instance_stable_id="sid-a",
+    )
+    entries = await get_trackable_entries(db, instance_stable_id="sid-a")
+    assert [(e["item_id"], e["outcome"]) for e in entries] == [(7, "unconfirmed")]
+    await db.close()
+
+
+async def test_unconfirmed_rows_are_never_pruned(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    for i in range(3):
+        await insert_search_entry(
+            db, "Radarr", "missing", f"Watch {i}", outcome="unconfirmed", item_id=i, instance_id="Main",
+            instance_stable_id="sid-a", max_rows=100,
+        )
+    watch_ids = await _ids(db)
+    for i in range(6):
+        await insert_search_entry(
+            db, "Radarr", "missing", f"Done {i}", outcome="failed", instance_id="Main", max_rows=2,
+        )
+    remaining = await _ids(db)
+    assert all(w in remaining for w in watch_ids)
+    await db.close()
+
+
+async def test_unconfirmed_insert_rejected_when_pending_cap_reached(tmp_path):
+    from triggarr.db import PENDING_CAP_MULTIPLIER
+
+    db, _ = await _init_test_db(tmp_path)
+    cap = PENDING_CAP_MULTIPLIER * 1
+    await insert_search_entry(
+        db, "Radarr", "missing", "s", item_id=1, instance_id="Main", instance_stable_id="sid-a", max_rows=1,
+    )
+    await _fill_pending(db, cap - 1, "unconfirmed")
+    before = len(await _ids(db))
+    with pytest.raises(PendingCapExceeded):
+        await insert_search_entry(
+            db, "Radarr", "missing", "over", outcome="unconfirmed", item_id=99, instance_id="Main",
+            instance_stable_id="sid-a", max_rows=1,
+        )
+    assert len(await _ids(db)) == before
+    await insert_search_entry(
+        db, "Radarr", "missing", "fail", outcome="failed", instance_id="Main", instance_stable_id="sid-a", max_rows=1,
+    )
+    await db.close()
+
+
+async def test_unconfirmed_rows_count_toward_pending_cap_for_searched_inserts(tmp_path):
+    from triggarr.db import PENDING_CAP_MULTIPLIER
+
+    db, _ = await _init_test_db(tmp_path)
+    await _fill_pending(db, PENDING_CAP_MULTIPLIER, "unconfirmed")
+    with pytest.raises(PendingCapExceeded):
+        await insert_search_entry(
+            db, "Radarr", "missing", "over", item_id=99, instance_id="Main", instance_stable_id="sid-a", max_rows=1,
+        )
+    await db.close()
+
+
+@pytest.mark.parametrize("stable", ["sid-a", None])
+async def test_unconfirmed_cap_is_scoped_per_instance(tmp_path, stable):
+    from triggarr.db import PENDING_CAP_MULTIPLIER
+
+    db, _ = await _init_test_db(tmp_path)
+    for i in range(PENDING_CAP_MULTIPLIER):
+        await insert_search_entry(
+            db, "Radarr", "missing", f"A {i}", item_id=i, instance_id="A", instance_stable_id=stable, max_rows=1,
+        )
+    with pytest.raises(PendingCapExceeded):
+        await insert_search_entry(
+            db, "Radarr", "missing", "A over", outcome="unconfirmed", item_id=90, instance_id="A",
+            instance_stable_id=stable, max_rows=1,
+        )
+    other = "sid-b" if stable else None
+    await insert_search_entry(
+        db, "Radarr", "missing", "B", outcome="unconfirmed", item_id=91, instance_id="B",
+        instance_stable_id=other, max_rows=1,
+    )
+    await db.close()
+
+
+async def test_removed_instance_close_out_closes_unconfirmed_rows_as_unconfirmed_expired(tmp_path):
+    from triggarr.db import INSTANCE_REMOVED_DETAIL, UNCONFIRMED_INSTANCE_REMOVED_DETAIL
+
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Radarr", "missing", "Watching", outcome="unconfirmed", item_id=1, instance_id="Main",
+        instance_stable_id="sid-old", detail="search command unconfirmed (HTTP 502)", max_rows=100,
+    )
+    await insert_search_entry(
+        db, "Radarr", "missing", "Expired", outcome="unconfirmed_expired", item_id=2, instance_id="Main",
+        instance_stable_id="sid-old", detail="no download seen", max_rows=100,
+    )
+    await insert_search_entry(
+        db, "Radarr", "missing", "Searched", outcome="searched", item_id=3, instance_id="Main",
+        instance_stable_id="sid-old", max_rows=100,
+    )
+    closed = await close_out_removed_instance_searches(db, **_REMOVED)
+    assert closed == 2
+    async with db.execute("SELECT item_name, outcome, detail, resolved_at FROM search_history ORDER BY id") as cur:
+        rows = {r[0]: (r[1], r[2], r[3]) for r in await cur.fetchall()}
+    assert UNCONFIRMED_INSTANCE_REMOVED_DETAIL == (
+        "Watching stopped because the instance was removed; whether the search ran remains unknown."
+    )
+    assert rows["Watching"][:2] == ("unconfirmed_expired", UNCONFIRMED_INSTANCE_REMOVED_DETAIL)
+    assert rows["Watching"][2] is not None
+    assert rows["Searched"][:2] == (OUTCOME_INSTANCE_REMOVED, INSTANCE_REMOVED_DETAIL)
+    assert rows["Expired"] == ("unconfirmed_expired", "no download seen", None)
+    await db.close()
+
+
+async def test_orphan_sweep_closes_unconfirmed_rows_as_unconfirmed_expired(tmp_path):
+    from triggarr.db import UNCONFIRMED_INSTANCE_REMOVED_DETAIL
+
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Radarr", "missing", "Watching", outcome="unconfirmed", item_id=1, instance_id="Main",
+        instance_stable_id="sid-old", max_rows=100,
+    )
+    await insert_search_entry(
+        db, "Radarr", "missing", "Partial", outcome="partial", item_id=2, instance_id="Main",
+        instance_stable_id="sid-old", max_rows=100,
+    )
+    assert await close_out_orphaned_pending_searches(db, configured=set()) == 2
+    async with db.execute("SELECT item_name, outcome, detail FROM search_history ORDER BY id") as cur:
+        rows = {r[0]: (r[1], r[2]) for r in await cur.fetchall()}
+    assert rows["Watching"] == ("unconfirmed_expired", UNCONFIRMED_INSTANCE_REMOVED_DETAIL)
+    assert rows["Partial"][0] == OUTCOME_INSTANCE_REMOVED
+    await db.close()
+
+
+async def test_instance_removed_unconfirmed_rows_stay_out_of_stats_and_flag_watch_stopped(tmp_path):
+    from triggarr.db import get_search_history
+
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Radarr", "missing", "Watching", outcome="unconfirmed", item_id=1, instance_id="Main",
+        instance_stable_id="sid-old", max_rows=100,
+    )
+    await insert_search_entry(
+        db, "Radarr", "missing", "Normal expiry", outcome="unconfirmed_expired", item_id=2, instance_id="Main",
+        instance_stable_id="sid-old", detail="no download detected within tracking window; search command unconfirmed",
+        max_rows=100,
+    )
+    await close_out_removed_instance_searches(db, **_REMOVED)
+    entries = {e["name"]: e for e in (await get_search_history(db))["entries"]}
+    assert entries["Watching"]["outcome"] == "unconfirmed_expired"
+    assert entries["Watching"]["watch_stopped"] is True
+    assert entries["Normal expiry"]["watch_stopped"] is False
+    stats = await get_dashboard_stats(db)
+    assert stats["overall_rate"] is None
+    assert stats["radarr_rate"] is None
+    await db.close()
+
+
+async def test_unconfirmed_expired_row_is_not_trackable(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Radarr", "missing", "Maybe", outcome="unconfirmed", item_id=7, instance_id="Main",
+        instance_stable_id="sid-a",
+    )
+    row_id = (await _ids(db))[0]
+    await update_outcome_and_stats(
+        db, row_id, "unconfirmed_expired", "no download seen", app="Radarr", queue_type="missing",
+        instance_id="Main", instance_stable_id="sid-a",
+    )
+    assert await get_trackable_entries(db, instance_stable_id="sid-a") == []
+    assert await _ids(db, "outcome = 'unconfirmed_expired'") == [row_id]
+    await db.close()
+
+
+async def test_unconfirmed_expired_rows_are_pruned_with_resolved_budget(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    for i in range(5):
+        await insert_search_entry(
+            db, "Radarr", "missing", f"Exp {i}", outcome="unconfirmed_expired", item_id=i, instance_id="Main",
+            max_rows=2,
+        )
+    async with db.execute("SELECT item_name FROM search_history ORDER BY id") as cur:
+        names = [r[0] for r in await cur.fetchall()]
+    assert names == ["Exp 3", "Exp 4"]
+    await db.close()
+
+
+async def test_unconfirmed_expired_rows_do_not_count_toward_pending_cap(tmp_path):
+    from triggarr.db import PENDING_CAP_MULTIPLIER
+
+    db, _ = await _init_test_db(tmp_path)
+    await _fill_pending(db, PENDING_CAP_MULTIPLIER, "searched")
+    await _set_outcome(db, await _ids(db), "unconfirmed_expired")
+    await insert_search_entry(
+        db, "Radarr", "missing", "New", item_id=9, instance_id="Main", instance_stable_id="sid-a", max_rows=1,
+    )
+    assert "New" in [r["name"] for r in await get_recent_searches(db)]
+    await db.close()
+
+
+async def test_legacy_cutover_never_marks_new_unconfirmed_rows_legacy(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(db, "Sonarr", "missing", "Old", item_id=1, instance_id="Main", instance_stable_id="s")
+    await _insert_cutover(db, max(await _ids(db)))
+    await insert_search_entry(
+        db, "Sonarr", "missing", "New", outcome="unconfirmed", item_id=2, instance_id="Main", instance_stable_id="s",
+    )
+    history = {e["name"]: e["is_legacy"] for e in (await get_search_history(db))["entries"]}
+    assert history == {"Old": True, "New": False}
+    await db.close()
+
+
+async def _mixed_unconfirmed_rows(db, *, app="Radarr", stable="sid-a", instance="Main"):
+    """1 grabbed, 1 unresolved, 2 unconfirmed (watching), 2 unconfirmed_expired."""
+    spec = [("grabbed", 1), ("unresolved", 1), ("unconfirmed", 2), ("unconfirmed_expired", 2)]
+    n = 0
+    for outcome, count in spec:
+        for _ in range(count):
+            n += 1
+            await insert_search_entry(
+                db, app, "missing", f"{outcome} {n}", outcome=outcome, item_id=n, instance_id=instance,
+                instance_stable_id=stable, max_rows=100,
+            )
+
+
+async def test_unconfirmed_rows_left_out_of_grab_rate(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await _mixed_unconfirmed_rows(db)
+    stats = await get_dashboard_stats(db)
+    assert stats["radarr_rate"] == 50.0
+    assert stats["overall_rate"] == 50.0
+    await db.close()
+
+
+@pytest.mark.parametrize("app", ["Radarr", "Sonarr", "Lidarr"])
+async def test_unconfirmed_only_rows_give_no_grab_rate(tmp_path, app):
+    db, _ = await _init_test_db(tmp_path)
+    for i, outcome in enumerate(["unconfirmed", "unconfirmed_expired"]):
+        await insert_search_entry(
+            db, app, "missing", f"U {i}", outcome=outcome, item_id=i, instance_id="Main",
+            instance_stable_id="sid-a", max_rows=100,
+        )
+    stats = await get_dashboard_stats(db)
+    assert stats["overall_rate"] is None
+    assert stats[f"{app.lower()}_rate"] is None
+    await db.close()
+
+
+async def test_unconfirmed_rows_excluded_per_instance_view(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await _mixed_unconfirmed_rows(db)
+    by_stable = await get_dashboard_stats(db, app="Radarr", instance_stable_id="sid-a")
+    by_name = await get_dashboard_stats(db, instance_id="Main")
+    assert by_stable["radarr_rate"] == 50.0
+    assert by_name["radarr_rate"] == 50.0
+    await db.close()
+
+
+async def test_unconfirmed_sonarr_precutover_rows_do_not_trip_rate_historical_flag(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Sonarr", "missing", "Old", outcome="unconfirmed_expired", item_id=1, instance_id="Main",
+        instance_stable_id="sid-s", max_rows=100,
+    )
+    await _insert_cutover(db, max(await _ids(db)))
+    stats = await get_dashboard_stats(db)
+    assert stats["overall_rate_includes_historical"] is False
+    assert stats["sonarr_rate_includes_historical"] is False
+    await db.close()
+
+
+async def test_history_filter_unconfirmed_includes_expired(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    for i, outcome in enumerate(
+        ["unconfirmed", "unconfirmed_expired", "searched", "unresolved", "failed", "partial", "instance_removed"],
+    ):
+        await insert_search_entry(
+            db, "Radarr", "missing", f"R {outcome}", outcome=outcome, item_id=i, instance_id="Main", max_rows=100,
+        )
+    result = await get_search_history(db, outcome_filter=["unconfirmed"])
+    assert sorted(e["name"] for e in result["entries"]) == ["R unconfirmed", "R unconfirmed_expired"]
+    await db.close()
+
+
+async def test_unconfirmed_resolved_to_grabbed_counts_in_grab_rate(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Radarr", "missing", "U", outcome="unconfirmed", item_id=1, instance_id="Main",
+        instance_stable_id="sid-a", max_rows=100,
+    )
+    await insert_search_entry(
+        db, "Radarr", "missing", "N", outcome="unresolved", item_id=2, instance_id="Main",
+        instance_stable_id="sid-a", max_rows=100,
+    )
+    await update_outcome_and_stats(
+        db, (await _ids(db))[0], "grabbed", "grabbed", app="Radarr", queue_type="missing",
+        instance_id="Main", instance_stable_id="sid-a", stat_increments={"movies_found": 1},
+    )
+    stats = await get_dashboard_stats(db)
+    assert stats["radarr_rate"] == 50.0
+    async with db.execute("SELECT movies_found FROM lifetime_stats WHERE app = 'Radarr'") as cur:
+        rows = await cur.fetchall()
+    assert sum(r[0] for r in rows) == 1
+    await db.close()
+
+
+async def test_unconfirmed_resolved_to_partial_expired_counts_in_grab_rate(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await insert_search_entry(
+        db, "Sonarr", "missing", "U", outcome="unconfirmed", item_id=1, instance_id="Main",
+        instance_stable_id="sid-s", max_rows=100,
+    )
+    await insert_search_entry(
+        db, "Sonarr", "missing", "N", outcome="unresolved", item_id=2, instance_id="Main",
+        instance_stable_id="sid-s", max_rows=100,
+    )
+    await update_outcome_and_stats(
+        db, (await _ids(db))[0], "partial_expired", "1 of 3", app="Sonarr", queue_type="missing",
+        instance_id="Main", instance_stable_id="sid-s",
+    )
+    stats = await get_dashboard_stats(db)
+    assert stats["sonarr_rate"] == 50.0
+    await db.close()
+
+
+async def test_time_to_grab_unaffected_by_unconfirmed_rows(tmp_path):
+    db, _ = await _init_test_db(tmp_path)
+    await _mixed_unconfirmed_rows(db)
+    await db.execute("UPDATE search_history SET resolved_at = timestamp")
+    await db.commit()
+    async with db.execute(
+        "SELECT COUNT(*) FROM search_history WHERE outcome = 'grabbed' AND resolved_at IS NOT NULL"
+    ) as cur:
+        assert (await cur.fetchone())[0] == 1
+    stats = await get_dashboard_stats(db)
+    assert stats["avg_time_to_grab_seconds"] == pytest.approx(0.0, abs=1e-3)
+    await db.close()
+
+
+@pytest.mark.parametrize("flt", ["searched", "unresolved", "failed", "partial", "instance_removed", "grabbed"])
+async def test_history_filter_other_outcomes_exclude_unconfirmed(tmp_path, flt):
+    db, _ = await _init_test_db(tmp_path)
+    for i, outcome in enumerate(["unconfirmed", "unconfirmed_expired", flt]):
+        await insert_search_entry(
+            db, "Radarr", "missing", f"R {outcome}", outcome=outcome, item_id=i, instance_id="Main", max_rows=100,
+        )
+    result = await get_search_history(db, outcome_filter=[flt])
+    assert all(not e["name"].startswith("R unconfirmed") for e in result["entries"])
     await db.close()

@@ -1,0 +1,179 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "1f343d5896d393667f70782529efad35492291fa",
+  "inspected_base_sha": "80665224a03eb288083bb317669fd15b94abf3c0",
+  "pr_url": "none",
+  "scope": "Phase 91 local checkpoint against the supplied base, including all 22 scoped implementation/documentation/test files and seven changed phase plans.",
+  "verdict": "findings",
+  "summary": "One reproduced medium-severity finding: malformed-only and unevaluated-only cycles still advance the failure alert, contrary to revised D-18. Harness evidence reports 3935 passed and 1 skipped on the inspected head.",
+  "coverage": [
+    "Inspected the complete in-scope diff, including tests and all seven added phase plans; reread sections obscured by output truncation.",
+    "Traced POST classification, safe retries, unconfirmed accounting, dispatch timestamps, persistence failures, and queue ordering across all three clients.",
+    "Reviewed tracking, Sonarr partial-grab ownership, expiry, pending caps, retention, instance removal, statistics, and history filters.",
+    "Reviewed cycle grading, scheduler alerts, legacy state handling, rendered labels, escaping, and secret sanitization.",
+    "Checked regression assertions and relevant scheduler/configuration locking. No CI or publication-policy files changed."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    "Planning markdown other than changed *-PLAN.md files; selected context was read only as intent background.",
+    "Files outside the working copy."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e 80665224a03eb288083bb317669fd15b94abf3c0",
+      "exit_code": 0,
+      "purpose": "Confirm supplied base exists."
+    },
+    {
+      "command": "git diff --stat 80665224a03eb288083bb317669fd15b94abf3c0..1f343d5896d393667f70782529efad35492291fa -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory scoped changes."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..1f343d5896d393667f70782529efad35492291fa -- triggarr README.md",
+      "exit_code": 0,
+      "purpose": "Review production and README changes."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..1f343d5896d393667f70782529efad35492291fa -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Review changed plans; truncated portions were subsequently read individually."
+    },
+    {
+      "command": "git diff 80665224..1f343d5 -- triggarr/search/engine.py triggarr/search/outcome.py triggarr/search/scheduler.py triggarr/tracking.py triggarr/state.py triggarr/templates triggarr/db.py",
+      "exit_code": 0,
+      "purpose": "Inspect production changes in smaller groups."
+    },
+    {
+      "command": "git diff --name-only 80665224..1f343d5 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inventory changed plans."
+    },
+    {
+      "command": "git diff 80665224..1f343d5 -- triggarr/search/engine.py triggarr/search/outcome.py triggarr/search/scheduler.py",
+      "exit_code": 0,
+      "purpose": "Complete engine and alert-policy diff inspection."
+    },
+    {
+      "command": "git diff 80665224..1f343d5 -- tests/test_clients.py tests/test_delivery_client_path.py",
+      "exit_code": 0,
+      "purpose": "Review transport and integration regression tests."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md .planning/phases/91-search-command-delivery-confidence/91-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect tally and database plans."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect tracking plan."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect engine plan and supersession notice."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect retry plan and supersession notice."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect rendering plan."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect integration and documentation plan."
+    },
+    {
+      "command": "sed -n '170,280p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md\nsed -n '1,75p' .planning/phases/91-search-command-delivery-confidence/91-02-PLAN.md\nsed -n '140,170p' .planning/phases/91-search-command-delivery-confidence/91-04-PLAN.md\nsed -n '25,60p' tests/test_delivery_client_path.py",
+      "exit_code": 0,
+      "purpose": "Recover portions obscured by truncation."
+    },
+    {
+      "command": "git diff 80665224..1f343d5 -- tests/test_db.py",
+      "exit_code": 0,
+      "purpose": "Review database regression assertions."
+    },
+    {
+      "command": "git diff 80665224..1f343d5 -- tests/test_search.py",
+      "exit_code": 0,
+      "purpose": "Review engine and ordering regression assertions."
+    },
+    {
+      "command": "git diff 80665224..1f343d5 -- tests/test_tracking.py tests/test_outcome.py",
+      "exit_code": 0,
+      "purpose": "Review tracking, grading, and alert tests."
+    },
+    {
+      "command": "git diff 80665224..1f343d5 -- tests/test_scheduler.py tests/test_app_cards.py tests/test_activity_rail.py tests/test_docs_accuracy.py",
+      "exit_code": 0,
+      "purpose": "Review scheduler, rendering, and documentation tests."
+    },
+    {
+      "command": "git diff 80665224..1f343d5 -- tests/test_web.py\nsed -n '128,141p' .planning/phases/91-search-command-delivery-confidence/91-04-PLAN.md\nsed -n '60,98p' tests/test_delivery_client_path.py\nsed -n '70,165p' triggarr/clients/base.py",
+      "exit_code": 0,
+      "purpose": "Complete web-test and truncated-section inspection; inspect HTTP setup."
+    },
+    {
+      "command": "sed -n '120,245p' triggarr/tracking.py\nsed -n '640,815p' triggarr/tracking.py\nsed -n '1160,1305p' triggarr/search/engine.py\nsed -n '470,580p' triggarr/search/scheduler.py\nrg -n 'search_movies|search_season|search_albums|self.post|search_lock|close_out_removed' triggarr/clients triggarr/web/routes.py triggarr/search/scheduler.py",
+      "exit_code": 0,
+      "purpose": "Trace surrounding tracking, dispatch, scheduling, and locking paths."
+    },
+    {
+      "command": "sed -n '930,1030p' triggarr/db.py\nsed -n '1188,1295p' triggarr/db.py\nsed -n '1300,1420p' triggarr/db.py\nsed -n '1800,1970p' triggarr/db.py\nrg -n 'D-18|D-19|D-20|D-21|D-22|later cycle|pass' .planning/phases/91-search-command-delivery-confidence/91-CONTEXT.md\nsed -n '1,170p' triggarr/correlation.py\nrg -n 'last_cycle|_merge_defaults' triggarr/state.py",
+      "exit_code": 0,
+      "purpose": "Inspect database semantics, correlation, upgrade handling, and revised intent."
+    },
+    {
+      "command": "python3 -B -c 'import runpy; m=runpy.run_path(\"triggarr/search/outcome.py\"); T=m[\"CycleTally\"]; verdict=m[\"cycle_alert_verdict\"]; a=T(); a.record_malformed(\"missing\", 1); b=T(); b.mark_unevaluated(\"missing\", \"tag missing\"); [(print(label, r[\"grade\"], r[\"accepted\"], r[\"failed\"], r[\"unconfirmed_http_5xx\"], verdict(r).action)) for label,t in [(\"malformed-only\",a),(\"unevaluated-only\",b)] for r in [t.to_record(active_queues=[\"missing\"], finished_at=\"2026-11-30T00:00:00Z\")]]'",
+      "exit_code": 0,
+      "purpose": "Reproduce standalone non-failure signals advancing the alert."
+    },
+    {
+      "command": "git diff --name-status 80665224a03eb288083bb317669fd15b94abf3c0..1f343d5896d393667f70782529efad35492291fa -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'\ngit diff --name-status 80665224..1f343d5 -- ':(glob).planning/**/*-PLAN.md'\nnl -ba triggarr/search/outcome.py | sed -n '143,170p'\nsed -n '181,210p' triggarr/state.py\nsed -n '50,70p' triggarr/clients/radarr.py\nsed -n '168,183p' triggarr/clients/sonarr.py\nsed -n '90,102p' triggarr/clients/lidarr.py\ngit status --short",
+      "exit_code": 0,
+      "purpose": "Confirm complete file inventory, finding location, client callers, state compatibility, and unchanged workspace."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "medium",
+      "title": "Apply the revised alert rule to malformed-only and unevaluated-only cycles",
+      "file": "triggarr/search/outcome.py",
+      "line_start": 156,
+      "line_end": 162,
+      "trigger": "An active queue contains only malformed records, or cannot be evaluated because its configured tag is unavailable, with no accepted command, confirmed command failure, or HTTP 5xx command reply.",
+      "execution_path": "The engine records malformed/unevaluated work in CycleTally; to_record grades the cycle Failed. cycle_alert_verdict unconditionally returns ADVANCE for that grade. _evaluate_cycle_outcome then calls _record_cycle_failure, which escalates at max_consecutive_failures.",
+      "consequence": "Repeated malformed-only or unevaluated-only cycles trigger the consecutive-failure alert even though revised D-18 explicitly requires those signals alone to leave the counter unchanged.",
+      "evidence": "The reproduction printed 'malformed-only failed 0 0 0 advance' and 'unevaluated-only failed 0 0 0 advance'. Revised D-18 in 91-CONTEXT.md:58 says malformed records and unevaluated queues alone neither increment nor reset the counter. New tests cover these signals combined with an unconfirmed command, which takes the Partial branch, but omit the standalone cases that take the unconditional Failed branch.",
+      "suggested_fix": "Determine the alert action from qualifying signals independently of the display grade. Leave malformed-only and unevaluated-only cycles unchanged, while explicitly preserving intended fetch-failure handling. Add standalone cases to the verdict matrix and scheduler tests with a nonzero initial counter and repeated cycles.",
+      "reproduced": true,
+      "reproduction_command": "python3 -B -c 'import runpy; m=runpy.run_path(\"triggarr/search/outcome.py\"); T=m[\"CycleTally\"]; verdict=m[\"cycle_alert_verdict\"]; a=T(); a.record_malformed(\"missing\", 1); b=T(); b.mark_unevaluated(\"missing\", \"tag missing\"); [(print(label, r[\"grade\"], r[\"accepted\"], r[\"failed\"], r[\"unconfirmed_http_5xx\"], verdict(r).action)) for label,t in [(\"malformed-only\",a),(\"unevaluated-only\",b)] for r in [t.to_record(active_queues=[\"missing\"], finished_at=\"2026-11-30T00:00:00Z\")]]'",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "Did not rerun pytest in the read-only sandbox; used the supplied harness evidence for the exact inspected head. Independently executed the finding reproduction without writing files.",
+    "No live *arr server or browser testing; transport behavior was reviewed through code and MockTransport regression tests.",
+    "Did not repeat mutation tests described in the plans because this review prohibited edits."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

@@ -1100,6 +1100,20 @@ def test_tag_skip_badge_single_fetch_failed(client, test_app):
     assert "tag 'upgrade' not found" not in response.text
 
 
+def test_tag_skip_badge_malformed_tag_list_has_distinct_wording(client, test_app):
+    """A corrupt tag list is named as malformed data, not as a failed load (D-18)."""
+    test_app.state.triggarr_state["radarr"]["Default"]["connected"] = True
+    test_app.state.triggarr_state["radarr"]["Default"]["tag_warnings"] = [
+        {"field": "missing", "tag": "4k", "reason": "malformed"},
+    ]
+    response = client.get("/partials/app-card/radarr/Default")
+    assert response.status_code == 200
+    assert "Missing queue skipped" in response.text
+    assert "malformed tag data from Radarr" in response.text
+    assert "couldn't load tags" not in response.text
+    assert "tag '4k' not found" not in response.text
+
+
 def test_tag_skip_badge_two_queues_names_both(client, test_app):
     """Two skipped queues are both named, each with its own reason, in one badge (D-01)."""
     test_app.state.triggarr_state["radarr"]["Default"]["connected"] = True
@@ -1455,3 +1469,134 @@ def test_scoped_count_unknown_unresolved_marker_matching_current_tag_still_trust
         stamped_fields=("missing",),
     )
     assert result == {"missing": False, "cutoff": False}
+
+
+# ---------------------------------------------------------------------------
+# 91-06: unconfirmed search commands on the instance card (D-09, D-10)
+# ---------------------------------------------------------------------------
+
+
+def _render_unconfirmed_card(client, test_app, **overrides) -> str:
+    test_app.state.triggarr_state["radarr"]["Default"]["connected"] = True
+    test_app.state.triggarr_state["radarr"]["Default"]["last_cycle"] = _last_cycle_record(**overrides)
+    response = client.get("/partials/app-card/radarr/Default")
+    assert response.status_code == 200
+    return response.text
+
+
+def _summary_text(html: str) -> str:
+    import re
+
+    match = re.search(r"<summary[^>]*>(.*?)</summary>", html, re.S)
+    assert match, "no details summary rendered"
+    return match.group(1).strip()
+
+
+def test_card_unconfirmed_count_appended_when_positive(client, test_app):
+    text = _render_unconfirmed_card(
+        client, test_app, grade="partial", accepted=3, failed=0, unconfirmed=2,
+        unconfirmed_reasons=[{"reason": "request timeout", "count": 2}],
+    )
+    assert "Partial · 3 accepted, 0 failed, 2 unconfirmed ·" in text
+    assert "text-amber-400" in text
+
+
+def test_card_unconfirmed_all_unconfirmed_cycle_line(client, test_app):
+    text = _render_unconfirmed_card(
+        client, test_app, grade="partial", accepted=0, failed=0, unconfirmed=3,
+        unconfirmed_reasons=[{"reason": "request timeout", "count": 3}],
+    )
+    assert "Partial · 0 accepted, 0 failed, 3 unconfirmed ·" in text
+
+
+def test_card_unconfirmed_details_label_singular(client, test_app):
+    text = _render_unconfirmed_card(
+        client, test_app, grade="partial", accepted=1, failed=0, unconfirmed=2,
+        unconfirmed_reasons=[{"reason": "request timeout", "count": 2}],
+    )
+    assert _summary_text(text) == "Show 1 detail"
+    assert "failure reason" not in text
+    assert "Search command to Radarr unconfirmed (request timeout)" in text
+    assert "&times;2" in text
+
+
+def test_card_unconfirmed_details_label_plural(client, test_app):
+    text = _render_unconfirmed_card(
+        client, test_app, grade="partial", accepted=1, failed=0, unconfirmed=2,
+        unconfirmed_reasons=[
+            {"reason": "request timeout", "count": 1},
+            {"reason": "gateway error", "count": 1},
+        ],
+    )
+    assert _summary_text(text) == "Show 2 details"
+
+
+def test_card_unconfirmed_plus_unevaluated_says_details(client, test_app):
+    text = _render_unconfirmed_card(
+        client, test_app, grade="partial", accepted=1, failed=0, unconfirmed=1,
+        unconfirmed_reasons=[{"reason": "request timeout", "count": 1}],
+        unevaluated=[{"queue": "cutoff", "reason": "tag 'x' not found"}],
+    )
+    assert _summary_text(text) == "Show 2 details"
+
+
+def test_card_unconfirmed_plus_malformed_says_details_not_skipped_records(client, test_app):
+    text = _render_unconfirmed_card(
+        client, test_app, grade="partial", accepted=1, failed=0, unconfirmed=1,
+        unconfirmed_reasons=[{"reason": "request timeout", "count": 1}],
+        malformed_skipped=2, malformed_by_queue={"missing": 2},
+    )
+    summary = _summary_text(text)
+    assert summary == "Show 2 details"
+    assert "skipped record" not in summary
+    assert "failure reason" not in summary
+
+
+def test_card_unconfirmed_absent_when_zero(client, test_app):
+    text = _render_unconfirmed_card(client, test_app, grade="success", accepted=5, failed=0, unconfirmed=0)
+    assert "Success · 5 accepted, 0 failed ·" in text
+    assert "unconfirmed" not in text
+
+
+def test_card_unconfirmed_legacy_record_without_keys_renders_as_before(client, test_app):
+    text = _render_unconfirmed_card(
+        client, test_app, grade="partial", accepted=3, failed=1,
+        failure_reasons=[{"reason": "HTTP 500", "count": 1}],
+    )
+    assert "Partial · 3 accepted, 1 failed ·" in text
+    assert "unconfirmed" not in text
+
+
+def test_card_unconfirmed_plus_failure_says_details(client, test_app):
+    text = _render_unconfirmed_card(
+        client, test_app, grade="partial", accepted=1, failed=1, unconfirmed=1,
+        failure_reasons=[{"reason": "HTTP 500", "count": 1}],
+        unconfirmed_reasons=[{"reason": "request timeout", "count": 1}],
+    )
+    assert _summary_text(text) == "Show 2 details"
+    assert "HTTP 500" in text
+    assert "Search command to Radarr unconfirmed (request timeout)" in text
+
+
+def test_card_unconfirmed_plus_fetch_failure_says_details(client, test_app):
+    text = _render_unconfirmed_card(
+        client, test_app, grade="partial", accepted=0, failed=0, unconfirmed=1, fetch_error="HTTP 500",
+        unconfirmed_reasons=[{"reason": "request timeout", "count": 1}],
+    )
+    assert _summary_text(text) == "Show 2 details"
+
+
+def test_card_failure_only_cycle_keeps_failure_reasons_label(client, test_app):
+    text = _render_unconfirmed_card(
+        client, test_app, grade="failed", accepted=0, failed=2, unconfirmed=0,
+        failure_reasons=[{"reason": "HTTP 400", "count": 2}],
+    )
+    assert _summary_text(text) == "Show 1 failure reason"
+
+
+def test_card_unconfirmed_tampered_failed_grade_keeps_failure_label(client, test_app):
+    text = _render_unconfirmed_card(
+        client, test_app, grade="failed", accepted=0, failed=0, unconfirmed=1,
+        unconfirmed_reasons=[{"reason": "request timeout", "count": 1}],
+    )
+    assert _summary_text(text) == "Show 1 failure reason"

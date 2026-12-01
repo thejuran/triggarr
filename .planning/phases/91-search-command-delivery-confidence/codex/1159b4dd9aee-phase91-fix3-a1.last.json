@@ -1,0 +1,231 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "1159b4dd9aee60425c09be7151e977ca2dae88be",
+  "inspected_base_sha": "80665224a03eb288083bb317669fd15b94abf3c0",
+  "pr_url": "none",
+  "scope": "Phase 91 search-command delivery confidence after review fix round 3; full requested local-checkpoint diff and all seven changed phase plans.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. Harness evidence for the exact inspected head reports 3958 passed and 1 skipped. Scoped git diff --check passed.",
+  "coverage": [
+    "All 22 non-planning files in the scoped diff, including all changed tests.",
+    "All seven changed 91-01 through 91-07 PLAN.md files, including supersession notices and acceptance requirements.",
+    "Command error classification, bounded retry behavior, sanitized exceptions, and all three real client callers.",
+    "Engine accounting, dispatch timestamps, persistence failures, queue ordering, and cycle continuation.",
+    "Pending limits, pruning, filtering, grab-rate exclusions, removal close-out, and orphan recovery.",
+    "Tracking expiry, Sonarr partial outcomes and grab ownership, and correlation windows.",
+    "Alert advancement, recovery, neutral uncertainty, legacy records, and malformed state handling.",
+    "Manual and scheduled callers, configuration/removal locking, and stale queued work.",
+    "History, activity rail, card rendering, escaping, documentation, and regression-test assertions.",
+    "No CI, dependency, or publication-policy weakening identified."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    "Planning markdown other than changed *-PLAN.md files; selected context was read only as background."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e 80665224a03eb288083bb317669fd15b94abf3c0",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff --stat 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory scoped changes."
+    },
+    {
+      "command": "git diff --name-only 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inventory changed plans."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- triggarr/clients/base.py triggarr/db.py triggarr/state.py triggarr/tracking.py",
+      "exit_code": 0,
+      "purpose": "Review client, database, state, and tracking changes."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- triggarr/search README.md triggarr/templates",
+      "exit_code": 0,
+      "purpose": "Review search, documentation, and template changes; truncated sections were subsequently read separately."
+    },
+    {
+      "command": "cat triggarr/search/outcome.py",
+      "exit_code": 0,
+      "purpose": "Inspect grading and alert implementation."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Review plan diff; truncated sections were subsequently read separately."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect plan 01."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect plan 02; executed twice to recover truncated output."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect plan 03."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect plan 04."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect plan 05."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect plan 06."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- tests/test_clients.py",
+      "exit_code": 0,
+      "purpose": "Review transport classification and retry tests."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- tests/test_db.py",
+      "exit_code": 0,
+      "purpose": "Review database regression tests."
+    },
+    {
+      "command": "cat tests/test_delivery_client_path.py",
+      "exit_code": 0,
+      "purpose": "Review complete new integration-test file."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- tests/test_search.py",
+      "exit_code": 0,
+      "purpose": "Review engine regression tests."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- tests/test_scheduler.py tests/test_tracking.py",
+      "exit_code": 0,
+      "purpose": "Review alert and tracking regression tests."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- tests/test_outcome.py tests/test_app_cards.py",
+      "exit_code": 0,
+      "purpose": "Review grading and card tests."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- tests/test_web.py tests/test_activity_rail.py tests/test_docs_accuracy.py",
+      "exit_code": 0,
+      "purpose": "Review rendering and documentation tests."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- triggarr/search/outcome.py",
+      "exit_code": 0,
+      "purpose": "Inspect complete outcome diff."
+    },
+    {
+      "command": "sed -n '210,380p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect plan 01 ending."
+    },
+    {
+      "command": "sed -n '1,115p' .planning/phases/91-search-command-delivery-confidence/91-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Recover plan 03 beginning."
+    },
+    {
+      "command": "sed -n '160,210p' .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Recover plan 01 view-model task."
+    },
+    {
+      "command": "sed -n '1,100p' .planning/phases/91-search-command-delivery-confidence/91-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Recover plan 07 beginning and supersession notice."
+    },
+    {
+      "command": "rg -n 'Review-round|D-18|D-22|D-00e|D-00f' .planning/phases/91-search-command-delivery-confidence/91-CONTEXT.md",
+      "exit_code": 0,
+      "purpose": "Check revised intent."
+    },
+    {
+      "command": "sed -n '1,340p' triggarr/search/scheduler.py",
+      "exit_code": 0,
+      "purpose": "Trace scheduled execution and locking."
+    },
+    {
+      "command": "sed -n '100,230p' triggarr/tracking.py; sed -n '630,810p' triggarr/tracking.py",
+      "exit_code": 0,
+      "purpose": "Trace tracking callers and ownership writes."
+    },
+    {
+      "command": "git diff --numstat 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Confirm complete plan scope."
+    },
+    {
+      "command": "sed -n '1,165p' triggarr/clients/base.py; sed -n '40,82p' triggarr/clients/radarr.py; sed -n '160,190p' triggarr/clients/sonarr.py; sed -n '80,110p' triggarr/clients/lidarr.py",
+      "exit_code": 0,
+      "purpose": "Inspect HTTP configuration and all search-command callers."
+    },
+    {
+      "command": "rg -n 'def get_trackable|def update_outcome|search_lock|_run_one_cycle|mark_unevaluated|def prioritize_batch' triggarr/db.py triggarr/web/routes.py triggarr/search/engine.py triggarr/search/scheduler.py; rg --files -g '*python*' -g '*pytest*' -g 'AGENTS.md' -g 'pyproject.toml' -g 'SKILL.md' .venv .agents pyproject.toml",
+      "exit_code": 0,
+      "purpose": "Locate relevant callers and local tooling files."
+    },
+    {
+      "command": "sed -n '920,1030p' triggarr/db.py; sed -n '1198,1420p' triggarr/db.py",
+      "exit_code": 0,
+      "purpose": "Trace persistence, pruning, selection, and atomic outcome updates."
+    },
+    {
+      "command": "sed -n '302,395p' triggarr/search/engine.py; sed -n '915,980p' triggarr/search/engine.py; sed -n '1240,1308p' triggarr/search/engine.py; sed -n '1540,1635p' triggarr/search/engine.py",
+      "exit_code": 0,
+      "purpose": "Trace ordering, tag classification, and dispatch loops."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- triggarr/search/scheduler.py",
+      "exit_code": 0,
+      "purpose": "Inspect complete scheduler diff."
+    },
+    {
+      "command": "sed -n '463,560p' triggarr/search/scheduler.py; sed -n '1385,1425p' triggarr/web/routes.py; sed -n '1490,1575p' triggarr/web/routes.py; sed -n '1,210p' triggarr/correlation.py",
+      "exit_code": 0,
+      "purpose": "Trace shared cycle execution, removal, manual searches, and grab correlation."
+    },
+    {
+      "command": "git diff --check 80665224a03eb288083bb317669fd15b94abf3c0..1159b4dd9aee60425c09be7151e977ca2dae88be -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Check scoped diff whitespace."
+    },
+    {
+      "command": "git status --short",
+      "exit_code": 0,
+      "purpose": "Confirm working-copy status; only harness evidence is untracked."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Pytest was not independently rerun in the read-only sandbox. Test execution evidence comes from the harness run on the exact inspected head.",
+    "No live Radarr, Sonarr, Lidarr, proxy, or browser execution was performed; transport and rendering behavior was assessed through code and tests.",
+    "No files outside the working copy were read, and no files were edited."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

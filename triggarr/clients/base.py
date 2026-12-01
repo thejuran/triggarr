@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from abc import ABC, abstractmethod
+from collections.abc import Callable
+from contextvars import ContextVar
+from enum import StrEnum
 from typing import Any
 
 import httpx
@@ -31,6 +34,76 @@ def _sanitize_exc(exc: Exception) -> str:
     if isinstance(exc, pydantic.ValidationError):
         return f"validation error ({exc.error_count()} issues)"
     return type(exc).__name__
+
+
+class CommandDeliveryUnconfirmed(Exception):
+    """A search command may or may not have reached the *arr app.
+
+    ``reason`` is already sanitized (the output of ``_sanitize_exc``) and is
+    the only text callers may log or store. ``http_5xx`` is True when the app
+    answered the command with an explicit HTTP 5xx reply (as opposed to a
+    timeout or dropped connection). Deliberately NOT an ``httpx.HTTPError``
+    so no generic handler can mistake it for a failure.
+    """
+
+    def __init__(self, reason: str, *, http_5xx: bool = False) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.http_5xx = http_5xx
+
+
+# Called immediately before each search-command attempt, so the caller can start
+# the search's tracking window at the attempt that may have reached the app
+# rather than at a first attempt that provably never left (Greptile 4744348990,
+# PR #68). Set per task by the search engine; None everywhere else.
+command_attempt_hook: ContextVar[Callable[[], None] | None] = ContextVar("command_attempt_hook", default=None)
+
+
+def _note_command_attempt() -> None:
+    hook = command_attempt_hook.get()
+    if hook is not None:
+        hook()
+
+
+# Allowlist of transport errors proven to occur before any request bytes are
+# written. Anything not listed is treated as "may have reached the app".
+#   ConnectError / ConnectTimeout: raised in httpcore AsyncHTTPConnection._connect,
+#     before the request is written.
+#   PoolTimeout: raised in wait_for_connection while the request has no
+#     connection assigned.
+#   UnsupportedProtocol: raised at the top of handle_async_request, before the
+#     request is queued or given a connection.
+_NEVER_SENT: tuple[type[httpx.TransportError], ...] = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.PoolTimeout,
+    httpx.UnsupportedProtocol,
+)
+
+
+class CommandErrorKind(StrEnum):
+    """How a failed search-command request is handled."""
+
+    NEVER_SENT = "never_sent"  # provably never left Triggarr: safe to send once more
+    REJECTED = "rejected"  # the app answered 4xx (or a redirect): a definite failure
+    UNCONFIRMED = "unconfirmed"  # may have reached the app (every 5xx reply included): never resend
+
+
+def _classify_command_error(exc: httpx.HTTPError) -> CommandErrorKind:
+    """Classify a failed search-command request as never sent, rejected or unconfirmed.
+
+    The decision is made from the ORIGINAL exception object (type and status
+    code), never from sanitized or message text. The default is the fail-safe
+    direction: when unsure, do not resend. Every 5xx reply counts as
+    unconfirmed because the app may already have started the search.
+    """
+    if isinstance(exc, httpx.HTTPStatusError):
+        if exc.response.status_code >= 500:
+            return CommandErrorKind.UNCONFIRMED
+        return CommandErrorKind.REJECTED
+    if isinstance(exc, _NEVER_SENT):
+        return CommandErrorKind.NEVER_SENT
+    return CommandErrorKind.UNCONFIRMED
 
 
 class ArrClient(ABC):
@@ -103,8 +176,54 @@ class ArrClient(ABC):
         return await self._request_with_retry("GET", path, params=params)
 
     async def post(self, path: str, json_data: dict[str, Any]) -> httpx.Response:
-        """Send a POST request to the *arr API."""
-        return await self._request_with_retry("POST", path, json=json_data)
+        """Send a search command to the *arr API without ever blindly resending it.
+
+        Rules (D-00c, D-01, D-03): a request that provably never left
+        Triggarr (connect failure, connect or pool timeout) is retried once
+        after 2s; a request that may have reached the app (read/write errors,
+        protocol errors, any HTTP 5xx reply) is never resent and raises
+        ``CommandDeliveryUnconfirmed``; 4xx fail at once. At most two requests
+        are made, and the second only follows a never-sent failure. Any new
+        caller that is not a command with delivery side effects needs its own
+        review.
+        """
+        try:
+            _note_command_attempt()
+            response = await self._client.request("POST", path, json=json_data)
+            response.raise_for_status()
+            return response
+        except httpx.HTTPError as exc:
+            kind = _classify_command_error(exc)
+            if kind is CommandErrorKind.REJECTED:
+                raise
+            if kind is not CommandErrorKind.NEVER_SENT:
+                raise CommandDeliveryUnconfirmed(
+                    _sanitize_exc(exc), http_5xx=isinstance(exc, httpx.HTTPStatusError)
+                ) from None
+            logger.debug(
+                "{app}: Search command to {path} never left Triggarr ({exc}), retrying once in 2s",
+                app=self._app_name,
+                path=path,
+                exc=_sanitize_exc(exc),
+            )
+        await asyncio.sleep(2)
+        try:
+            _note_command_attempt()
+            response = await self._client.request("POST", path, json=json_data)
+            response.raise_for_status()
+            return response
+        except httpx.HTTPError as exc:
+            if _classify_command_error(exc) not in (CommandErrorKind.NEVER_SENT, CommandErrorKind.REJECTED):
+                raise CommandDeliveryUnconfirmed(
+                    _sanitize_exc(exc), http_5xx=isinstance(exc, httpx.HTTPStatusError)
+                ) from None
+            logger.warning(
+                "{app}: Retry failed for {path}: {exc}",
+                app=self._app_name,
+                path=path,
+                exc=_sanitize_exc(exc),
+            )
+            raise
 
     # ------------------------------------------------------------------
     # Non-paginated list fetching

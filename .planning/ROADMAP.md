@@ -239,7 +239,7 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
 - [x] **Phase 87: Settings & State-File Safety** (merged 2026-11-16, PR #62) - A failed settings write during instance removal never corrupts live state, and a non-object state file recovers instead of crashing
 - [x] **Phase 88: Bounded Upgrade Backups & Telemetry Regression** (merged 2026-11-17, PR #63) - Pre-upgrade backups stay capped through a crash loop, and a permanent test pins the telemetry-variable fix
 - [x] **Phase 89: Startup & Shutdown Resource Cleanup** (merged 2026-11-19 UTC, PR #64) - A partial startup closes what it opened, and one failed client close never blocks the rest from closing
-- [ ] **Phase 90: Removed-Instance Pending-Search Lifecycle** - A removed Sonarr, Radarr or Lidarr instance's leftover pending searches get a defined "Instance removed" outcome, never credited to a reused name (8 plans executed 2026-11-18; reviewed and verified 2026-11-19; human checks and PR review pending)
+- [x] **Phase 90: Removed-Instance Pending-Search Lifecycle** (merged 2026-11-29, PR #65; UAT fix F2 merged 2026-11-30, PR #67) - A removed Sonarr, Radarr or Lidarr instance's leftover pending searches get a defined "Instance removed" outcome, never credited to a reused name
 - [ ] **Phase 91: Search-Command Delivery Confidence** - A timed-out search command is never blindly resent, and an unconfirmed outcome is tracked honestly instead of silently passing or failing
 - [ ] **Phase 92: Built-Image Recovery Demonstration** - CI proves on the real built image that state-file corruption and repeated failed upgrades both recover correctly
 
@@ -337,10 +337,35 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
 **Success Criteria** (what must be TRUE):
   1. A search command whose request may have reached the *arr app (the response timed out or the connection dropped after sending) is never automatically resent; a command that provably never left Triggarr is still retried, and read requests keep their existing retry.
   2. A search command with unknown delivery is recorded as "unconfirmed" — distinct from accepted and failed — in the cycle result and in search history.
-  3. Unconfirmed commands never grade a cycle Failed and never add to the consecutive-failure counter; a cycle containing any unconfirmed command grades Partial at worst.
+  3. Unconfirmed commands never grade a cycle Failed; a cycle containing any unconfirmed command grades Partial at worst. Unconfirmed delivery alone does not advance or reset the consecutive-failure counter. For cycles containing unconfirmed commands:
+     - If any command was confirmed accepted, reset the counter.
+     - If none was confirmed accepted, advance the counter if there were confirmed command failures (including explicit rejections such as HTTP 400), server-error responses (5xx), or confirmed queue configuration/data failures.
+     - Otherwise, leave the counter unchanged.
+     Timeouts and dropped connections alone remain neutral. Cycles without unconfirmed commands retain existing behavior.
   4. The instance card shows how many commands in the last cycle were unconfirmed.
   5. An item whose search command was unconfirmed counts as attempted for queue ordering, and the documentation states plainly that a duplicate search is made unlikely (not impossible) and that an unconfirmed command may or may not have run.
-**Plans**: TBD
+**Plans**: 7 plans in 7 waves (one plan per wave, run strictly in order in a single working tree)
+
+**Wave 1**
+- [x] 91-01-PLAN.md — the cycle result gets a third bucket, unconfirmed, that can never grade Failed; saved with the cycle record and readable by the card (DELIV-03, DELIV-04, DELIV-05)
+
+**Wave 2** *(blocked on Wave 1: 91-01)*
+- [x] 91-02-PLAN.md — History's two unconfirmed states join the shared pending rule and the pending limit; grab rate leaves uncertain rows out; the History filter finds both states (DELIV-03)
+
+**Wave 3** *(blocked on Wave 2: 91-02)*
+- [x] 91-03-PLAN.md — grab tracking resolves a watched unconfirmed search to grabbed like an accepted one, or to its own final state when nothing was downloaded, for all three apps (DELIV-03)
+
+**Wave 4** *(blocked on Wave 3: 91-03)*
+- [x] 91-04-PLAN.md — the search engine counts an unconfirmed command, saves its History row and carries on; one warning per affected cycle, connection status and last successful search untouched; queue-ordering pin (DELIV-03, DELIV-04, DELIV-06)
+
+**Wave 5** *(blocked on Wave 4: 91-04)*
+- [x] 91-05-PLAN.md — search commands are resent only when the request provably never left; lost replies and 502/504 become unconfirmed, 4xx fails at once, read requests keep their retry (DELIV-01, DELIV-02)
+
+**Wave 6** *(blocked on Wave 5: 91-05)*
+- [x] 91-06-PLAN.md — unconfirmed count on the instance card, amber "unconfirmed" badge, tooltips and filter option in History, and the activity rail (DELIV-05, DELIV-03)
+
+**Wave 7** *(blocked on Wave 6: 91-06)*
+- [x] 91-07-PLAN.md — end-to-end delivery tests through the real Radarr, Sonarr and Lidarr clients, and the README's plain statement of delivery limits (DELIV-01, DELIV-02, DELIV-03, DELIV-07)
 
 ### Phase 92: Built-Image Recovery Demonstration
 **Goal**: CI proves, on the real built image, that Triggarr actually recovers from a corrupted state file and that repeated failed upgrades don't pile up backups.
@@ -374,9 +399,9 @@ Full phase details: [milestones/v2.13-ROADMAP.md](milestones/v2.13-ROADMAP.md) �
 | 86. Pilot & Reference Record | 10/10 | Complete (merged PR #59; PILOT-01..04 satisfied; routine vibe-check retired in favor of a high-risk-only trigger, FUT-03 not chosen) | 2026-11-14 |
 | 87. Settings & State-File Safety | 3/3 | Complete (merged PR #62) | 2026-11-16 |
 | 88. Bounded Upgrade Backups & Telemetry Regression | 2/2 | Complete (merged PR #63) | 2026-11-17 |
-| 89. Startup & Shutdown Resource Cleanup | 2/2 | Executed; verifier 22/22; in review, PR #64 open | - |
-| 90. Removed-Instance Pending-Search Lifecycle | 7/8 | In Progress|  |
-| 91. Search-Command Delivery Confidence | TBD | Not started | - |
+| 89. Startup & Shutdown Resource Cleanup | 2/2 | Complete (merged PR #64) | 2026-11-19 |
+| 90. Removed-Instance Pending-Search Lifecycle | 8/8 | Complete (merged PR #65; UAT fix F2 merged PR #67) | 2026-11-30 |
+| 91. Search-Command Delivery Confidence | 7/7 | In review; verification and UAT passed, PR pending | - |
 | 92. Built-Image Recovery Demonstration | TBD | Not started | - |
 
 ## Next milestone: Authentication Safety & Responsiveness

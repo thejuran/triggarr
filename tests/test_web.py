@@ -5466,3 +5466,167 @@ async def test_queued_manual_search_still_runs_for_unchanged_instance(multi_inst
     assert len(cycle_calls) == 1
     assert cycle_calls[0][0] is client_4k
     assert cycle_calls[0][2].id == "sid-4k"
+
+
+# ---------------------------------------------------------------------------
+# 91-06: unconfirmed outcome in History (D-11..D-14)
+# ---------------------------------------------------------------------------
+
+_UNCONFIRMED_WATCHING_TIP = "Triggarr couldn't confirm this search was accepted; still watching for a download."
+_UNCONFIRMED_EXPIRED_TIP = (
+    "Triggarr couldn't confirm this search was accepted. "
+    "No download was detected during the watch period. It may or may not have run."
+)
+
+
+def _history_badge(html: str, item_name: str) -> dict:
+    """Return {'classes', 'title', 'text'} for the outcome badge of the row named item_name."""
+    import re
+
+    row = re.search(
+        r'<span class="text-sm flex-1 truncate"[^>]*>' + re.escape(item_name) + r"</span>(.*?)</div>",
+        html,
+        re.S,
+    )
+    assert row, f"row {item_name!r} not rendered"
+    badge = re.search(r'<span class="text-xs px-1\.5 py-0\.5 rounded\s+([^"]*)"\s*(title="([^"]*)")?\s*>(.*?)</span>',
+                      row.group(1), re.S)
+    assert badge, "badge span not found"
+    return {"classes": badge.group(1), "title": badge.group(3), "text": badge.group(4).strip()}
+
+
+async def _seed_unconfirmed_rows(test_app):
+    db = test_app.state.db
+    await insert_search_entry(db, "Radarr", "missing", "Watching Movie", outcome="unconfirmed")
+    await insert_search_entry(db, "Radarr", "missing", "Expired Movie", outcome="unconfirmed_expired")
+
+
+@pytest.mark.parametrize(
+    ("name", "tip"),
+    [("Watching Movie", _UNCONFIRMED_WATCHING_TIP), ("Expired Movie", _UNCONFIRMED_EXPIRED_TIP)],
+)
+async def test_history_unconfirmed_badge_and_tooltip(test_app, name, tip):
+    await _seed_unconfirmed_rows(test_app)
+    with TestClient(test_app) as tc:
+        response = tc.get("/partials/history-results")
+    badge = _history_badge(response.text, name)
+    assert "bg-amber-500/20" in badge["classes"]
+    assert "text-amber-400" in badge["classes"]
+    assert badge["text"] == "unconfirmed"
+    assert badge["title"] == tip
+
+
+_WATCH_STOPPED_DETAIL = "Watching stopped because the instance was removed; whether the search ran remains unknown."
+
+
+async def test_history_watch_stopped_row_shows_stored_detail_not_expiry_tooltip(test_app):
+    db = test_app.state.db
+    await insert_search_entry(
+        db, "Radarr", "missing", "Removed Movie", outcome="unconfirmed_expired", detail=_WATCH_STOPPED_DETAIL,
+    )
+    with TestClient(test_app) as tc:
+        response = tc.get("/partials/history-results")
+    badge = _history_badge(response.text, "Removed Movie")
+    assert badge["text"] == "unconfirmed"
+    assert badge["title"] == _WATCH_STOPPED_DETAIL
+    assert "bg-amber-500/20" in badge["classes"]
+    assert "Instance removed" not in badge["text"]
+
+
+async def test_activity_rail_watch_stopped_row_shows_stored_detail_not_expiry_tooltip(test_app):
+    from html import unescape
+
+    db = test_app.state.db
+    await insert_search_entry(
+        db, "Radarr", "missing", "Removed Movie", outcome="unconfirmed_expired", detail=_WATCH_STOPPED_DETAIL,
+    )
+    await insert_search_entry(
+        db, "Radarr", "missing", "Expired Movie", outcome="unconfirmed_expired",
+        detail="no download detected within tracking window; search command unconfirmed",
+    )
+    with TestClient(test_app) as tc:
+        html = unescape(tc.get("/partials/activity-rail").text)
+    assert f'title="{_WATCH_STOPPED_DETAIL}"' in html
+    assert html.count(_UNCONFIRMED_EXPIRED_TIP) == 1
+
+
+async def test_history_unconfirmed_never_shown_as_other_outcome(test_app):
+    await _seed_unconfirmed_rows(test_app)
+    with TestClient(test_app) as tc:
+        response = tc.get("/partials/history-results")
+    for name in ("Watching Movie", "Expired Movie"):
+        badge = _history_badge(response.text, name)
+        assert badge["text"] not in {
+            "Legacy — tracking discontinued", "Instance removed", "failed", "searched", "unresolved",
+        }
+        for cls in ("bg-gray-500/20", "bg-red-500/20", "bg-blue-500/20", "bg-green-500/20"):
+            assert cls not in badge["classes"]
+
+
+async def test_history_unconfirmed_raw_expired_value_never_rendered(test_app):
+    await _seed_unconfirmed_rows(test_app)
+    with TestClient(test_app) as tc:
+        response = tc.get("/partials/history-results")
+    assert "unconfirmed_expired" not in response.text
+
+
+async def test_history_filter_has_unconfirmed_chip(test_app):
+    import re
+
+    await _seed_unconfirmed_rows(test_app)
+    with TestClient(test_app) as tc:
+        plain = tc.get("/partials/history-results").text
+        active = tc.get("/partials/history-results?outcome=unconfirmed").text
+
+    def chips(html):
+        return re.findall(r"<a hx-get=\"([^\"]*)\"[^>]*class=\"([^\"]*)\"[^>]*>\s*(.*?)\s*</a>", html, re.S)
+
+    found = [(u, c, t) for u, c, t in chips(plain) if t == "Unconfirmed"]
+    assert len(found) == 1
+    assert "outcome=unconfirmed" in found[0][0]
+    assert not [1 for _, _, t in chips(plain) if t == "unconfirmed"]
+    active_chip = [(u, c, t) for u, c, t in chips(active) if t == "Unconfirmed"]
+    assert len(active_chip) == 1
+    assert "bg-amber-500/20" in active_chip[0][1]
+    assert "text-amber-400" in active_chip[0][1]
+    assert "outcome=unconfirmed" not in active_chip[0][0]
+
+
+async def test_history_filter_unconfirmed_returns_both_states_only(test_app):
+    db = test_app.state.db
+    for name, outcome in [
+        ("S Movie", "searched"), ("G Movie", "grabbed"), ("U Movie", "unresolved"),
+        ("F Movie", "failed"), ("Watching Movie", "unconfirmed"), ("Expired Movie", "unconfirmed_expired"),
+    ]:
+        await insert_search_entry(db, "Radarr", "missing", name, outcome=outcome)
+    with TestClient(test_app) as tc:
+        text = tc.get("/partials/history-results?outcome=unconfirmed").text
+    for name in ("Watching Movie", "Expired Movie"):
+        assert f">{name}</span>" in text
+    for name in ("S Movie", "G Movie", "U Movie", "F Movie"):
+        assert f">{name}</span>" not in text
+
+
+async def test_history_unconfirmed_resolved_to_grabbed_shows_green(test_app):
+    from triggarr.db import update_outcome_and_stats
+
+    db = test_app.state.db
+    await insert_search_entry(db, "Radarr", "missing", "Later Grabbed", outcome="unconfirmed")
+    async with db.execute("SELECT id FROM search_history WHERE item_name = 'Later Grabbed'") as cur:
+        row = await cur.fetchone()
+    await update_outcome_and_stats(db, row[0], "grabbed", "", app="Radarr", queue_type="missing")
+    with TestClient(test_app) as tc:
+        text = tc.get("/partials/history-results").text
+    badge = _history_badge(text, "Later Grabbed")
+    assert "bg-green-500/20" in badge["classes"]
+    assert badge["title"] == "Download detected within tracking window"
+
+
+async def test_history_unconfirmed_detail_tooltip_is_escaped(test_app):
+    await insert_search_entry(
+        test_app.state.db, "Radarr", "missing", "Detail Movie", outcome="unconfirmed", detail='"><script>x</script>',
+    )
+    with TestClient(test_app) as tc:
+        text = tc.get("/partials/history-results").text
+    assert "<script>x</script>" not in text
+    assert "&#34;&gt;&lt;script&gt;" in text

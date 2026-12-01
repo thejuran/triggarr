@@ -20,11 +20,11 @@ import httpx
 import pydantic
 from loguru import logger
 
-from triggarr.clients.base import _sanitize_exc
+from triggarr.clients.base import CommandDeliveryUnconfirmed, _sanitize_exc, command_attempt_hook
 from triggarr.clients.lidarr import LidarrClient
 from triggarr.clients.radarr import RadarrClient
 from triggarr.clients.sonarr import SonarrClient
-from triggarr.db import PendingCapExceeded, insert_search_entry
+from triggarr.db import OUTCOME_UNCONFIRMED, PendingCapExceeded, insert_search_entry
 from triggarr.models.arr import Tag
 from triggarr.models.config import InstanceConfig, Settings
 from triggarr.search.outcome import CycleTally, active_queues
@@ -507,6 +507,60 @@ def filter_unreleased_movies(movies: list[dict]) -> list[dict]:
     return result
 
 
+async def _record_pending_search_row(
+    *,
+    db: aiosqlite.Connection,
+    tally: CycleTally,
+    app_label: str,
+    queue: str,
+    item_name: str,
+    instance_name: str,
+    max_rows: int,
+    item_id: int | None,
+    season_number: int | None,
+    missing_count: int | None,
+    instance_stable_id: str | None,
+    outcome: str,
+    detail: str,
+    saved_log: str,
+    unsaved_log: str,
+    timestamp: datetime | None = None,
+) -> None:
+    """Insert a watched (pending) history row without ever aborting the cycle.
+
+    Shared by the accepted and unconfirmed paths. ``saved_log`` and
+    ``unsaved_log`` are loguru templates using ``{app}``, ``{name}``,
+    ``{queue}`` and (unsaved only) ``{exc}``. A pending-limit refusal or a
+    database/OS error counts as a persistence failure on ``tally``.
+    ``timestamp`` (default now) is the start of the row's tracking window.
+    """
+    try:
+        await insert_search_entry(
+            db, app_label, queue, item_name,
+            outcome=outcome, detail=detail,
+            item_id=item_id,
+            season_number=season_number,
+            missing_count=missing_count,
+            instance_id=instance_name,
+            instance_stable_id=instance_stable_id,
+            max_rows=max_rows,
+            timestamp=timestamp,
+        )
+        logger.info(saved_log, app=app_label, name=item_name, queue=queue)
+    except PendingCapExceeded as cap_exc:
+        logger.warning(
+            "Skipping search history insert -- pending-row cap reached "
+            "for {app}/{instance} {item!r}",
+            app=cap_exc.app,
+            instance=cap_exc.instance_id,
+            item=cap_exc.item_name,
+        )
+        tally.record_persistence_failure()
+    except (aiosqlite.Error, OSError) as insert_exc:
+        logger.warning(unsaved_log, app=app_label, name=item_name, exc=_sanitize_exc(insert_exc))
+        tally.record_persistence_failure()
+
+
 async def _search_and_record(
     *,
     command: Callable[[], Awaitable[object]],
@@ -530,11 +584,52 @@ async def _search_and_record(
     (OUTCOME-06). ``command`` is invoked at most once -- neither stage
     ever retries it.
 
-    Returns True when the *arr command was accepted (regardless of whether
-    its history insert succeeded), False when the command itself failed.
+    Three outcomes: accepted, failed, or unconfirmed (delivery unknown). An
+    unconfirmed command is tallied separately and saved as a watched
+    "unconfirmed" history row; only its sanitized ``reason`` is ever logged
+    or stored.
+
+    Returns True only when the *arr command was accepted (regardless of
+    whether its history insert succeeded), False when it failed or its
+    delivery was unconfirmed.
     """
+    # The *arr may act on the command (and grab) before its reply arrives or is
+    # lost, so an accepted or unconfirmed row's tracking window starts at
+    # dispatch, not at insert. The client reports each attempt, so after a
+    # retry the window starts at the attempt that may have reached the app,
+    # never at a first attempt that provably did not.
+    dispatched_at = datetime.now(UTC)
+
+    def _mark_attempt() -> None:
+        nonlocal dispatched_at
+        dispatched_at = datetime.now(UTC)
+
+    hook_token = command_attempt_hook.set(_mark_attempt)
     try:
-        await command()
+        try:
+            await command()
+        finally:
+            command_attempt_hook.reset(hook_token)
+    except CommandDeliveryUnconfirmed as unc:
+        tally.record_unconfirmed(unc.reason, http_5xx=unc.http_5xx)
+        logger.warning(
+            "{app}: Search command for {name} unconfirmed: {reason}",
+            app=app_label,
+            name=item_name,
+            reason=unc.reason,
+        )
+        await _record_pending_search_row(
+            db=db, tally=tally, app_label=app_label, queue=queue, item_name=item_name,
+            instance_name=instance_name, max_rows=max_rows, item_id=item_id,
+            season_number=season_number, missing_count=missing_count,
+            instance_stable_id=instance_stable_id,
+            outcome=OUTCOME_UNCONFIRMED,
+            detail=f"search command unconfirmed ({unc.reason})",
+            saved_log="{app}: Recorded unconfirmed search for {name} ({queue})",
+            unsaved_log="{app}: Search command unconfirmed and history not saved for {name}: {exc}",
+            timestamp=dispatched_at,
+        )
+        return False
     except (httpx.HTTPError, pydantic.ValidationError, aiosqlite.Error, OSError) as exc:
         reason = _sanitize_exc(exc)
         logger.warning(
@@ -567,39 +662,22 @@ async def _search_and_record(
     # Command accepted -- the *arr committed to the search regardless of what
     # happens next (OUTCOME-06). tally.accepted is unconditional from here.
     tally.record_accepted()
-    try:
-        await insert_search_entry(
-            db, app_label, queue, item_name,
-            outcome="searched", detail="search triggered",
-            item_id=item_id,
-            season_number=season_number,
-            missing_count=missing_count,
-            instance_id=instance_name,
-            instance_stable_id=instance_stable_id,
-            max_rows=max_rows,
-        )
-        logger.info("{app}: Searched {name} ({queue})", app=app_label, name=item_name, queue=queue)
-    except PendingCapExceeded as cap_exc:
-        logger.warning(
-            "Skipping search history insert -- pending-row cap reached "
-            "for {app}/{instance} {item!r}",
-            app=cap_exc.app,
-            instance=cap_exc.instance_id,
-            item=cap_exc.item_name,
-        )
-        tally.record_persistence_failure()
-    except (aiosqlite.Error, OSError) as insert_exc:
-        logger.warning(
-            "{app}: Search accepted but history not saved for {name}: {exc}",
-            app=app_label,
-            name=item_name,
-            exc=_sanitize_exc(insert_exc),
-        )
-        tally.record_persistence_failure()
+    await _record_pending_search_row(
+        db=db, tally=tally, app_label=app_label, queue=queue, item_name=item_name,
+        instance_name=instance_name, max_rows=max_rows, item_id=item_id,
+        season_number=season_number, missing_count=missing_count,
+        instance_stable_id=instance_stable_id,
+        outcome="searched", detail="search triggered",
+        saved_log="{app}: Searched {name} ({queue})",
+        unsaved_log="{app}: Search accepted but history not saved for {name}: {exc}",
+        timestamp=dispatched_at,
+    )
     return True
 
 
-def _finalize_cycle(ist: AppState, tally: CycleTally, instance_config: InstanceConfig) -> None:
+def _finalize_cycle(
+    ist: AppState, tally: CycleTally, instance_config: InstanceConfig, *, app_label: str
+) -> None:
     """Grade the cycle and stamp its timestamps (R-04/R-05/OUTCOME-01/02).
 
     Writes ``ist["last_cycle"]`` (graded via ``CycleTally.to_record`` per
@@ -608,6 +686,13 @@ def _finalize_cycle(ist: AppState, tally: CycleTally, instance_config: InstanceC
     accepted this cycle. Never writes the legacy ``ist["last_success"]``
     field (R-05) -- it stays frozen at its pre-upgrade value for the
     "Last success (legacy)" label and the documented downgrade fallback.
+
+    When any command was unconfirmed this logs exactly one count warning and
+    writes no connection-status change. Timeouts and dropped connections never
+    feed the failure counter; HTTP 5xx replies and confirmed queue
+    configuration/data failures (tag not found, malformed data) can, and
+    ``outcome.cycle_alert_verdict`` decides that when the scheduler evaluates
+    the record.
     """
     now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     ist["last_cycle"] = tally.to_record(
@@ -615,8 +700,16 @@ def _finalize_cycle(ist: AppState, tally: CycleTally, instance_config: InstanceC
         finished_at=now_iso,
     )
     ist["last_run"] = now_iso
+    # Unconfirmed commands are not accepted, so they never move this stamp.
     if tally.accepted >= 1:
         ist["last_successful_search"] = now_iso
+    if tally.unconfirmed > 0:
+        logger.warning(
+            "{app}: {n} search command{s} unconfirmed this cycle -- not resent; watching for downloads",
+            app=app_label,
+            n=tally.unconfirmed,
+            s="" if tally.unconfirmed == 1 else "s",
+        )
 
 
 def _mark_unreachable(ist: AppState) -> None:
@@ -649,7 +742,7 @@ def _finish_both_inactive_unreachable(
         app=app_label,
     )
     _mark_unreachable(ist)
-    _finalize_cycle(ist, tally, instance_config)
+    _finalize_cycle(ist, tally, instance_config, app_label=app_label)
 
 
 def _cap_and_log(
@@ -768,6 +861,9 @@ async def _fetch_wanted_queues(
     return missing, cutoff
 
 
+_MALFORMED_TAG_REASON = "App returned malformed tag data"
+
+
 @dataclass(frozen=True)
 class _TagScope:
     """Per-queue tag-resolution result for one cycle (TAGSCOPE-01..03, D-01..05, OQ1).
@@ -810,8 +906,11 @@ async def _resolve_tag_scope(
     -- widened by ``ValueError`` only, for ``get_json_list``'s malformed-
     response raise (Phase 80, same bug class as ``tag_autocomplete``); the
     tuple is never widened to a bare catch-all, per spec Sec7 (D-03/T-79-03).
-    A fetch failure unresolves every configured queue with the fixed reason
-    "couldn't load tags"; a successful fetch that simply lacks the
+    A fetch failure with no usable reply (transport error, timeout, HTTP
+    error status) unresolves every configured queue with the fixed reason
+    "couldn't load tags" (inconclusive); a reply whose tag list is corrupt
+    (``pydantic.ValidationError`` / ``ValueError``) unresolves them with
+    "App returned malformed tag data" (a confirmed data failure); a successful fetch that simply lacks the
     configured tag name unresolves it with ``f"tag '{name}' not found"``
     (D-02/D-03). Both reasons are
     derived from ``tag_fetch_ok``, never from the caught exception's text
@@ -840,13 +939,25 @@ async def _resolve_tag_scope(
         )
 
     tag_fetch_ok = False
+    tag_data_malformed = False
     try:
         tags = await fetch_tags()
         tag_fetch_ok = True
-    except (httpx.HTTPError, pydantic.ValidationError, ValueError) as exc:
+    except httpx.HTTPError as exc:
+        # No usable reply (transport error, timeout, HTTP error status): inconclusive.
         logger.warning(
             "{app}: Failed to fetch tags -- tag-scoped queues skipped this cycle: {exc}",
             app=app_label,
+            exc=_sanitize_exc(exc),
+        )
+        tags = []
+    except (pydantic.ValidationError, ValueError) as exc:
+        # A reply arrived but its tag list is corrupt: a confirmed data failure.
+        tag_data_malformed = True
+        logger.warning(
+            "{app}: {reason} -- tag-scoped queues skipped this cycle: {exc}",
+            app=app_label,
+            reason=_MALFORMED_TAG_REASON,
             exc=_sanitize_exc(exc),
         )
         tags = []
@@ -864,7 +975,12 @@ async def _resolve_tag_scope(
             continue
         tag_id = resolve_tag_id(tag_name, tags)
         if tag_id is None:
-            reason = f"tag '{tag_name}' not found" if tag_fetch_ok else "couldn't load tags"
+            if tag_fetch_ok:
+                reason, warning_kind = f"tag '{tag_name}' not found", "not_found"
+            elif tag_data_malformed:
+                reason, warning_kind = _MALFORMED_TAG_REASON, "malformed"
+            else:
+                reason, warning_kind = "couldn't load tags", "fetch_failed"
             ist["unresolved_tag_scopes"][field] = tag_name
             active = getattr(instance_config, f"search_{field}_count") > 0
             if active:
@@ -877,10 +993,10 @@ async def _resolve_tag_scope(
                 ist["tag_warnings"].append({
                     "tag": tag_name,
                     "field": field,
-                    "reason": "not_found" if tag_fetch_ok else "fetch_failed",
+                    "reason": warning_kind,
                 })
                 if tally is not None:
-                    tally.mark_unevaluated(field, reason)
+                    tally.mark_unevaluated(field, reason, confirmed=tag_fetch_ok or tag_data_malformed)
             else:
                 logger.debug(
                     "{app}: {queue} queue tag unresolved but inactive -- counts frozen, no warning",
@@ -1009,7 +1125,7 @@ async def run_radarr_cycle(
         _mark_unreachable(ist)
         ist["tag_warnings"] = []
         tally.record_fetch_failure(_sanitize_exc(exc))
-        _finalize_cycle(ist, tally, instance_config)
+        _finalize_cycle(ist, tally, instance_config, app_label="Radarr")
         return state
 
     if missing is None and cutoff is None:
@@ -1113,7 +1229,7 @@ async def run_radarr_cycle(
             )
             missing = None
             if missing_active:
-                tally.mark_unevaluated("missing", f"malformed data ({type(exc).__name__})")
+                tally.mark_unevaluated("missing", f"malformed data ({type(exc).__name__})", confirmed=True)
 
     # --- Cutoff queue: filter chain (moved up so both queues' eligible
     # counts are known before rebalancing hard-max slots, R-01 amended).
@@ -1143,7 +1259,7 @@ async def run_radarr_cycle(
             )
             cutoff = None
             if cutoff_active:
-                tally.mark_unevaluated("cutoff", f"malformed data ({type(exc).__name__})")
+                tally.mark_unevaluated("cutoff", f"malformed data ({type(exc).__name__})", confirmed=True)
 
     missing_eligible_count = len(missing) if missing is not None else 0
     cutoff_eligible_count = len(cutoff) if cutoff is not None else 0
@@ -1220,17 +1336,18 @@ async def run_radarr_cycle(
             )
 
     # --- Grade the cycle and stamp timestamps (R-04/R-05/OUTCOME-01/02) ---
-    _finalize_cycle(ist, tally, instance_config)
+    _finalize_cycle(ist, tally, instance_config, app_label="Radarr")
 
     # --- Diagnostic summary ---
     elapsed = time.monotonic() - cycle_start
     logger.info(
         "Radarr: Cycle completed in {elapsed:.1f}s -- {fetched} fetched, {accepted} accepted, "
-        "{failed} failed, {unsaved} history not saved -- grade {grade}",
+        "{failed} failed, {unconfirmed} unconfirmed, {unsaved} history not saved -- grade {grade}",
         elapsed=elapsed,
         fetched=(ist.get("missing_count") or 0) + (ist.get("cutoff_count") or 0),
         accepted=tally.accepted,
         failed=tally.failed,
+        unconfirmed=tally.unconfirmed,
         unsaved=tally.persistence_failed,
         grade=ist["last_cycle"]["grade"],
     )
@@ -1294,7 +1411,7 @@ async def run_sonarr_cycle(
         _mark_unreachable(ist)
         ist["tag_warnings"] = []
         tally.record_fetch_failure(_sanitize_exc(exc))
-        _finalize_cycle(ist, tally, instance_config)
+        _finalize_cycle(ist, tally, instance_config, app_label="Sonarr")
         return state
 
     if missing_episodes is None and cutoff_episodes is None:
@@ -1395,7 +1512,7 @@ async def run_sonarr_cycle(
             missing_seasons = []
             missing_episodes = None
             if missing_active:
-                tally.mark_unevaluated("missing", f"malformed data ({type(exc).__name__})")
+                tally.mark_unevaluated("missing", f"malformed data ({type(exc).__name__})", confirmed=True)
 
     # --- Cutoff queue: filter chain (moved up so both queues' eligible
     # counts are known before rebalancing hard-max slots, R-01 amended).
@@ -1441,7 +1558,7 @@ async def run_sonarr_cycle(
             cutoff_seasons = []
             cutoff_episodes = None
             if cutoff_active:
-                tally.mark_unevaluated("cutoff", f"malformed data ({type(exc).__name__})")
+                tally.mark_unevaluated("cutoff", f"malformed data ({type(exc).__name__})", confirmed=True)
 
     tally.record_eligible("missing", len(missing_seasons))
     tally.record_eligible("cutoff", len(cutoff_seasons))
@@ -1547,17 +1664,18 @@ async def run_sonarr_cycle(
             )
 
     # --- Grade the cycle and stamp timestamps (R-04/R-05/OUTCOME-01/02) ---
-    _finalize_cycle(ist, tally, instance_config)
+    _finalize_cycle(ist, tally, instance_config, app_label="Sonarr")
 
     # --- Diagnostic summary ---
     elapsed = time.monotonic() - cycle_start
     logger.info(
         "Sonarr: Cycle completed in {elapsed:.1f}s -- {fetched} fetched, {accepted} accepted, "
-        "{failed} failed, {unsaved} history not saved -- grade {grade}",
+        "{failed} failed, {unconfirmed} unconfirmed, {unsaved} history not saved -- grade {grade}",
         elapsed=elapsed,
         fetched=(ist.get("missing_count") or 0) + (ist.get("cutoff_count") or 0),
         accepted=tally.accepted,
         failed=tally.failed,
+        unconfirmed=tally.unconfirmed,
         unsaved=tally.persistence_failed,
         grade=ist["last_cycle"]["grade"],
     )
@@ -1624,7 +1742,7 @@ async def run_lidarr_cycle(
         _mark_unreachable(ist)
         ist["tag_warnings"] = []
         tally.record_fetch_failure(_sanitize_exc(exc))
-        _finalize_cycle(ist, tally, instance_config)
+        _finalize_cycle(ist, tally, instance_config, app_label="Lidarr")
         return state
 
     if missing is None and cutoff is None:
@@ -1722,7 +1840,7 @@ async def run_lidarr_cycle(
             )
             missing = None
             if missing_active:
-                tally.mark_unevaluated("missing", f"malformed data ({type(exc).__name__})")
+                tally.mark_unevaluated("missing", f"malformed data ({type(exc).__name__})", confirmed=True)
 
     # --- Cutoff queue: filter chain (moved up so both queues' eligible
     # counts are known before rebalancing hard-max slots, R-01 amended).
@@ -1756,7 +1874,7 @@ async def run_lidarr_cycle(
             )
             cutoff = None
             if cutoff_active:
-                tally.mark_unevaluated("cutoff", f"malformed data ({type(exc).__name__})")
+                tally.mark_unevaluated("cutoff", f"malformed data ({type(exc).__name__})", confirmed=True)
 
     missing_eligible_count = len(missing) if missing is not None else 0
     cutoff_eligible_count = len(cutoff) if cutoff is not None else 0
@@ -1833,17 +1951,18 @@ async def run_lidarr_cycle(
             )
 
     # --- Grade the cycle and stamp timestamps (R-04/R-05/OUTCOME-01/02) ---
-    _finalize_cycle(ist, tally, instance_config)
+    _finalize_cycle(ist, tally, instance_config, app_label="Lidarr")
 
     # --- Diagnostic summary ---
     elapsed = time.monotonic() - cycle_start
     logger.info(
         "Lidarr: Cycle completed in {elapsed:.1f}s -- {fetched} fetched, {accepted} accepted, "
-        "{failed} failed, {unsaved} history not saved -- grade {grade}",
+        "{failed} failed, {unconfirmed} unconfirmed, {unsaved} history not saved -- grade {grade}",
         elapsed=elapsed,
         fetched=(ist.get("missing_count") or 0) + (ist.get("cutoff_count") or 0),
         accepted=tally.accepted,
         failed=tally.failed,
+        unconfirmed=tally.unconfirmed,
         unsaved=tally.persistence_failed,
         grade=ist["last_cycle"]["grade"],
     )

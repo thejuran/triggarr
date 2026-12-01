@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: executing
-stopped_at: Phase 90 PR #65 re-reviewed at head d4719c63 after the UAT F1 fix (separate Instance removed history budget): BM, Codex and vibe-check clean, CI green; owner acceptance of d4719c63 pending; two owner UAT checks after merge
-last_updated: "2026-11-22T00:00:00.000Z"
-last_activity: 2026-11-22 -- Phase 90 UAT walkthrough; F1 fixed and re-reviewed on PR #65
+status: "Phase 91 in review — PR being prepared"
+stopped_at: "Phase 91 executed (7/7 plans), reviewed (final round clean under the stopping rule), verified and UAT passed (2/2); DELIV-04 reworded to owner decision D-18 (2026-11-30); milestone audit gaps_found (Phase 92 not started); branch being pushed for the phase PR"
+last_updated: "2026-11-30T21:00:00.000Z"
+last_activity: 2026-11-30 -- v2.14 milestone audit (gaps_found); DELIV-04 reworded; planning records corrected
 progress:
   total_phases: 6
-  completed_phases: 3
-  total_plans: 15
-  completed_plans: 15
-  percent: 50
+  completed_phases: 4
+  total_plans: 22
+  completed_plans: 22
+  percent: 67
 ---
 
 # Project State
@@ -21,18 +21,18 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-15)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** Phase 90: removed-instance-pending-search-lifecycle
+**Current focus:** Phase 91: search-command-delivery-confidence
 
-> **Releases:** latest release v2.12.1 (2026-11-15, tag on `3cede40`, PR #60): security updates, the Refresh-counts and card-label fixes, lockfile-installed image dependencies. Production runs v2.12.1 since 2026-11-15 (deployed and walked through the same day; the compose service tracks the `:main` tag). v2.13 closed as a milestone on 2026-11-14; its work shipped to users in v2.12.1, there is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
+> **Releases:** latest release v2.12.1 (2026-11-15, tag on `3cede40`, PR #60): security updates, the Refresh-counts and card-label fixes, lockfile-installed image dependencies. Production runs `main` at `80665224` since 2026-11-30 (PR #67; Phases 87-90 included); the compose service tracks the `:main` tag. The latest tagged release is still v2.12.1. v2.13 closed as a milestone on 2026-11-14; its work shipped to users in v2.12.1, there is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
 **Published-history note (2026-10-21):** before the first push, this unpushed branch's history was rewritten to remove private infrastructure and credential details from planning text and commit messages. Code, tests and config are byte-identical in every commit (checked commit by commit). Planning docs still cite pre-rewrite hashes; map them as follows: `b35470b` (sandbox build, revision label on `triggarr:phase81-b35470b66f`) → `69f5733`; `a2b8c1c` (full deep review) → `1915a7d`; `d14b71e` → `06519aa`; `9a1d423` (frozen deep-review commit) → `3e19e48`; `363060e` → `c2fb07a`; `b498475` → `91b7992`. The review and live evidence apply unchanged, because the code trees are identical.
 
 ## Current Position
 
-Phase: 90 (removed-instance-pending-search-lifecycle) — EXECUTING
-Plan: 8 of 8 executed (phase review pending)
-Status: Executing Phase 90
-Last activity: 2026-11-19 -- Phase 90 shipped for review as PR #65
+Phase: 91 (search-command-delivery-confidence) — IN REVIEW
+Plan: 7 of 7 executed
+Status: Phase 91 in review — PR being prepared. All 7 plans executed; phase-end review ran BM + paired Codex + required vibe-check (high risk) over 5 checkpoints with 4 owner-directed fix rounds; final round (3d947ce0) clean under the owner's stopping rule. Verification `human_needed` (91-VERIFICATION.md): 7/7 DELIV requirements satisfied in code; both UI items passed in UAT (91-UAT.md, 2/2). DELIV-04 and roadmap criterion 3 reworded to owner decision D-18 on 2026-11-30. Milestone audit 2026-11-30 (`.planning/v2.14-MILESTONE-AUDIT.md`): gaps_found, because Phase 92 has not started; integration across Phases 87-91 connected. v2.14 stays open until Phase 92 is verified and a re-run audit passes.
+Last activity: 2026-11-30 -- v2.14 milestone audit (gaps_found); DELIV-04 reworded; planning records corrected
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.
 
@@ -87,6 +87,7 @@ Per-plan metrics through v2.12 are archived in [STATE history](milestones/STATE-
 
 ### Decisions
 
+- 2026-11-30 (milestone audit, owner): DELIV-04 and Phase 91 success criterion 3 reworded to decision D-18 (amended the same day after the PR #68 BM review found two omitted cases): unconfirmed delivery alone neither advances nor resets the consecutive-failure counter; in cycles with unconfirmed commands, any confirmed-accepted command resets it; with none accepted, confirmed command failures (including explicit rejections such as HTTP 400), 5xx replies or confirmed queue configuration/data failures advance it, otherwise it is unchanged; timeouts and dropped connections alone stay neutral; cycles without unconfirmed commands keep existing behavior. Owner also directed: no new unrestricted /deep-review for the documentation-only follow-up; push Phase 91 and open its PR; complete Phase 90's validation; proceed with Phase 92; keep v2.14 open until the re-run audit passes.
 - 2026-11-15 (Phase 87 deep review close-out, owner): dismissed the record-keeping Warning (planning record corrected in `9648de06`); deferred the cancelled-removal Needs-verification item and the missing bad-instance-URL Save test to the maintenance backlog.
 - 2026-11-15 (Phase 87 deep review, owner): the general-only Save Settings case is fixed in Phase 87 after all (`7a92e735`), superseding "Save Settings stays in the backlog" for that case only. Reason: the deep review showed this phase introduced it (a general-only Save overlapping a removal kept the instance removed at `3cede400` and brought it back at `821c8922`); the earlier statement that the phase did not create or widen the Save Settings problem was true only for a Save carrying instance fields, the one case tested at the time. The full-form stale-page case stays in the maintenance backlog.
 - 2026-11-15 (Phase 87 review, owner): fix round 1 for the first review's warnings; Codex F001 at `f099c6a8` (Add Instance during a removal save) fixed in Phase 87; Save Settings' stale-snapshot behavior stays in the maintenance backlog (it predates the phase; proposed design recorded there); stopping rule after fix round 2: only critical or warning findings are fixed, minor items go to the backlog; Codex F001 at `0cb0f12e` (removal cancelled mid-save) goes to the backlog, to be fixed once for all settings routes. See 87-REVIEW.md, 87-REVIEW-FIX.md and `.planning/backlog/MAINTENANCE.md`.
@@ -104,6 +105,7 @@ Full decision log in PROJECT.md Key Decisions table. v2.12 phasing decisions are
 
 - [Phase 88-01]: Followed CONTEXT.md D-01..D-09 exactly: no new dependency; canonical and just-written backups are structurally excluded from the prune candidate set, not merely filtered by a rule that could be bypassed.
 - [Phase 88-02]: No code change to `triggarr/` and no new dependency (D-01); the telemetry regression test drives FastAPI's real ASGI lifespan via `TestClient` (not `async with lifespan_fn(app):`, which never reaches FastAPI's own telemetry wrapper), with an uncommitted negative control proving it would catch a regression (Run 1 FAIL, Run 2 PASS, recorded in 88-02-SUMMARY.md).
+- [Phase 91-05]: Search-command POST retries only never-sent errors (fixed allowlist); may-have-reached errors and 502/504 raise CommandDeliveryUnconfirmed; GET retry unchanged
 
 ### Pending Todos
 
@@ -144,6 +146,7 @@ Routine maintenance and the after-v2.12 owner-confirmed review-workflow proposal
 | 2026-10-22 | 261022-l7h: Fix card reasons label for skip-only rows (Phase 83 quick-task review demo, `--full`) | Verified. Test `7da265f`, fix `e0e72ba`; skip-only → "Show N skipped record(s)", 0-failure with unevaluated queue → "Show N detail(s)", real failures unchanged. BM quick review: 0 blockers, 2 warnings. Paired Codex pass recorded in 83-REVIEW-EVIDENCE.md. [261022-l7h](./quick/261022-l7h-fix-card-reasons-label-for-skip-only-row/) |
 | 2026-10-30 | 261030-oaf: Stop Codex startup code-mode notice from failing the untrusted-path event audit (`--full`) | Not executed (owner decision). Research: disabling `code_mode` does not suppress the notice (default model is code-mode-only; `-m gpt-5.5` does). Owner kept the vibe-check fallback; no code change, no review. [261030-oaf](./quick/261030-oaf-stop-codex-startup-code-mode-notice-from/) |
 | 2026-10-26 | 261026-s2v: Activate the Codex-routed plan checker for Triggarr only (`--full`) | Needs Review (verifier human_needed item since fixed: README disable semantics). Plugin under `.claude/plugins/planchk-router` (router `agent.spawn` hook + fail-closed PreToolUse guard), switched on only in gitignored `settings.local.json`. Live smoke: checker → codex `gpt-6-astra`, orchestrator → anthropic; guard refusal proven from real registration. Final head `4d7e677`: BM quick 0 blockers, Codex complete 0 findings; records in 84-REVIEW-EVIDENCE.md. [261026-s2v](./quick/261026-s2v-activate-the-codex-routed-plan-checker-f/) |
+| Phase 91 P05 | 30min | 2 tasks | 2 files |
 
 ### Reference Artifacts
 
@@ -173,14 +176,16 @@ Items acknowledged and deferred at milestone close on 2026-11-14:
 
 ## Session Continuity
 
-Last session: 2026-11-19T02:56:56.637Z
-Stopped at: Executed 90-08-PLAN.md (lifecycle tests and planning wording)
-Resume file: .planning/phases/89-startup-shutdown-resource-cleanup/89-CONTEXT.md
+Last session: 2026-11-30T04:44:51.302Z
+Stopped at: Phase 90 complete; PR #67 merged and deployed, production UAT re-test passed
+Resume file: none
 
 ## Operator Next Steps
 
-- Plan Phase 89 next (`/bm:plan-phase 89`; context gathered 2026-11-18), on branch `phase-89-startup-shutdown-resource-cleanup` (cut from main at `b4a25aa1`; carries Phase 88's closeout records: this update, the PR #63 head review, Codex evidence and checkpoint copy)
-- Production compose tracks `:main` but still runs v2.12.1 (`3cede40`, checked 2026-11-18); a pull and recreate now would run Phases 87 and 88. Not done yet
+- Push Phase 91 and open its PR (branch `phase-91-search-command-delivery-confidence`, cut from main at `80665224`); it also carries the held Phase 90 closeout records and the v2.14 milestone audit
+- Complete Phase 90's validation (`/bm:validate-phase 90`; 90-VALIDATION.md is still a draft)
+- Then Phase 92 (built-image recovery demonstration): discuss, plan, execute; re-run `/bm:audit-milestone` after it is verified
+- Backlog from the F2 fix: validate instance names when the config loads (empty and line-break names) -- see backlog/MAINTENANCE.md
 - Production runs v2.12.1 (deployed and walked through 2026-11-15). The production compose service tracks the `:main` tag on purpose (owner, 2026-11-15: "main is fine"), so a later recreate after a merge to main runs main, not the last release. The held branch `planning/post-v2.12.1` is pushed with the next substantive push, not on its own (no docs-only PRs)
 - Decide BM SA-01 (pin the uv version CI installs) -- see backlog/MAINTENANCE.md. SA-12 is in v2.14 scope in reduced form (startup is not affected; regression check plus an "unsupported" note)
 - Release follow-ups from v2.12.1: remove the temporary `zlib1g` Dockerfile step once the base image carries the fix; update the `idna` text in docs/ci-negative-demonstrations.md; add the "superseded by PILOT-03" note to the blueprint -- see backlog/MAINTENANCE.md and Deferred Items

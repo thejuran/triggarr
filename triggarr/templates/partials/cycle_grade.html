@@ -8,29 +8,31 @@
   {% elif app.last_cycle.grade == 'nothing_needed' %}
   Nothing needed searching · <span title="{{ app.last_cycle.finished_at | exact_time }}">{{ app.last_cycle.finished_at | relative_time }}</span>
   {% else %}
-  {{ app.last_cycle.grade_label }} · {{ app.last_cycle.accepted }} accepted, {{ app.last_cycle.failed }} failed · <span title="{{ app.last_cycle.finished_at | exact_time }}">{{ app.last_cycle.finished_at | relative_time }}</span>
+  {{ app.last_cycle.grade_label }} · {{ app.last_cycle.accepted }} accepted, {{ app.last_cycle.failed }} failed{% if app.last_cycle.unconfirmed > 0 %}, {{ app.last_cycle.unconfirmed }} unconfirmed{% endif %} · <span title="{{ app.last_cycle.finished_at | exact_time }}">{{ app.last_cycle.finished_at | relative_time }}</span>
   {% endif %}
 </div>
 {% if app.last_cycle.persistence_failed > 0 %}
 <div class="text-[11px] text-amber-400 mb-2">&#9888; History not saved for {{ app.last_cycle.persistence_failed }} search{% if app.last_cycle.persistence_failed != 1 %}es{% endif %} — stats may undercount</div>
 {% endif %}
 {% if app.last_cycle.has_detail %}
-{% set ns = namespace(malformed=0, malformed_total=0, unevaluated=0, other=0) %}
+{% set ns = namespace(malformed=0, malformed_total=0, unevaluated=0, unconfirmed=0, other=0) %}
 {% for r in app.last_cycle.reasons %}
   {% if r.kind == 'unevaluated' %}
     {% set ns.unevaluated = ns.unevaluated + 1 %}
   {% elif r.kind == 'malformed' %}
     {% set ns.malformed = ns.malformed + 1 %}
     {% set ns.malformed_total = ns.malformed_total + r.skip_count %}
+  {% elif r.kind == 'unconfirmed' %}
+    {% set ns.unconfirmed = ns.unconfirmed + 1 %}
   {% else %}
     {% set ns.other = ns.other + 1 %}
   {% endif %}
 {% endfor %}
 {% set no_failure = app.last_cycle.failed == 0 and not app.last_cycle.fetch_failed and ns.other == 0 %}
 <details data-cycle-detail class="mb-2 text-[11px] text-triggarr-muted">
-  {% if no_failure and ns.unevaluated > 0 and app.last_cycle.grade != 'failed' %}
+  {% if app.last_cycle.grade != 'failed' and ((no_failure and ns.unevaluated > 0) or ns.unconfirmed > 0) %}
   <summary class="cursor-pointer select-none">Show {{ app.last_cycle.reason_count }} detail{% if app.last_cycle.reason_count != 1 %}s{% endif %}</summary>
-  {% elif no_failure and app.last_cycle.grade != 'failed' and ns.unevaluated == 0 and ns.malformed > 0 and app.last_cycle.malformed_skipped > 0 and app.last_cycle.malformed_skipped == ns.malformed_total %}
+  {% elif no_failure and app.last_cycle.grade != 'failed' and ns.unevaluated == 0 and ns.unconfirmed == 0 and ns.malformed > 0 and app.last_cycle.malformed_skipped > 0 and app.last_cycle.malformed_skipped == ns.malformed_total %}
   <summary class="cursor-pointer select-none">Show {{ app.last_cycle.malformed_skipped }} skipped record{% if app.last_cycle.malformed_skipped != 1 %}s{% endif %}</summary>
   {% else %}
   <summary class="cursor-pointer select-none">Show {{ app.last_cycle.reason_count }} failure reason{% if app.last_cycle.reason_count != 1 %}s{% endif %}</summary>
