@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
 status: executing
-stopped_at: "Completed 94-04-PLAN.md (three-engine browser evidence; required browser-boundary CI job); next 94-05"
-last_updated: "2026-12-01T20:40:00.000Z"
-last_activity: 2026-12-01 -- Completed 94-04 (Chromium, Firefox and WebKit evidence for R1, R1b, R5, R6a; required browser-boundary CI job)
+stopped_at: "Completed 94-05-PLAN.md (verdict table and owner decisions committed before any production change); next 94-06"
+last_updated: "2026-12-01T21:10:00.000Z"
+last_activity: 2026-12-01 -- Completed 94-05 (17-row verdict table: 10 reproduced, 6 ruled out, 1 needs deployment evidence; owner decisions OD-1..OD-5 on file)
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 17
-  completed_plans: 9
+  completed_plans: 10
   percent: 0
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 ## Current Position
 
 Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTING
-Plan: 4 of 12 executed (94-01, 94-02, 94-03 and 94-04 done)
+Plan: 5 of 12 executed (94-01 to 94-05 done)
 Status: Executing Phase 94
-Last activity: 2026-12-01 -- Completed 94-04 (three-engine browser evidence; required browser-boundary CI job)
+Last activity: 2026-12-01 -- Completed 94-05 (verdict table and owner decisions on file; no production change yet)
 
 ### v2.15 milestone shape
 
@@ -202,7 +202,7 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 ## Session Continuity
 
 Last session: 2026-12-01T20:07:20.211Z
-Stopped at: Completed 94-04-PLAN.md; next 94-05
+Stopped at: Completed 94-05-PLAN.md; next 94-06
 Resume file: .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-CONTEXT.md
 
 ## Operator Next Steps

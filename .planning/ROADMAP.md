@@ -323,7 +323,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 94-05-PLAN.md — owner decisions of 2026-12-01 put on record; verdict table with fail-before evidence and its consistency test, written before any production change
+- [x] 94-05-PLAN.md — owner decisions of 2026-12-01 put on record; verdict table with fail-before evidence and its consistency test, written before any production change
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
