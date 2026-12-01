@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "executing: Phase 93 PR #72 open for review on 7b20317b (merge held for Phase 94); Phase 94 planned, ready to execute"
-stopped_at: "Phase 94 planned (12 plans, 10 waves, plan-checker passed with one warning; owner decisions OD-1..OD-5 taken in planning) on branch phase-94-auth-boundary-review; next: /bm:execute-phase 94. PR #72 still needs CI, checkpoint record and owner acceptance on its head (merge held for Phase 94)"
-last_updated: "2026-12-01T23:30:00.000Z"
-last_activity: 2026-12-01 — Phase 94 planned (12 plans; owner decisions OD-1..OD-5); PR #72 open for review (merge held for Phase 94)
+status: executing
+stopped_at: "Completed 94-01-PLAN.md (real-server boundary characterization; R3 and R4c reproduced); next 94-02"
+last_updated: "2026-12-01T20:00:21.032Z"
+last_activity: 2026-12-01 -- Completed 94-01 (real-uvicorn fixture; R3, R4c reproduced as strict xfail)
 progress:
-  total_phases: 3
-  completed_phases: 0
+  total_phases: 4
+  completed_phases: 1
   total_plans: 17
-  completed_plans: 5
-  percent: 0
+  completed_plans: 6
+  percent: 25
 ---
 
 # Project State
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** v2.15 Authentication Safety & Responsiveness: roadmap created (Phases 93-95); Phase 93 executed, review fixes applied, final review round clean, re-verified, PR #72 open for review (merge held for Phase 94)
+**Current focus:** Phase 94: auth-boundary-review-reproduce-then-fix
 
 > **Releases:** latest release **v2.14.0** (published 2026-12-01, tag on `f94a3aa8`, PR #70): the v2.14 Reliability fixes, Dependabot #61 and the state.json startup-crash fixes. Production runs the `:main` image (owner decision 2026-11-15). Before that: v2.12.1 (2026-11-15, tag on `3cede40`, PR #60). There is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 94 (auth-boundary-review-reproduce-then-fix) — PLANNED, READY TO EXECUTE (Phase 93 PR #72 open for review, merge held for Phase 94)
-Plan: 0 of 12 executed
-Status: executing: Phase 93 PR #72 open for review on 7b20317b (merge held for Phase 94); Phase 94 planned, ready to execute
-Last activity: 2026-12-01 — Phase 94 planned (12 plans, 10 waves; owner decisions OD-1..OD-5 in the plan-phase question dialog) on branch phase-94-auth-boundary-review; PR #72 open for review (merge held for Phase 94)
+Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTING
+Plan: 1 of 12 executed (94-01 done; 94-02 and 94-03 same wave)
+Status: Executing Phase 94
+Last activity: 2026-12-01 -- Completed 94-01 (real-uvicorn fixture; R3, R4c reproduced as strict xfail)
 
 ### v2.15 milestone shape
 
@@ -121,6 +121,7 @@ Full decision log in PROJECT.md Key Decisions table. v2.12 phasing decisions are
 - [Phase 88-01]: Followed CONTEXT.md D-01..D-09 exactly: no new dependency; canonical and just-written backups are structurally excluded from the prune candidate set, not merely filtered by a rule that could be bypassed.
 - [Phase 88-02]: No code change to `triggarr/` and no new dependency (D-01); the telemetry regression test drives FastAPI's real ASGI lifespan via `TestClient` (not `async with lifespan_fn(app):`, which never reaches FastAPI's own telemetry wrapper), with an uncommitted negative control proving it would catch a regression (Run 1 FAIL, Run 2 PASS, recorded in 88-02-SUMMARY.md).
 - [Phase 91-05]: Search-command POST retries only never-sent errors (fixed allowlist); may-have-reached errors and 502/504 raise CommandDeliveryUnconfirmed; GET retry unchanged
+- [Phase 94]: 94-01: R4c limiter eviction reproduced in trusted-proxy config (F3); verdict deferred to 94-05
 
 ### Pending Todos
 
@@ -165,6 +166,7 @@ Routine maintenance and the after-v2.12 owner-confirmed review-workflow proposal
 | 2026-10-30 | 261030-oaf: Stop Codex startup code-mode notice from failing the untrusted-path event audit (`--full`) | Not executed (owner decision). Research: disabling `code_mode` does not suppress the notice (default model is code-mode-only; `-m gpt-5.5` does). Owner kept the vibe-check fallback; no code change, no review. [261030-oaf](./quick/261030-oaf-stop-codex-startup-code-mode-notice-from/) |
 | 2026-10-26 | 261026-s2v: Activate the Codex-routed plan checker for Triggarr only (`--full`) | Needs Review (verifier human_needed item since fixed: README disable semantics). Plugin under `.claude/plugins/planchk-router` (router `agent.spawn` hook + fail-closed PreToolUse guard), switched on only in gitignored `settings.local.json`. Live smoke: checker → codex `gpt-6-astra`, orchestrator → anthropic; guard refusal proven from real registration. Final head `4d7e677`: BM quick 0 blockers, Codex complete 0 findings; records in 84-REVIEW-EVIDENCE.md. [261026-s2v](./quick/261026-s2v-activate-the-codex-routed-plan-checker-f/) |
 | Phase 91 P05 | 30min | 2 tasks | 2 files |
+| Phase 94 P01 | 15min | 3 tasks | 2 files |
 
 ### Reference Artifacts
 
@@ -198,7 +200,7 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 
 ## Session Continuity
 
-Last session: 2026-12-01T19:30:00Z
+Last session: 2026-12-01T20:00:16.057Z
 Stopped at: Phase 94 context gathered; next /bm:plan-phase 94
 Resume file: .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-CONTEXT.md
 
