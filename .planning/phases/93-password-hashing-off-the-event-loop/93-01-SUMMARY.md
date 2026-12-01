@@ -30,7 +30,7 @@ Bounded (min(2, cores)) bcrypt offload through anyio worker threads, where a can
 - 11607ffa test(93-01): cap, queue and parity tests
 - 7694ca74 feat(93-01): wrappers with a two-slot cap
 - 92ded700 test(93-01): cancellation tests (RED)
-- 92ded700 is the RED test commit; c15e2956 feat(93-01): keep the hash slot until the hash finishes on cancellation
+- c15e2956 feat(93-01): keep the hash slot until the hash finishes on cancellation
 
 ## Test classes (before -> after)
 Task 1 (all 10 tests, 13 cases): RED before (AttributeError) -> pass after.
