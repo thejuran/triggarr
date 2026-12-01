@@ -19,8 +19,6 @@ from tests.test_auth_middleware import (
 )
 from triggarr.web.middleware import AuthMiddleware, OriginCheckMiddleware
 
-_R7 = "REPRODUCED R7: Origin/Referer netloc compared to Host without normalizing default port or case"
-
 
 def _origin_app() -> FastAPI:
     app = FastAPI()
@@ -52,23 +50,20 @@ def _origin_app() -> FastAPI:
 _client = TestClient(_origin_app())
 
 
-def _x(value):
-    return pytest.param(*value, marks=pytest.mark.xfail(strict=True, reason=_R7))
-
-
 _ACCEPT = [
-    _x(("origin", "https://example.com", "example.com:443", 200)),
-    _x(("origin", "https://example.com:443", "example.com", 200)),
-    _x(("origin", "http://example.com:80", "example.com", 200)),
-    _x(("origin", "http://Example.COM", "example.com", 200)),
-    _x(("origin", "http://example.com", "EXAMPLE.com", 200)),
-    _x(("referer", "https://example.com/settings?a=1", "example.com:443", 200)),
-    _x(("referer", "https://example.com:443/settings", "example.com", 200)),
-    _x(("referer", "http://example.com:80/settings", "example.com", 200)),
-    _x(("referer", "http://Example.COM/settings", "example.com", 200)),
-    _x(("referer", "http://example.com/settings", "EXAMPLE.com", 200)),
+    ("origin", "https://example.com", "example.com:443", 200),
+    ("origin", "https://example.com:443", "example.com", 200),
+    ("origin", "http://example.com:80", "example.com", 200),
+    ("origin", "http://Example.COM", "example.com", 200),
+    ("origin", "http://example.com", "EXAMPLE.com", 200),
+    ("referer", "https://example.com/settings?a=1", "example.com:443", 200),
+    ("referer", "https://example.com:443/settings", "example.com", 200),
+    ("referer", "http://example.com:80/settings", "example.com", 200),
+    ("referer", "http://Example.COM/settings", "example.com", 200),
+    ("referer", "http://example.com/settings", "EXAMPLE.com", 200),
     ("origin", "http://example.com:8484", "example.com:8484", 200),
     ("origin", "http://[::1]:8484", "[::1]:8484", 200),
+    ("origin", "http://[::1]", "[::1]:80", 200),
     ("referer", "http://example.com:8484/settings", "example.com:8484", 200),
 ]
 
@@ -80,6 +75,11 @@ _REJECT = [
     ("origin", "http://example.com:9999", "example.com:8484", 403),
     ("referer", "http://evil.test/page", "example.com", 403),
     ("origin", "http://example.com:notaport", "example.com", 403),
+    ("origin", "https://example.com:8443", "example.com", 403),
+    ("origin", "http://example.com", "example.com:8080", 403),
+    ("origin", "http://example.com", "", 403),
+    ("origin", "http://example.com", "user@example.com", 403),
+    ("origin", "http://example.com", "example.com/path", 403),
 ]
 
 
@@ -149,3 +149,17 @@ def test_client_kinds_with_origin(kind, auth_method, origin, expected):
         headers["Origin"] = origin
     response = client.post("/settings", headers=headers, cookies=creds.get("cookies"))
     assert response.status_code == expected
+
+
+def test_http_origin_on_https_request_is_accepted_when_host_and_port_match():
+    """OD-1 (94-OWNER-DECISIONS.md): the scheme is deliberately not compared, only host and port."""
+    response = _client.post(
+        "/test", headers={"Origin": "http://example.com:443", "Host": "example.com:443", "X-Forwarded-Proto": "https"}
+    )
+    assert response.status_code == 200
+
+
+def test_https_origin_on_http_request_is_accepted_when_host_and_port_match():
+    """OD-1 (94-OWNER-DECISIONS.md): the scheme is deliberately not compared, only host and port."""
+    response = _client.post("/test", headers={"Origin": "https://example.com:80", "Host": "example.com:80"})
+    assert response.status_code == 200

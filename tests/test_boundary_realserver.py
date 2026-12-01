@@ -286,6 +286,47 @@ def test_client_addr_trusted_proxy_browser_post_not_blocked(http):
         assert resp.status_code != 403
 
 
+@pytest.mark.parametrize("http", PARSERS)
+def test_trusted_proxy_cross_site_fetch_metadata_rejected(http):
+    """Through a trusted proxy, Sec-Fetch-Site: cross-site is a 403 on the login form."""
+    with _server(http, forwarded_allow_ips=_TRUSTED) as srv, _client(srv) as client:
+        resp = _wrong_login(
+            client,
+            {"Sec-Fetch-Site": "cross-site", "X-Forwarded-For": "203.0.113.7", "X-Forwarded-Proto": "https"},
+        )
+        assert resp.status_code == 403
+
+
+@pytest.mark.parametrize("http", PARSERS)
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"Sec-Fetch-Site": "same-origin", "Origin": "https://example.com", "Host": "example.com"},
+        {"Origin": "https://example.com", "Host": "example.com:443"},
+    ],
+)
+def test_trusted_proxy_same_origin_browser_post_not_blocked(http, extra):
+    with _server(http, forwarded_allow_ips=_TRUSTED) as srv, _client(srv) as client:
+        resp = _wrong_login(client, {**extra, "X-Forwarded-For": "203.0.113.7", "X-Forwarded-Proto": "https"})
+        assert resp.status_code != 403
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_trusted_proxy_forged_forwarded_host_is_not_trusted(http):
+    with _server(http, forwarded_allow_ips=_TRUSTED) as srv, _client(srv) as client:
+        resp = _wrong_login(
+            client,
+            {
+                "Origin": "https://example.com",
+                "Host": "internal:8484",
+                "X-Forwarded-Host": "example.com",
+                "X-Forwarded-For": "203.0.113.7",
+                "X-Forwarded-Proto": "https",
+            },
+        )
+        assert resp.status_code == 403
+
+
 # ---------------------------------------------------------------------------
 # Group C: Secure flag through the proxy (R5)
 # ---------------------------------------------------------------------------
