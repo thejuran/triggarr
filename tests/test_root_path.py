@@ -67,3 +67,26 @@ def test_trusted_proxy_ips_custom(monkeypatch: pytest.MonkeyPatch) -> None:
     from triggarr.__main__ import get_trusted_proxy_ips
 
     assert get_trusted_proxy_ips() == "172.18.0.0/16"
+
+
+def test_templates_have_no_root_absolute_attribute_literals() -> None:
+    """Template attributes must be built with url_for so they carry the deployment sub-path."""
+    import re
+
+    pattern = re.compile(r'(action|href|src|hx-[a-z-]+)="/')
+    templates = Path(__file__).resolve().parent.parent / "triggarr" / "templates"
+    offenders = [f.name for f in sorted(templates.glob("*.html")) if pattern.search(f.read_text())]
+    assert offenders == []
+
+
+def test_redirects_in_middleware_and_routes_use_root_path() -> None:
+    """No literal root-absolute RedirectResponse target without the root path on the same line."""
+    web = Path(__file__).resolve().parent.parent / "triggarr" / "web"
+    offenders = []
+    for name in ("middleware.py", "routes.py"):
+        for number, line in enumerate((web / name).read_text().splitlines(), 1):
+            if line.strip().startswith("#"):
+                continue
+            if ('RedirectResponse("/' in line or 'RedirectResponse(f"/' in line) and "root_path" not in line:
+                offenders.append(f"{name}:{number}")
+    assert offenders == []

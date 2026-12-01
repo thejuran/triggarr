@@ -20,6 +20,7 @@ from starlette.routing import Mount, Route
 
 from tests.test_auth_hashing_async import _production_stack_app
 from tests.test_auth_middleware import _configured_auth
+from triggarr.models.config import AuthConfig
 from triggarr.web.middleware import AuthMiddleware
 from triggarr.web.routes import router
 
@@ -211,7 +212,9 @@ def test_negative_control_new_protected_route_leaves_public_set_unchanged():
 # ---------------------------------------------------------------------------
 
 
-def _catch_all_client(seen: list[str] | None = None) -> TestClient:
+def _catch_all_client(
+    seen: list[str] | None = None, *, root_path: str = "", needs_setup: bool = False
+) -> TestClient:
     async def handler(request):
         if seen is not None:
             seen.append(request.scope["path"])
@@ -220,22 +223,19 @@ def _catch_all_client(seen: list[str] | None = None) -> TestClient:
     app = Starlette(routes=[Route("/{full_path:path}", handler, methods=["GET", "POST"])])
     app.add_middleware(AuthMiddleware)
     settings = MagicMock()
-    settings.auth = _configured_auth()
+    settings.auth = AuthConfig() if needs_setup else _configured_auth()
     app.state.settings = settings
-    return TestClient(app, follow_redirects=False)
-
-
-_R2B = "REPRODUCED R2b: exempt prefix matched with bare startswith, so look-alike paths skip sign-in"
+    return TestClient(app, follow_redirects=False, root_path=root_path)
 
 
 @pytest.mark.parametrize(
     "path",
     [
-        pytest.param("/loginx", marks=pytest.mark.xfail(strict=True, reason=_R2B)),
-        pytest.param("/login-admin", marks=pytest.mark.xfail(strict=True, reason=_R2B)),
-        pytest.param("/healthz", marks=pytest.mark.xfail(strict=True, reason=_R2B)),
-        pytest.param("/setup-x", marks=pytest.mark.xfail(strict=True, reason=_R2B)),
-        pytest.param("/staticx", marks=pytest.mark.xfail(strict=True, reason=_R2B)),
+        "/loginx",
+        "/login-admin",
+        "/healthz",
+        "/setup-x",
+        "/staticx",
         "/resetx",
         "/settings",
         "/",
@@ -280,3 +280,86 @@ def test_path_probe_in_process_never_reaches_settings(path):
     assert response.status_code in (204, 401)
     # Whatever got past the gate must not be the literal protected page path.
     assert "/settings" not in seen
+
+
+# ---------------------------------------------------------------------------
+# Exact exempt-path predicate and sub-path behavior (BNDRY-04, row R3)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "path", ["/login", "/login/", "/health", "/setup", "/static", "/static/css/x.css", "/reset", "/reset/request"]
+)
+def test_is_exempt_path_true(path):
+    from triggarr.web.middleware import is_exempt_path
+
+    assert is_exempt_path(path) is True
+
+
+@pytest.mark.parametrize("path", ["/loginx", "/healthz", "/setup-x", "/staticx", "/resetx", "", "/", "/settings"])
+def test_is_exempt_path_false(path):
+    from triggarr.web.middleware import is_exempt_path
+
+    assert is_exempt_path(path) is False
+
+
+_HTML = {"Accept": "text/html"}
+_PREFIX = "/triggarr"
+
+
+@pytest.mark.parametrize("path", ["/health", "/login", "/setup", "/static/css"])
+def test_subpath_in_process_public_pages(path):
+    assert _catch_all_client(root_path=_PREFIX).get(path).status_code == 204
+
+
+def test_subpath_in_process_protected_page_redirects_with_prefix():
+    client = _catch_all_client(root_path=_PREFIX)
+    assert client.get("/settings").status_code == 401
+    resp = client.get("/settings", headers=_HTML)
+    assert resp.status_code == 302
+    assert resp.headers["location"] == "/triggarr/login?next=/triggarr/settings"
+
+
+def test_subpath_in_process_needs_setup_redirect_and_json_carry_prefix():
+    client = _catch_all_client(root_path=_PREFIX, needs_setup=True)
+    resp = client.get("/settings", headers=_HTML)
+    assert resp.status_code == 302
+    assert resp.headers["location"] == "/triggarr/setup"
+    api = client.get("/settings")
+    assert api.status_code == 401
+    assert api.json()["setup_url"] == "/triggarr/setup"
+
+
+def test_no_subpath_redirects_are_unchanged():
+    client = _catch_all_client()
+    assert client.get("/settings", headers=_HTML).headers["location"] == "/login?next=/settings"
+    setup = _catch_all_client(needs_setup=True)
+    assert setup.get("/settings", headers=_HTML).headers["location"] == "/setup"
+    assert setup.get("/settings").json()["setup_url"] == "/setup"
+
+
+@pytest.mark.parametrize(
+    ("value", "root", "expected"),
+    [
+        ("/triggarr/settings", "/triggarr", "/triggarr/settings"),
+        ("/triggarr", "/triggarr", "/triggarr"),
+        ("/elsewhere", "/triggarr", "/triggarr/"),
+        ("/triggarrx/settings", "/triggarr", "/triggarr/"),
+        ("/triggarr/../admin", "/triggarr", "/triggarr/"),
+        ("/triggarr/%2e%2e/admin", "/triggarr", "/triggarr/"),
+        ("//evil.test", "/triggarr", "/triggarr/"),
+        ("https://evil.test", "/triggarr", "/triggarr/"),
+        ("", "/triggarr", "/triggarr/"),
+        (None, "/triggarr", "/triggarr/"),
+        ("/triggarr/settings", "/triggarr/", "/triggarr/settings"),
+        ("/elsewhere", "/triggarr/", "/triggarr/"),
+        ("/triggarr/a..b", "/triggarr", "/triggarr/a..b"),
+        ("/settings", "", "/settings"),
+        ("/elsewhere", "", "/elsewhere"),
+        ("//evil.test", "", "/"),
+    ],
+)
+def test_safe_next_url_with_root_path(value, root, expected):
+    from triggarr.web.routes import _safe_next_url
+
+    assert _safe_next_url(value, root) == expected

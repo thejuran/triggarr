@@ -151,7 +151,6 @@ def _session_cookie():
 
 @pytest.mark.parametrize("http", PARSERS)
 @pytest.mark.parametrize("path", ["/health", "/login", "/static/css/output.css", "/reset/request"])
-@pytest.mark.xfail(strict=True, reason="REPRODUCED R3: public pages answer 401 under a path prefix")
 def test_subpath_public_pages_reachable(http, path):
     """R3: public pages answer 200 when the app runs under a path prefix."""
     with _server(http, root_path=_PREFIX) as srv, _client(srv) as client:
@@ -159,7 +158,6 @@ def test_subpath_public_pages_reachable(http, path):
 
 
 @pytest.mark.parametrize("http", PARSERS)
-@pytest.mark.xfail(strict=True, reason="REPRODUCED R3: setup and the needs-setup redirect are not prefix-aware")
 def test_subpath_setup_reachable_and_redirects_prefixed(http):
     """R3: needs-setup app serves /setup and redirects other pages to the prefixed /setup."""
     with _server(http, auth=AuthConfig(), root_path=_PREFIX) as srv, _client(srv) as client:
@@ -170,7 +168,6 @@ def test_subpath_setup_reachable_and_redirects_prefixed(http):
 
 
 @pytest.mark.parametrize("http", PARSERS)
-@pytest.mark.xfail(strict=True, reason="REPRODUCED R3: sign-in redirect Location lacks the prefix")
 def test_subpath_unauthenticated_redirect_prefixed(http):
     """R3: unauthenticated browser request is sent to the prefixed login with a prefixed next."""
     with _server(http, root_path=_PREFIX) as srv, _client(srv) as client:
@@ -181,7 +178,6 @@ def test_subpath_unauthenticated_redirect_prefixed(http):
 
 
 @pytest.mark.parametrize("http", PARSERS)
-@pytest.mark.xfail(strict=True, reason="REPRODUCED R3: sign-in is unreachable under a path prefix")
 def test_subpath_login_redirects_stay_in_app(http):
     """R3: sign-in redirects to the prefixed next target, and keeps an outside target inside the app."""
     with _server(http, root_path=_PREFIX) as srv, _client(srv) as client:
@@ -203,12 +199,7 @@ _BARE_ROOT_ABSOLUTE = re.compile(r'(action|href|src|hx-[a-z-]+)="/(?!triggarr/)'
 @pytest.mark.parametrize(
     "url",
     [
-        pytest.param(
-            "/reset/request",
-            marks=pytest.mark.xfail(
-                strict=True, reason="REPRODUCED R3: reset page is refused under a path prefix (not exempt)"
-            ),
-        ),
+        "/reset/request",
         "/settings",
     ],
 )
@@ -219,6 +210,75 @@ def test_subpath_rendered_links_carry_prefix(http, url):
         resp = client.get(url)
         assert resp.status_code == 200
         assert _BARE_ROOT_ABSOLUTE.search(resp.text) is None
+
+
+_FORM_ACTION = re.compile(r'<form[^>]*action="([^"]+)"')
+_NEXT_VALUE = re.compile(r'name="next" value="([^"]*)"')
+
+
+def _path_of(address: str) -> str:
+    return httpx.URL(address).raw_path.decode().split("?")[0] if address.startswith("http") else address.split("?")[0]
+
+
+def _browser_address(address: str) -> str:
+    """Root-relative form (path and query) of an address the browser sees; the host is dropped."""
+    url = httpx.URL(address)
+    return url.raw_path.decode() if address.startswith("http") else address
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_subpath_flow_sign_in_navigate_sign_out(http):
+    """The whole browser journey under /triggarr through a prefix-stripping proxy, prefix exactly once."""
+    seen: list[str] = []
+
+    def visible(address: str) -> str:
+        browser = _browser_address(address)
+        seen.append(browser)
+        assert "/triggarr/triggarr" not in browser
+        return browser
+
+    with _server(http, root_path=_PREFIX) as srv, _client(srv) as client:
+        # 1. protected page without a session
+        resp = client.get("/settings", headers=_HTML)
+        assert resp.status_code == 302
+        assert visible(resp.headers["location"]) == f"{_PREFIX}/login?next={_PREFIX}/settings"
+        # 2. login page, forwarded as the proxy would
+        login = client.get(proxied_path(visible(resp.headers["location"]), _PREFIX))
+        assert login.status_code == 200
+        action = visible(_FORM_ACTION.search(login.text).group(1))
+        assert _path_of(action) == f"{_PREFIX}/login"
+        next_value = _NEXT_VALUE.search(login.text).group(1)
+        # 3. sign in
+        post = client.post(
+            proxied_path(action, _PREFIX),
+            data={"username": "admin", "password": _TEST_PASSWORD, "next": next_value},
+        )
+        assert post.status_code == 303
+        assert visible(post.headers["location"]) == f"{_PREFIX}/settings"
+        # 4. return to the page
+        page = client.get(proxied_path(post.headers["location"], _PREFIX))
+        assert page.status_code == 200
+        assert _SETTINGS_MARKER in page.text
+        # 5. navigate: dashboard link
+        hrefs = [visible(h) for h in re.findall(r'href="([^"]+)"', page.text) if h.startswith(("/", "http"))]
+        dashboard = next(h for h in hrefs if _path_of(h) in (_PREFIX, f"{_PREFIX}/"))
+        assert client.get(proxied_path(dashboard, _PREFIX)).status_code == 200
+        # 6. sign out
+        logout_action = next(
+            visible(a) for a in _FORM_ACTION.findall(page.text) if _path_of(visible(a)).endswith("/logout")
+        )
+        assert _path_of(logout_action) == f"{_PREFIX}/logout"
+        out = client.post(proxied_path(logout_action, _PREFIX))
+        assert out.status_code in (302, 303)
+        target = visible(out.headers["location"])
+        assert _path_of(target).startswith(f"{_PREFIX}/")
+        final = client.get(proxied_path(target, _PREFIX))
+        assert final.status_code == 200
+        assert _LOGIN_MARKER in final.text
+        # 7. protected again
+        again = client.get("/settings", headers=_HTML)
+        assert again.status_code == 302
+        assert visible(again.headers["location"]) == f"{_PREFIX}/login?next={_PREFIX}/settings"
 
 
 @pytest.mark.parametrize("http", PARSERS)
