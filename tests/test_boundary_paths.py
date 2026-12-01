@@ -1,0 +1,282 @@
+"""Which paths skip sign-in: the pinned public-route list and exempt-path matching.
+
+The public set is computed from the whole route table of the production-equivalent app
+(app-level routes, mounts and router routes), replayed as stubs behind the real
+AuthMiddleware so no real handler runs. A new public route or mount must be added to
+PUBLIC_ROUTES deliberately.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.applications import Starlette
+from starlette.responses import Response
+from starlette.routing import Mount, Route
+
+from tests.test_auth_hashing_async import _production_stack_app
+from tests.test_auth_middleware import _configured_auth
+from triggarr.web.middleware import AuthMiddleware
+from triggarr.web.routes import router
+
+Entry = tuple[str, str]
+
+PUBLIC_ROUTES = frozenset(
+    {
+        ("GET", "/health"),
+        ("GET", "/login"),
+        ("POST", "/login"),
+        ("GET", "/setup"),
+        ("POST", "/setup"),
+        ("GET", "/reset/request"),
+        ("GET", "/reset/confirm"),
+        ("POST", "/reset/request"),
+        ("POST", "/reset/confirm"),
+        ("MOUNT", "/static"),
+    }
+)
+
+_IGNORED_METHODS = {"HEAD", "OPTIONS"}
+
+
+def _walk(routes, prefix: str, entries: set[Entry]) -> None:
+    for route in routes:
+        if hasattr(route, "original_router") and hasattr(route, "include_context"):
+            # Newer FastAPI keeps an included router as one entry holding the router and its prefix.
+            _walk(route.original_router.routes, prefix + route.include_context.prefix, entries)
+        elif isinstance(route, Mount):
+            entries.add(("MOUNT", prefix + route.path))
+        elif isinstance(route, Route):
+            for method in route.methods or ():
+                if method not in _IGNORED_METHODS:
+                    entries.add((method, prefix + route.path))
+        else:
+            raise AssertionError(f"unclassified route type {type(route).__name__}: {route!r}")
+
+
+def inventory(app) -> frozenset[Entry]:
+    """Every (method, path) and mount of the app's whole route table, included routers flattened."""
+    entries: set[Entry] = set()
+    _walk(app.routes, "", entries)
+    return frozenset(entries)
+
+
+async def _stub(request):
+    return Response(status_code=204)
+
+
+def _shadow_app(entries: frozenset[Entry]) -> Starlette:
+    routes: list[Route] = []
+    for method, path in sorted(entries):
+        concrete = re.sub(r"\{[^}]*\}", "x", path)
+        if method == "MOUNT":
+            routes.append(Route(concrete, _stub, methods=["GET"]))
+            routes.append(Route(concrete + "/{rest:path}", _stub, methods=["GET"]))
+        else:
+            routes.append(Route(concrete, _stub, methods=[method]))
+    app = Starlette(routes=routes)
+    app.add_middleware(AuthMiddleware)
+    settings = MagicMock()
+    settings.auth = _configured_auth()
+    app.state.settings = settings
+    return app
+
+
+def _classify(app) -> tuple[frozenset[Entry], frozenset[Entry]]:
+    entries = inventory(app)
+    client = TestClient(_shadow_app(entries))
+    public: set[Entry] = set()
+    protected: set[Entry] = set()
+    for method, path in sorted(entries):
+        concrete = re.sub(r"\{[^}]*\}", "x", path)
+        response = client.get(concrete + "/probe.txt") if method == "MOUNT" else client.request(method, concrete)
+        if response.status_code == 204:
+            public.add((method, path))
+        elif response.status_code == 401:
+            protected.add((method, path))
+        else:
+            pytest.fail(f"{method} {path} -> unexpected status {response.status_code}")
+    return frozenset(public), frozenset(protected)
+
+
+def compute_public(app) -> frozenset[Entry]:
+    return _classify(app)[0]
+
+
+async def _asgi_stub(scope, receive, send):  # pragma: no cover - never called
+    raise AssertionError("stub ASGI app must not run")
+
+
+_NEW_PUBLIC_MESSAGE = (
+    "The set of routes reachable without signing in changed. A new public route or mount needs a "
+    "deliberate edit to PUBLIC_ROUTES (and a security review)."
+)
+
+
+def test_public_routes_are_pinned():
+    assert compute_public(_production_stack_app()) == PUBLIC_ROUTES, _NEW_PUBLIC_MESSAGE
+
+
+def test_public_routes_constant_has_ten_entries():
+    assert len(PUBLIC_ROUTES) == 10
+
+
+def test_inventory_is_whole_route_table():
+    entries = inventory(_production_stack_app())
+    router_entries = {
+        (m, r.path) for r in router.routes for m in (r.methods or ()) if m not in _IGNORED_METHODS
+    }
+    assert router_entries <= entries
+    assert ("MOUNT", "/static") in entries
+    assert ("GET", "/openapi.json") in entries
+    assert ("GET", "/docs") in entries
+    assert ("GET", "/openapi.json") not in router_entries
+    assert ("GET", "/docs") not in router_entries
+
+
+def test_protected_entries():
+    public, protected = _classify(_production_stack_app())
+    assert protected
+    assert public.isdisjoint(protected)
+    for entry in [
+        ("GET", "/"),
+        ("GET", "/settings"),
+        ("POST", "/logout"),
+        ("GET", "/openapi.json"),
+        ("GET", "/docs"),
+        ("GET", "/redoc"),
+    ]:
+        assert entry in protected, entry
+
+
+def test_main_registers_only_what_the_inventory_app_registers():
+    main_py = Path(__file__).resolve().parent.parent / "triggarr" / "__main__.py"
+    lines = [ln for ln in main_py.read_text().splitlines() if not ln.strip().startswith("#")]
+    code = "\n".join(lines)
+    note = "A route or mount registered in __main__ must also be registered in the inventory app this test uses."
+    assert code.count("FastAPI(") == 1, note
+    assert code.count("app.mount(") == 1, note
+    assert re.search(r'app\.mount\(\s*"/static"', code), note
+    assert code.count("app.include_router(") == 1, note
+    assert re.search(r"app\.include_router\(\s*router", code), note
+    for forbidden in (
+        "app.add_api_route(",
+        "app.add_route(",
+        "app.add_websocket_route(",
+        "app.websocket(",
+        "app.get(",
+        "app.post(",
+        "@app.",
+    ):
+        assert forbidden not in code, f"{forbidden} {note}"
+
+
+def test_negative_control_new_public_app_level_route():
+    app = _production_stack_app()
+
+    async def extra():
+        return {"ok": True}
+
+    app.add_api_route("/health/extra", extra, methods=["GET"])
+    assert compute_public(app) != PUBLIC_ROUTES
+    assert compute_public(app) - PUBLIC_ROUTES == {("GET", "/health/extra")}
+    assert PUBLIC_ROUTES - compute_public(app) == frozenset()
+
+
+def test_negative_control_new_public_mount():
+    app = _production_stack_app()
+    app.mount("/login/assets", _asgi_stub)
+    assert compute_public(app) != PUBLIC_ROUTES
+    assert compute_public(app) - PUBLIC_ROUTES == {("MOUNT", "/login/assets")}
+
+
+def test_negative_control_new_protected_route_leaves_public_set_unchanged():
+    app = _production_stack_app()
+
+    async def extra():
+        return {"ok": True}
+
+    app.add_api_route("/new-protected", extra, methods=["GET"])
+    public, protected = _classify(app)
+    assert public == PUBLIC_ROUTES
+    assert ("GET", "/new-protected") in protected
+
+
+# ---------------------------------------------------------------------------
+# Exempt-path matching probes (rows R2a, R2b)
+# ---------------------------------------------------------------------------
+
+
+def _catch_all_client(seen: list[str] | None = None) -> TestClient:
+    async def handler(request):
+        if seen is not None:
+            seen.append(request.scope["path"])
+        return Response(status_code=204)
+
+    app = Starlette(routes=[Route("/{full_path:path}", handler, methods=["GET", "POST"])])
+    app.add_middleware(AuthMiddleware)
+    settings = MagicMock()
+    settings.auth = _configured_auth()
+    app.state.settings = settings
+    return TestClient(app, follow_redirects=False)
+
+
+_R2B = "REPRODUCED R2b: exempt prefix matched with bare startswith, so look-alike paths skip sign-in"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        pytest.param("/loginx", marks=pytest.mark.xfail(strict=True, reason=_R2B)),
+        pytest.param("/login-admin", marks=pytest.mark.xfail(strict=True, reason=_R2B)),
+        pytest.param("/healthz", marks=pytest.mark.xfail(strict=True, reason=_R2B)),
+        pytest.param("/setup-x", marks=pytest.mark.xfail(strict=True, reason=_R2B)),
+        pytest.param("/staticx", marks=pytest.mark.xfail(strict=True, reason=_R2B)),
+        "/resetx",
+        "/settings",
+        "/",
+    ],
+)
+def test_look_alike_paths_are_gated(path):
+    assert _catch_all_client().get(path).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/login",
+        "/login/",
+        "/health",
+        "/setup",
+        "/static",
+        "/static/css/output.css",
+        "/reset",
+        "/reset/",
+        "/reset/request",
+        "/reset/confirm",
+    ],
+)
+def test_exempt_paths_stay_public(path):
+    assert _catch_all_client().get(path).status_code == 204
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/login/../settings", "/static/../settings", "//login", "/%6Cogin", "/login%2F..%2Fsettings"],
+)
+def test_path_probe_in_process_never_reaches_settings(path):
+    """In-process probe of an exempt-path trick.
+
+    The in-process client normalizes some of these before the app sees them; the authoritative
+    evidence is the raw-socket test in tests/test_boundary_realserver.py. Here we only assert that
+    no probe whose normalized target is /settings is let through.
+    """
+    seen: list[str] = []
+    response = _catch_all_client(seen).get(path)
+    assert response.status_code in (204, 401)
+    # Whatever got past the gate must not be the literal protected page path.
+    assert "/settings" not in seen
