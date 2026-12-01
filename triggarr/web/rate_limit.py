@@ -6,8 +6,9 @@ added between the allowance check and the reservation in ``reserve``, because
 that single uninterrupted step is what stops simultaneous attempts from all
 taking the last unit of allowance.
 
-The login form uses one instance now; Basic auth uses its own separate
-instance so the two counters never mix.
+The login form uses one instance now. Basic auth is not yet limited here; it
+gets its own separate instance in Phase 94 (RLIM-02) so the two counters never
+mix.
 """
 
 from __future__ import annotations
