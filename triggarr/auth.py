@@ -12,6 +12,7 @@ from typing import Any
 import bcrypt
 from anyio import CapacityLimiter, to_thread
 from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
+from loguru import logger
 
 COOKIE_MAX_AGE = 30 * 24 * 60 * 60  # 30 days in seconds
 HASH_CONCURRENCY_MAX = 2  # most bcrypt operations allowed to run at once
@@ -87,8 +88,34 @@ def _reset_hash_limiters() -> None:
     _hash_limiters.clear()
 
 
+def _report_detached_failure(task: asyncio.Future[Any]) -> None:
+    """Log a hashing failure whose request was cancelled before it could receive it.
+
+    Runs on the event loop as a done-callback. Only the exception type name is
+    logged: the message or traceback could carry a password or hash.
+
+    Args:
+        task: The finished inner task.
+    """
+    if task.cancelled():
+        return
+    exc = task.exception()
+    if exc is None:
+        return
+    logger.error("Password hashing worker failed after its request was cancelled: {}", type(exc).__name__)
+
+
+# The slot is released only by the inner task's done-callback, which runs only
+# after the worker thread has returned. Passing ``limiter=`` to ``run_sync`` is
+# avoided because it frees the slot as soon as the calling task is cancelled,
+# while the thread is still hashing.
 async def _run_bounded(fn: Callable[..., Any], *args: Any) -> Any:
     """Run ``fn(*args)`` in a worker thread while holding one hash slot.
+
+    The slot is taken before the thread starts and given back only when the
+    thread has finished, even if the caller is cancelled in between. A worker
+    error reaches the caller if it is still waiting; if the caller was cancelled
+    the error is logged once by type name only.
 
     Args:
         fn: Blocking function to run.
@@ -97,7 +124,26 @@ async def _run_bounded(fn: Callable[..., Any], *args: Any) -> Any:
     Returns:
         Whatever ``fn`` returns.
     """
-    return await to_thread.run_sync(fn, *args, limiter=_get_hash_limiter())
+    limiter = _get_hash_limiter()
+    token = object()
+    await limiter.acquire_on_behalf_of(token)
+    try:
+        inner = asyncio.ensure_future(to_thread.run_sync(fn, *args))
+    except BaseException:
+        limiter.release_on_behalf_of(token)
+        raise
+
+    def _release(done: asyncio.Future[Any]) -> None:
+        limiter.release_on_behalf_of(token)
+        if not done.cancelled():
+            done.exception()  # mark retrieved so asyncio does not warn
+
+    inner.add_done_callback(_release)
+    try:
+        return await asyncio.shield(inner)
+    except asyncio.CancelledError:
+        inner.add_done_callback(_report_detached_failure)
+        raise
 
 
 async def hash_password_async(plaintext: str) -> str:
