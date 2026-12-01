@@ -1,17 +1,17 @@
 ---
 gsd_state_version: 1.0
-milestone: v2.14
-milestone_name: Reliability
-status: "Awaiting next milestone: v2.14 Reliability closed 2026-12-01; v2.14.0 release PR #70 under review (not merged, not tagged)"
-stopped_at: "v2.14.0 release PR #70 open (branch release-v2.14.0): version bump, CHANGELOG, Dependabot #61, state.json startup-crash fix. Local rounds: last BM 0 critical/0 warning (info only), Codex complete 0 findings; Greptile P2 (archived roadmap links) fixed. Next: per-head reviews, owner acceptance, merge, tag"
-last_updated: "2026-12-01T02:26:08Z"
-last_activity: 2026-12-01 -- release PR #70 opened; Greptile P2 fixed
+milestone: v2.15
+milestone_name: Authentication Safety & Responsiveness
+status: "planning: v2.15 started, research then requirements"
+stopped_at: "Milestone v2.15 started 2026-11-30; PROJECT.md updated; research next, then REQUIREMENTS.md and roadmap (phases from 93)"
+last_updated: "2026-12-01T03:00:00Z"
+last_activity: 2026-12-01 -- milestone v2.15 started
 progress:
-  total_phases: 6
-  completed_phases: 6
-  total_plans: 26
-  completed_plans: 26
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -21,20 +21,18 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** between milestones. v2.14 Reliability closed 2026-12-01; next agreed milestone is Authentication Safety & Responsiveness (start with `/bm:new-milestone`)
+**Current focus:** v2.15 Authentication Safety & Responsiveness: research, then requirements and roadmap (phases from 93)
 
-> **Releases:** latest release v2.12.1 (2026-11-15, tag on `3cede40`, PR #60): security updates, the Refresh-counts and card-label fixes, lockfile-installed image dependencies. Production runs `main` at `80665224` since 2026-11-30 (PR #67; Phases 87-90 included); the compose service tracks the `:main` tag. The latest tagged release is still v2.12.1. v2.13 closed as a milestone on 2026-11-14; its work shipped to users in v2.12.1, there is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
+> **Releases:** latest release **v2.14.0** (published 2026-12-01, tag on `f94a3aa8`, PR #70): the v2.14 Reliability fixes, Dependabot #61 and the state.json startup-crash fixes. Production runs the `:main` image (owner decision 2026-11-15). Before that: v2.12.1 (2026-11-15, tag on `3cede40`, PR #60). There is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
 **Published-history note (2026-10-21):** before the first push, this unpushed branch's history was rewritten to remove private infrastructure and credential details from planning text and commit messages. Code, tests and config are byte-identical in every commit (checked commit by commit). Planning docs still cite pre-rewrite hashes; map them as follows: `b35470b` (sandbox build, revision label on `triggarr:phase81-b35470b66f`) → `69f5733`; `a2b8c1c` (full deep review) → `1915a7d`; `d14b71e` → `06519aa`; `9a1d423` (frozen deep-review commit) → `3e19e48`; `363060e` → `c2fb07a`; `b498475` → `91b7992`. The review and live evidence apply unchanged, because the code trees are identical.
 
 ## Current Position
 
-Phase: — (v2.14 complete; no phase active)
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone. v2.14 Reliability closed 2026-12-01: Phases 87-92 all merged (PRs #62-#65, #67, #68, #69; #66 was the libzstd1 CVE image fix), 26 plans, 24/24 requirements, milestone audit `tech_debt` with no blockers. Archives: [roadmap](milestones/v2.14-ROADMAP.md), [requirements](milestones/v2.14-REQUIREMENTS.md), [audit](milestones/v2.14-MILESTONE-AUDIT.md). No git tag: v2.14 is not a versioned release; the latest tag is still v2.12.1 and production runs `main`. Local planning commits (`abf62a2e`, `4ebd9d49`, `6b7a2d44`, `f088bc12` and the closeout commits) are held and ride with the next substantive push (no docs-only PRs).
-Last activity: 2026-12-01 -- v2.14 milestone closed and archived
-
-Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82-86 incl. 85.1), 65 plans, 31/31 requirements, audit `tech_debt` ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Its results shipped in v2.12.1.
+Status: Defining requirements
+Last activity: 2026-12-01 — Milestone v2.15 started
 
 ### v2.14 milestone shape (closed 2026-12-01; kept as the record)
 
