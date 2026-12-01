@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "executing: Phase 93 PR #72 open for review on 7b20317b (re-verified 15/15; merge held for Phase 94)"
-stopped_at: "Phase 93 re-verified on 5e02c9de (passed, 15/15), branch pushed, PR #72 opened ready for review on 7b20317b; next: CI, checkpoint record and owner acceptance on the PR head (merge held for Phase 94)"
-last_updated: "2026-12-01T18:05:00.000Z"
-last_activity: 2026-12-01 — Phase 93 re-verified on 5e02c9de (passed, 15/15) and PR #72 opened ready for review (merge held for Phase 94)
+status: "executing: Phase 93 PR #72 open for review on 7b20317b (merge held for Phase 94); Phase 94 context gathered"
+stopped_at: "Phase 94 context gathered on branch phase-94-auth-boundary-review (cut from the Phase 93 branch); next: /bm:plan-phase 94. PR #72 still needs CI, checkpoint record and owner acceptance on its head (merge held for Phase 94)"
+last_updated: "2026-12-01T19:30:00.000Z"
+last_activity: 2026-12-01 — Phase 94 context gathered (owner decisions D-04..D-07); PR #72 open for review (merge held for Phase 94)
 progress:
   total_phases: 3
   completed_phases: 0
@@ -31,8 +31,8 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 Phase: 93 (password-hashing-off-event-loop) — EXECUTED, REVIEWED, RE-VERIFIED; PR #72 OPEN FOR REVIEW
 Plan: 5 of 5 executed
-Status: executing: Phase 93 PR #72 open for review on 7b20317b (re-verified 15/15; merge held for Phase 94)
-Last activity: 2026-12-01 — Phase 93 re-verified (passed, 15/15) and PR #72 opened ready for review (merge held for Phase 94)
+Status: executing: Phase 93 PR #72 open for review on 7b20317b (merge held for Phase 94); Phase 94 context gathered
+Last activity: 2026-12-01 — Phase 94 context gathered (D-04..D-07) on branch phase-94-auth-boundary-review; PR #72 open for review (merge held for Phase 94)
 
 ### v2.15 milestone shape
 
@@ -198,9 +198,9 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 
 ## Session Continuity
 
-Last session: 2026-12-01T03:16:52Z
-Stopped at: Phase 93 context gathered; next /bm:plan-phase 93
-Resume file: .planning/phases/93-password-hashing-off-the-event-loop/93-CONTEXT.md
+Last session: 2026-12-01T19:30:00Z
+Stopped at: Phase 94 context gathered; next /bm:plan-phase 94
+Resume file: .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-CONTEXT.md
 
 ## Operator Next Steps
 
