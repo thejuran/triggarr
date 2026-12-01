@@ -14,6 +14,7 @@ carries no marker.
 
 from __future__ import annotations
 
+import re
 import socket
 import time
 
@@ -21,7 +22,10 @@ import httpx
 import pytest
 
 from tests.realserver import RealServer, build_production_app, proxied_path, raw_request
-from tests.test_auth_routes import _configured_auth
+from tests.test_auth_routes import _TEST_PASSWORD, _TEST_SESSION_SECRET, _configured_auth
+from triggarr.auth import sign_session
+from triggarr.models.config import AuthConfig
+from triggarr.web import routes
 
 PARSERS = ("h11", "httptools")
 
@@ -111,3 +115,259 @@ def test_proxied_path_refuses_bad_addresses(url):
     with pytest.raises(AssertionError):
         proxied_path(url, "/triggarr")
 
+
+
+# ---------------------------------------------------------------------------
+# Helpers for the characterization groups
+# ---------------------------------------------------------------------------
+
+_HTML = {"Accept": "text/html"}
+_PREFIX = "/triggarr"
+_SETTINGS_MARKER = "<h1 class=\"text-2xl font-bold mb-6\">Settings</h1>"
+_LOGIN_MARKER = "Sign In"
+
+
+def _server(http, *, auth=None, **kwargs):
+    return RealServer(build_production_app(auth if auth is not None else _configured_auth()), http=http, **kwargs)
+
+
+def _client(srv):
+    return httpx.Client(base_url=srv.base_url, follow_redirects=False)
+
+
+def _wrong_login(client, headers=None):
+    """POST /login with a wrong username (no bcrypt runs)."""
+    return client.post("/login", data={"username": "nobody", "password": "x"}, headers=headers or {})
+
+
+def _session_cookie():
+    return sign_session("admin", _TEST_SESSION_SECRET)
+
+
+# ---------------------------------------------------------------------------
+# Group A: sub-path deployment (R3). Server root_path=/triggarr, prefix-stripping proxy.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("http", PARSERS)
+@pytest.mark.parametrize("path", ["/health", "/login", "/static/css/output.css", "/reset/request"])
+@pytest.mark.xfail(strict=True, reason="REPRODUCED R3: public pages answer 401 under a path prefix")
+def test_subpath_public_pages_reachable(http, path):
+    """R3: public pages answer 200 when the app runs under a path prefix."""
+    with _server(http, root_path=_PREFIX) as srv, _client(srv) as client:
+        assert client.get(path).status_code == 200
+
+
+@pytest.mark.parametrize("http", PARSERS)
+@pytest.mark.xfail(strict=True, reason="REPRODUCED R3: setup and the needs-setup redirect are not prefix-aware")
+def test_subpath_setup_reachable_and_redirects_prefixed(http):
+    """R3: needs-setup app serves /setup and redirects other pages to the prefixed /setup."""
+    with _server(http, auth=AuthConfig(), root_path=_PREFIX) as srv, _client(srv) as client:
+        assert client.get("/setup").status_code == 200
+        resp = client.get("/settings", headers=_HTML)
+        assert resp.status_code == 302
+        assert resp.headers["location"] == f"{_PREFIX}/setup"
+
+
+@pytest.mark.parametrize("http", PARSERS)
+@pytest.mark.xfail(strict=True, reason="REPRODUCED R3: sign-in redirect Location lacks the prefix")
+def test_subpath_unauthenticated_redirect_prefixed(http):
+    """R3: unauthenticated browser request is sent to the prefixed login with a prefixed next."""
+    with _server(http, root_path=_PREFIX) as srv, _client(srv) as client:
+        resp = client.get("/settings", headers=_HTML)
+        assert resp.status_code == 302
+        assert resp.headers["location"] == f"{_PREFIX}/login?next={_PREFIX}/settings"
+        assert client.get("/settings").status_code == 401
+
+
+@pytest.mark.parametrize("http", PARSERS)
+@pytest.mark.xfail(strict=True, reason="REPRODUCED R3: sign-in is unreachable under a path prefix")
+def test_subpath_login_redirects_stay_in_app(http):
+    """R3: sign-in redirects to the prefixed next target, and keeps an outside target inside the app."""
+    with _server(http, root_path=_PREFIX) as srv, _client(srv) as client:
+        data = {"username": "admin", "password": _TEST_PASSWORD, "next": f"{_PREFIX}/settings"}
+        resp = client.post("/login", data=data)
+        assert resp.status_code == 303
+        assert resp.headers["location"] == f"{_PREFIX}/settings"
+    with _server(http, root_path=_PREFIX) as srv, _client(srv) as client:
+        data = {"username": "admin", "password": _TEST_PASSWORD, "next": "/elsewhere"}
+        resp = client.post("/login", data=data)
+        assert resp.status_code == 303
+        assert httpx.URL(resp.headers["location"]).path == f"{_PREFIX}/"
+
+
+_BARE_ROOT_ABSOLUTE = re.compile(r'(action|href|src|hx-[a-z-]+)="/(?!triggarr/)')
+
+
+@pytest.mark.parametrize("http", PARSERS)
+@pytest.mark.parametrize(
+    "url",
+    [
+        pytest.param(
+            "/reset/request",
+            marks=pytest.mark.xfail(
+                strict=True, reason="REPRODUCED R3: reset page is refused under a path prefix (not exempt)"
+            ),
+        ),
+        "/settings",
+    ],
+)
+def test_subpath_rendered_links_carry_prefix(http, url):
+    """R3: rendered pages contain no root-absolute attribute value that lacks the prefix."""
+    with _server(http, root_path=_PREFIX) as srv, _client(srv) as client:
+        client.cookies.set("triggarr_session", _session_cookie())
+        resp = client.get(url)
+        assert resp.status_code == 200
+        assert _BARE_ROOT_ABSOLUTE.search(resp.text) is None
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_subpath_unstripped_prefix_observation(http):
+    """Evidence for the Phase 95 COMPAT-03 sub-path row: GET /triggarr/health with the prefix NOT stripped.
+
+    Observed: 401. uvicorn prepends the prefix again, so the app sees /triggarr/triggarr/health,
+    which is not an exempt path and is refused by the sign-in gate.
+    """
+    with _server(http, root_path=_PREFIX) as srv, _client(srv) as client:
+        assert client.get("/triggarr/health").status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# Group B: client address (R4a, R4b) and trusted proxy (R7)
+# ---------------------------------------------------------------------------
+
+_TRUSTED = "127.0.0.1"
+_UNTRUSTED = "10.255.255.1"
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_client_addr_trusted_proxy_uses_forwarded_address(http):
+    """R4b (supported case): a trusted peer's X-Forwarded-For becomes the limiter key."""
+    with _server(http, forwarded_allow_ips=_TRUSTED) as srv, _client(srv) as client:
+        _wrong_login(client, {"X-Forwarded-For": "203.0.113.7"})
+        _wrong_login(client, {"X-Forwarded-For": "198.51.100.9"})
+        assert set(routes._login_failures) == {"203.0.113.7", "198.51.100.9"}
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_client_addr_untrusted_proxy_shares_one_bucket(http):
+    """R4a: behind a proxy that is not trusted, every user is counted under the proxy's address."""
+    with _server(http, forwarded_allow_ips=_UNTRUSTED) as srv, _client(srv) as client:
+        _wrong_login(client, {"X-Forwarded-For": "203.0.113.7"})
+        _wrong_login(client, {"X-Forwarded-For": "198.51.100.9"})
+        assert set(routes._login_failures) == {"127.0.0.1"}
+        assert len(routes._login_failures["127.0.0.1"]) == 2
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_client_addr_trust_everything_allows_spoofed_keys(http):
+    """R4b: with trust set to '*', invented forwarded addresses each create their own limiter key."""
+    with _server(http, forwarded_allow_ips="*") as srv, _client(srv) as client:
+        for addr in ("203.0.113.1", "203.0.113.2", "203.0.113.3"):
+            _wrong_login(client, {"X-Forwarded-For": addr})
+        assert len(routes._login_failures) == 3
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_client_addr_forwarded_host_does_not_change_origin_check(http):
+    """R7: X-Forwarded-Host from a trusted peer does not make a foreign Origin acceptable."""
+    with _server(http, forwarded_allow_ips=_TRUSTED) as srv, _client(srv) as client:
+        resp = _wrong_login(client, {"Origin": "http://evil.example", "X-Forwarded-Host": "evil.example"})
+        assert resp.status_code == 403
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_client_addr_trusted_proxy_browser_post_not_blocked(http):
+    """R7: a browser POST through a trusted proxy with matching Origin and Host is not a false 403."""
+    with _server(http, forwarded_allow_ips=_TRUSTED) as srv, _client(srv) as client:
+        resp = _wrong_login(
+            client, {"Origin": "https://example.com", "Host": "example.com", "X-Forwarded-Proto": "https"}
+        )
+        assert resp.status_code != 403
+
+
+# ---------------------------------------------------------------------------
+# Group C: Secure flag through the proxy (R5)
+# ---------------------------------------------------------------------------
+
+
+def _signin(client, headers=None):
+    return client.post("/login", data={"username": "admin", "password": _TEST_PASSWORD}, headers=headers or {})
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_secure_flag_behind_trusted_proxy(http):
+    """R5: sign-in via a trusted proxy reporting https sets Secure, HttpOnly, SameSite=lax, Path=/."""
+    with _server(http, forwarded_allow_ips=_TRUSTED) as srv, _client(srv) as client:
+        resp = _signin(client, {"X-Forwarded-Proto": "https"})
+        assert resp.status_code == 303
+        cookie = next(v for k, v in resp.headers.multi_items() if k == "set-cookie" and "triggarr_session" in v)
+        attrs = {part.strip().lower() for part in cookie.split(";")[1:]}
+        assert {"secure", "httponly", "samesite=lax", "path=/"} <= attrs
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_secure_flag_absent_from_untrusted_peer(http):
+    """R5: the same request from an untrusted peer gets no Secure attribute."""
+    with _server(http, forwarded_allow_ips=_UNTRUSTED) as srv, _client(srv) as client:
+        resp = _signin(client, {"X-Forwarded-Proto": "https"})
+        cookie = next(v for k, v in resp.headers.multi_items() if k == "set-cookie" and "triggarr_session" in v)
+        assert "secure" not in {part.strip().lower() for part in cookie.split(";")[1:]}
+
+
+# ---------------------------------------------------------------------------
+# Group D: path probes over a raw socket (R2a)
+# ---------------------------------------------------------------------------
+
+_BYPASS_PROBES = [
+    "/login/../settings",
+    "/static/../settings",
+    "/static/%2e%2e/settings",
+    "/health%2f..%2fsettings",
+    "/setup/../settings",
+    "//settings",
+]
+
+
+@pytest.mark.parametrize("http", PARSERS)
+@pytest.mark.parametrize("target", _BYPASS_PROBES)
+def test_path_probe_exempt_prefix_does_not_reach_settings(http, target):
+    """R2a: no dot-segment, encoded or doubled-slash probe reaches the settings page without a session."""
+    with _server(http) as srv:
+        resp = raw_request(srv.port, "GET", target)
+        assert resp.status in (302, 401, 404)
+        assert _SETTINGS_MARKER not in resp.body.decode("utf-8", "replace")
+
+
+@pytest.mark.parametrize("http", PARSERS)
+@pytest.mark.parametrize(("target", "expected"), [("//login", 401), ("//health", 401)])
+def test_path_probe_doubled_slash_observation(http, target, expected):
+    """R2a observation: status for a doubled-slash form of an exempt path (observed: 401 for both)."""
+    with _server(http) as srv:
+        assert raw_request(srv.port, "GET", target).status == expected
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_path_probe_encoded_letter_resolves_to_login(http):
+    """R2a: /%6Cogin is unquoted by uvicorn and serves the login page."""
+    with _server(http) as srv:
+        resp = raw_request(srv.port, "GET", "/%6Cogin")
+        assert resp.status == 200
+        assert _LOGIN_MARKER in resp.body.decode("utf-8", "replace")
+
+
+# ---------------------------------------------------------------------------
+# Group E: slash redirect (R11)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_slash_redirect_location_is_absolute_from_host(http):
+    """R11: /login/ redirects with an absolute Location built from the request Host.
+
+    Recorded for the Phase 95 COMPAT-03 nginx-with-Host-rewriting check; not changed in Phase 94.
+    """
+    with _server(http) as srv, _client(srv) as client:
+        resp = client.get("/login/")
+        assert resp.status_code == 307
+        assert resp.headers["location"] == f"{srv.base_url}/login"
