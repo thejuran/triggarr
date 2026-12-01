@@ -19,6 +19,12 @@ from triggarr.web.routes import _reset_rate_limiter
 # non-zero (D-12: no silent skip).
 collect_ignore: list[str] = [] if os.environ.get("TRIGGARR_E2E_IMAGE") else ["e2e"]
 
+# The three-engine suite under tests/browser_boundary runs only through the evidence runner (the
+# browser-boundary CI job, `python -m tests.browser_boundary.run_engines`) or with TRIGGARR_BROWSER_BOUNDARY
+# set. Otherwise it is excluded from collection rather than skipped, so it can never look like a pass (D-06).
+if not os.environ.get("TRIGGARR_BROWSER_BOUNDARY"):
+    collect_ignore.append("browser_boundary")
+
 
 @pytest.fixture(autouse=True)
 def _reset_disabled_warned():
