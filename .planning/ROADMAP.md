@@ -347,7 +347,7 @@ Plans:
 
 **Wave 9** *(blocked on Wave 8 completion)*
 
-- [ ] 94-11-PLAN.md — owner decides any item a fix plan had to escalate: fix now or backlog (no pause if nothing was escalated)
+- [x] 94-11-PLAN.md — owner decides any item a fix plan had to escalate: fix now or backlog (no pause if nothing was escalated)
 
 **Wave 10** *(blocked on Wave 9 completion)*
 
