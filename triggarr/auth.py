@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
+import os
 import secrets
+import weakref
+from collections.abc import Callable
+from typing import Any
 
 import bcrypt
+from anyio import CapacityLimiter, to_thread
 from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
 
 COOKIE_MAX_AGE = 30 * 24 * 60 * 60  # 30 days in seconds
+HASH_CONCURRENCY_MAX = 2  # most bcrypt operations allowed to run at once
 
 
 def hash_password(plaintext: str) -> str:
@@ -47,6 +54,78 @@ def verify_password(plaintext: str, hashed: str) -> bool:
         return bcrypt.checkpw(raw, hashed.encode())
     except (ValueError, TypeError):
         return False
+
+
+def _hash_concurrency() -> int:
+    """Return how many bcrypt operations may run at once on this host.
+
+    Returns:
+        ``HASH_CONCURRENCY_MAX``, or 1 when the host reports a single core or none.
+    """
+    return max(1, min(HASH_CONCURRENCY_MAX, os.cpu_count() or 1))
+
+
+_hash_limiters: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, CapacityLimiter] = weakref.WeakKeyDictionary()
+
+
+def _get_hash_limiter() -> CapacityLimiter:
+    """Return the slot limiter for the running event loop, creating it on first use.
+
+    Returns:
+        The loop's limiter, sized by ``_hash_concurrency()``.
+    """
+    loop = asyncio.get_running_loop()
+    limiter = _hash_limiters.get(loop)
+    if limiter is None:
+        limiter = CapacityLimiter(_hash_concurrency())
+        _hash_limiters[loop] = limiter
+    return limiter
+
+
+def _reset_hash_limiters() -> None:
+    """Forget all per-loop limiters. Test helper for tests that patch ``os.cpu_count``."""
+    _hash_limiters.clear()
+
+
+async def _run_bounded(fn: Callable[..., Any], *args: Any) -> Any:
+    """Run ``fn(*args)`` in a worker thread while holding one hash slot.
+
+    Args:
+        fn: Blocking function to run.
+        *args: Positional arguments for ``fn``.
+
+    Returns:
+        Whatever ``fn`` returns.
+    """
+    return await to_thread.run_sync(fn, *args, limiter=_get_hash_limiter())
+
+
+async def hash_password_async(plaintext: str) -> str:
+    """Hash a password with bcrypt off the event loop.
+
+    Args:
+        plaintext: The password to hash.
+
+    Returns:
+        Bcrypt hash string suitable for storage.
+
+    Raises:
+        ValueError: If password exceeds 72 bytes (bcrypt limit).
+    """
+    return await _run_bounded(hash_password, plaintext)
+
+
+async def verify_password_async(plaintext: str, hashed: str) -> bool:
+    """Verify a password against a bcrypt hash off the event loop.
+
+    Args:
+        plaintext: The password to verify.
+        hashed: The stored bcrypt hash.
+
+    Returns:
+        True if the password matches, False for mismatches or invalid inputs.
+    """
+    return await _run_bounded(verify_password, plaintext, hashed)
 
 
 def generate_api_key() -> str:

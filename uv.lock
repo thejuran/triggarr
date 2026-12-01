@@ -1145,6 +1145,7 @@ source = { editable = "." }
 dependencies = [
     { name = "aiofiles" },
     { name = "aiosqlite" },
+    { name = "anyio" },
     { name = "apscheduler" },
     { name = "bcrypt" },
     { name = "fastapi" },
@@ -1175,6 +1176,7 @@ dev = [
 requires-dist = [
     { name = "aiofiles" },
     { name = "aiosqlite" },
+    { name = "anyio", specifier = ">=4.15" },
     { name = "apscheduler", specifier = ">=3.11,<4" },
     { name = "bcrypt" },
     { name = "fastapi", specifier = ">=0.136.3" },

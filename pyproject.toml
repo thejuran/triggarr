@@ -8,6 +8,7 @@ version = "2.14.0"
 description = "Automated search triggering for Radarr and Sonarr"
 requires-python = ">=3.11"
 dependencies = [
+    "anyio>=4.15",
     "pydantic-settings[toml]",
     "httpx",
     "loguru",
