@@ -2,12 +2,12 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "planning: v2.15 started, research then requirements"
-stopped_at: "Milestone v2.15 started 2026-11-30; PROJECT.md updated; research next, then REQUIREMENTS.md and roadmap (phases from 93)"
-last_updated: "2026-12-01T03:00:00Z"
-last_activity: 2026-12-01 -- milestone v2.15 started
+status: "planning: v2.15 roadmap created (Phases 93-95), Phase 93 not started"
+stopped_at: "v2.15 roadmap created; next /bm:discuss-phase 93 or /bm:plan-phase 93"
+last_updated: "2026-12-01T03:20:00Z"
+last_activity: 2026-12-01 -- v2.15 roadmap created (Phases 93-95)
 progress:
-  total_phases: 0
+  total_phases: 3
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** v2.15 Authentication Safety & Responsiveness: research, then requirements and roadmap (phases from 93)
+**Current focus:** v2.15 Authentication Safety & Responsiveness: roadmap created (Phases 93-95); Phase 93 discussion or planning next
 
 > **Releases:** latest release **v2.14.0** (published 2026-12-01, tag on `f94a3aa8`, PR #70): the v2.14 Reliability fixes, Dependabot #61 and the state.json startup-crash fixes. Production runs the `:main` image (owner decision 2026-11-15). Before that: v2.12.1 (2026-11-15, tag on `3cede40`, PR #60). There is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
@@ -29,10 +29,27 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 93 (password-hashing-off-event-loop) — NOT STARTED
 Plan: —
-Status: Defining requirements
-Last activity: 2026-12-01 — Milestone v2.15 started
+Status: planning: v2.15 roadmap created (Phases 93-95), Phase 93 not started
+Last activity: 2026-12-01 — v2.15 roadmap created
+
+### v2.15 milestone shape
+
+Three phases (owner-approved split) derived from this milestone's 15 requirements (HASH, RLIM, BNDRY, COMPAT), continuing phase numbering from v2.14's Phase 92 (starts at 93, not reset to 1). Order follows `.planning/research/SUMMARY.md` (2026-11-30): the offload first, with the login limiter's reservation rules in the same phase because the offload is what opens the race; the boundary review second, reproduce before fix; compatibility last on the final code and a built image. Flat phase layout (`.planning/phases/<N>-<slug>/`); no phase directories created at roadmap time.
+
+| Phase | Goal | Requirements | Depends on |
+|-------|------|--------------|------------|
+| 93 — Password Hashing Off the Event Loop | Checking or hashing a password no longer stalls other requests or scheduled searches; sign-in results unchanged; the login form's limit holds under simultaneous guesses | HASH-01..03, RLIM-01 | — (first phase) |
+| 94 — Auth-Boundary Review, Reproduce Then Fix | Every boundary item has a tested verdict; reproduced defects are fixed; Basic-auth limit, wrong-username counting and cross-site rejection are in place (owner decisions D-01..D-03) | BNDRY-01..05, RLIM-02..03 | Phase 93 (async password check and reservation helper) |
+| 95 — Compatibility Verification | Browser, API-key, Basic and reverse-proxy access proven on the built image; production checked live after merge | COMPAT-01..04 | Phases 93-94 (final code, built image); COMPAT-04 after merge |
+
+**Key v2.15 Phasing Rationale**
+
+- RLIM-01 sits in Phase 93, not with the other rate-limit requirements, because moving the hash off the event loop is what makes simultaneous guesses able to slip past the limit; shipping one without the other would weaken the limit.
+- RLIM-02 and RLIM-03 sit in Phase 94 because they change what clients see (a new Basic-auth limit, wrong usernames counted), while Phase 93 keeps sign-in results unchanged. They reuse the reservation helper built in Phase 93.
+- Phase 94 is planned as a reproduce plan (verdict table, no production edits) followed by a fix plan for reproduced items only. BNDRY-02, RLIM-02 and RLIM-03 are built regardless of verdicts, as owner decisions D-03, D-01 and D-02.
+- Phase 95 is last because it needs the final code and a built image; COMPAT-04 (the live production check) can only run after merge.
 
 ### v2.14 milestone shape (closed 2026-12-01; kept as the record)
 
@@ -117,6 +134,8 @@ v2.13 roadmap created 2026-10-21 from the owner-confirmed review blueprint (`doc
 
 v2.14 roadmap created 2026-11-15 from the owner-confirmed scope in PROJECT.md and the build order recommended in `.planning/research/SUMMARY.md` (2026-11-15). 24 requirements across 6 phases (87-92, continuing from v2.13's Phase 86 — not reset to 1). 100% coverage, no orphans, no double-mapping. LIFE and DELIV each kept in one phase per the roadmapping instruction; RMINST sequenced after CONSIST for the shared instance-removal route; the built-image smoke-test phase (92) depends on all five fix phases. Flat phase layout (`.planning/phases/<N>-<slug>/`) per the v2.7+ convention; no phase directories created yet.
 
+v2.15 roadmap created 2026-11-30 from the owner-confirmed scope and product decisions D-01..D-04 in REQUIREMENTS.md and the research in `.planning/research/SUMMARY.md` (2026-11-30). 15 requirements across 3 phases (93-95, continuing from Phase 92). 100% coverage. Owner-approved split: 93 hashing offload with reservation-based limiter (the offload creates the race), 94 boundary review as reproduce-then-fix, 95 compatibility on the built image plus a live check after merge. Empty 999.4/999.10 backlog dirs removed (folded into this milestone).
+
 ### Cross-cutting thread
 
 For v2.13: Phase 83 is the shared substrate for Phase 86 (the paired review workflow Pilot exercises); Phase 82 is the shared substrate Phase 85 extends (CI baseline → follow-on CI improvements). Phase 84 (PLANCHK) is deliberately cross-cutting to nothing — it is isolated by owner instruction and touches no other v2.13 phase's deliverables.
@@ -130,9 +149,9 @@ For v2.14: Phase 87 is the shared substrate for Phase 90 (both touch the instanc
 
 ### Future Milestones
 
-Organized 2026-10-18 following SeedSyncarr's structure; CI & Review Workflow became the active milestone (v2.13) on 2026-10-21. Reliability became the active milestone (v2.14) on 2026-11-15. ROADMAP.md defines the further future milestones; release versions and phase numbers will be assigned during their planning.
+Organized 2026-10-18 following SeedSyncarr's structure; CI & Review Workflow became the active milestone (v2.13) on 2026-10-21. Reliability became the active milestone (v2.14) on 2026-11-15. Authentication Safety & Responsiveness became the active milestone (v2.15) on 2026-11-30. ROADMAP.md defines the further future milestones; release versions and phase numbers will be assigned during their planning.
 
-1. **Authentication Safety & Responsiveness:** bcrypt offloading (999.4), evidence-backed auth-boundary review (999.10), and compatibility checks for changed paths.
+1. **UI Redesign:** clearer status and actions on every screen and a phone layout, per the mockups in `docs/design/ui-redesign`.
 
 Routine maintenance and the after-v2.12 owner-confirmed review-workflow proposal are in [maintenance](backlog/MAINTENANCE.md). [Earlier backlog and closed decisions](backlog/archive/2026-10-18/README.md) are archived rather than carried forward as pending tasks.
 
@@ -178,13 +197,13 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 
 ## Session Continuity
 
-Last session: 2026-11-30T04:44:51.302Z
-Stopped at: v2.14 milestone closed and archived 2026-12-01; awaiting the release decision and the next milestone
+Last session: 2026-12-01T03:09:00Z
+Stopped at: v2.15 roadmap created; next /bm:discuss-phase 93 or /bm:plan-phase 93
 Resume file: none
 
 ## Operator Next Steps
 
-- v2.14.0 release (owner approved 2026-11-30, incl. Dependabot #61): PR #70 open on `release-v2.14.0`; review record in `.planning/phases/92-built-image-recovery-demonstration/92-RELEASE-v2.14.0-REVIEW-EVIDENCE.md` and per-head PR comments. Next: owner acceptance of the current head, merge on the owner's instruction, then tag `v2.14.0` on the main merge commit after main CI passes; close Dependabot #61 if it does not close itself
-- Start the next milestone with `/bm:new-milestone` (Authentication Safety & Responsiveness: 999.4 bcrypt offload, 999.10 auth-boundary review)
+- v2.15: roadmap created (Phases 93-95). Next: `/bm:discuss-phase 93` or `/bm:plan-phase 93` (Password Hashing Off the Event Loop)
+- v2.14.0 released 2026-12-01 (PR #70 merged as `f94a3aa8`, tag `v2.14.0`). Post-release closeout (STATE release record, held 92 review evidence, backlog IN-05) rides with the Phase 93 PR
 - Push the held planning commits on `phase-92-built-image-recovery-demonstration` (and the held `planning/post-v2.12.1` branch) with the next substantive PR, not on their own. Production compose tracks `:main`; whether the NAS has been recreated on the `98bed220` image has not been checked
 - `.planning/` is excluded locally (`.git/info/exclude`): tracked planning files are carried by Git, new ones need `git add -f`

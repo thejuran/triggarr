@@ -115,11 +115,27 @@ Which phases cover which requirements. Filled during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| HASH-01 | Phase 93 | Pending |
+| HASH-02 | Phase 93 | Pending |
+| HASH-03 | Phase 93 | Pending |
+| RLIM-01 | Phase 93 | Pending |
+| RLIM-02 | Phase 94 | Pending |
+| RLIM-03 | Phase 94 | Pending |
+| BNDRY-01 | Phase 94 | Pending |
+| BNDRY-02 | Phase 94 | Pending |
+| BNDRY-03 | Phase 94 | Pending |
+| BNDRY-04 | Phase 94 | Pending |
+| BNDRY-05 | Phase 94 | Pending |
+| COMPAT-01 | Phase 95 | Pending |
+| COMPAT-02 | Phase 95 | Pending |
+| COMPAT-03 | Phase 95 | Pending |
+| COMPAT-04 | Phase 95 | Pending |
 
 **Coverage:**
 - v1 requirements: 15 total
-- Mapped to phases: 0 (pending roadmap)
+- Mapped to phases: 15
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-11-30*
-*Last updated: 2026-11-30 after owner clarifications (HASH-03 slot lifetime, RLIM reservation rules, D-04 deployment fact) and scoping COMPAT-03/04 to all users*
+*Last updated: 2026-12-01 after roadmap creation (traceability filled, Phases 93-95); before that 2026-11-30 after owner clarifications (HASH-03 slot lifetime, RLIM reservation rules, D-04 deployment fact) and scoping COMPAT-03/04 to all users*
