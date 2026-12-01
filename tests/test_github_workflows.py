@@ -628,3 +628,51 @@ def test_ci_ready_if_is_always() -> None:
     """ci-ready keeps its if: always() so the aggregate gate still evaluates even if an upstream job fails."""
     job = _ci_workflow()["jobs"]["ci-ready"]
     assert job["if"] == "always()"
+
+
+def _browser_boundary_job() -> dict:
+    return _ci_workflow()["jobs"]["browser-boundary"]
+
+
+def test_browser_boundary_job_is_a_plain_required_job() -> None:
+    """browser-boundary has no if:, a bounded timeout, no continue-on-error and is required by ci-ready."""
+    job = _browser_boundary_job()
+    assert "if" not in job
+    assert job["timeout-minutes"] <= 20
+    assert "continue-on-error" not in job
+    assert "browser-boundary" in _ci_workflow()["jobs"]["ci-ready"]["needs"]
+
+
+def test_browser_boundary_runs_the_evidence_runner_exactly_once() -> None:
+    """One step runs the evidence runner with --install-with-deps and --junitxml; nothing else runs tests."""
+    steps = _browser_boundary_job()["steps"]
+    runner_steps = [s for s in steps if "tests.browser_boundary.run_engines" in str(s.get("run", ""))]
+    assert len(runner_steps) == 1
+    run = runner_steps[0]["run"]
+    assert "--install-with-deps" in run
+    assert "--junitxml" in run
+    assert not [s for s in steps if "pytest" in str(s.get("run", ""))]
+
+
+def test_browser_boundary_job_cannot_weaken_or_leak_evidence() -> None:
+    """No smoke mode, no subset switch, no outside fallback record, no retry-to-green, no artifact upload."""
+    job_text = repr(_browser_boundary_job())
+    for forbidden in (
+        "--smoke",
+        "TRIGGARR_BROWSER_BOUNDARY_ALLOW_SUBSET",
+        "ENGINES_WITHOUT_CI_EVIDENCE",
+        "continue-on-error",
+        "|| true",
+    ):
+        assert forbidden not in job_text, forbidden
+    assert not [
+        s for s in _browser_boundary_job()["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact")
+    ]
+
+
+def test_browser_e2e_install_step_was_not_widened() -> None:
+    """The existing browser-e2e job still installs Chromium only (D-06: the new job is added, not substituted)."""
+    steps = _ci_workflow()["jobs"]["browser-e2e"]["steps"]
+    assert [
+        s for s in steps if str(s.get("run", "")).strip() == "uv run --no-sync playwright install --with-deps chromium"
+    ]
