@@ -105,7 +105,7 @@ if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         return Response("Forbidden", status_code=403)
 return await call_next(request)
 ```
-Insert the `Sec-Fetch-Site: cross-site` check before this block (value `.strip().lower() == "cross-site"` returns `Response("Forbidden", status_code=403)`), then replace the raw `netloc` comparison with a normalized compare helper (RESEARCH Pattern 5: `urlsplit`, lowercase host, effective port from default for the Origin's scheme, scheme not compared, `ValueError` from `.port` rejects). The scheme-agnostic behavior is pinned by `tests/test_middleware.py::test_post_scheme_mismatch_is_allowed` ("Do NOT change"); keep it green.
+Insert the `Sec-Fetch-Site: cross-site` check before this block (value `.strip().lower() == "cross-site"` returns `Response("Forbidden", status_code=403)`), then replace the raw `netloc` comparison with a normalized compare helper (RESEARCH Pattern 5: `urlsplit`, lowercase host, effective port from default for the Origin's scheme, scheme not compared, `ValueError` from `.port` rejects). The scheme-agnostic behavior is pinned by `tests/test_middleware.py::test_post_scheme_mismatch_is_allowed` ("Do NOT change"); keep it green. This is now also owner decision OD-1 (2026-12-01): the scheme is deliberately not compared, recorded as a deviation from BNDRY-03's wording.
 
 **Warning throttle analog** (D-07), `AuthMiddleware` lines 96-98 and 135-143:
 ```python
@@ -129,7 +129,7 @@ path = request.url.path
 if path == "/reset" or path.startswith("/reset/") or any(path.startswith(prefix) for prefix in EXEMPT_PREFIXES):
     return await call_next(request)
 ```
-Extend to exact-or-`prefix/` for all five, and use `starlette.routing.get_route_path(request.scope)` instead of `request.url.path` so `ROOT_PATH` is stripped. Redirect literals to fix: `"/setup"` (lines 147, 149) and `f"/login?next={next_url}"` (line 164). Use `request.url_for("login_page")` / `request.url_for("setup_get")`, and keep `next` as the full prefixed path.
+Extend to exact-or-`prefix/` for all five, and use `starlette.routing.get_route_path(request.scope)` instead of `request.url.path` so `ROOT_PATH` is stripped. Redirect literals to fix: `"/setup"` (lines 147, 149) and `f"/login?next={next_url}"` (line 164). Build both redirects as relative paths from the scope's `root_path` (plan 94-09's decision: a proxy that rewrites the Host header must not be able to make a redirect point at the internal host name), and keep `next` as the full prefixed path.
 
 **`_safe_next_url` to tighten** (`routes.py` 239-262): add a sub-path containment check (`root_path` equals or `root_path + "/"` prefix) when `request.scope["root_path"]` is set. Callers pass only `next_param`, so the signature gains an optional `root_path` argument.
 
@@ -155,7 +155,7 @@ async with watch_client_disconnect(request.receive) as watch:
     credentials_ok = await verify_password_async(password, auth.password_hash.get_secret_value())
     client_gone = watch.client_gone()
 ```
-Pass `abort_if=watch.client_gone`. Do not copy this watch into the Basic path (it reads `receive()` before the downstream app has read the body).
+Pass `abort_if=watch.client_gone`. Do not copy this watch into the Basic path as it stands (it reads `receive()` before the downstream app has read the body). Plan 94-06 starts it there only after caching a bounded body with `await request.body()`; see "Planning revision 1" at the end of this file.
 
 ---
 
@@ -277,7 +277,7 @@ Unchanged for ordinary wrong credentials and the header-less challenge; 429 carr
 **Source:** `tests/test_auth_hashing_async.py` (`_BcryptGate`, `_scenario`, `_RawLogin`, `_production_stack_app`); `tests/test_auth_routes.py::_make_route_app`; `tests/test_auth_middleware.py::_make_auth_app`, `_configured_auth`.
 
 ### Strict xfail for the reproduce plan
-**Source:** RESEARCH Pattern 2 (no repo analog). Plan 1 writes correct-behavior tests for reproduced defects as `@pytest.mark.xfail(strict=True, reason="REPRODUCED: <row>")`; Plan 2 removes the marker in the same commit as the fix.
+**Source:** RESEARCH Pattern 2 (no repo analog). The reproduce plans (94-01 to 94-03) write correct-behavior tests for reproduced defects as `@pytest.mark.xfail(strict=True, reason="REPRODUCED R<id>: <one line>")`; each fix plan (94-06 to 94-10) removes the marker in the RED commit of the plan that fixes that row.
 
 ## Conventions
 
@@ -307,3 +307,20 @@ Derived with `gsd-tools verify conventions --derive --scope triggarr` (Python pa
 **Analog search scope:** `triggarr/web/`, `triggarr/auth.py`, `triggarr/__main__.py`, `tests/` (middleware, auth, hashing, root path, conftest, e2e), `.github/workflows/ci.yml`
 **Files scanned:** about 20 read or grepped
 **Pattern extraction date:** 2026-12-01
+
+---
+
+## Planning revision 1 (2026-12-01)
+
+Changes made to the plans after the first plan check, so this map and the plans agree. Plan numbers are final: 94-01 to 94-03 reproduce (wave 1), 94-04 browser evidence and CI job, 94-05 owner decisions and verdict table, 94-06 Basic limiter, 94-07 SA-01, 94-08 cross-site rule, 94-09 exempt matching and sub-path, 94-10 security headers and proxy warning, 94-11 owner decision on escalated items, 94-12 documentation and closure.
+
+| File | Role | Closest analog | Note |
+|------|------|----------------|------|
+| `tests/realserver.py` (`RealServer`, `proxied_path`) | test helper | none | One `_shutdown()` routine runs from `__exit__`, from a failed `__enter__` and from a failed constructor. `proxied_path` models a prefix-stripping proxy: browser-visible addresses are asserted with the prefix and forwarded with exactly one prefix removed |
+| `tests/test_boundary_paths.py` (public-route pin) | test | `tests/test_auth_hashing_async.py::_production_stack_app` | The inventory walks the whole `app.routes` table (app-level routes, mounts, router routes), with negative controls and a source guard on `triggarr/__main__.py` |
+| `tests/test_boundary_eviction.py` | test | Phase 93 limiter unit tests | Observation of the eviction rule only; the verdict for row R4c comes from Group F in `tests/test_boundary_realserver.py` |
+| `tests/browser_boundary/engines.py`, `run_engines.py`, `tests/test_browser_boundary_runner.py` | test tooling | the junit gate step of the `browser-e2e` job | Committed D-06 fallback record `ENGINES_WITHOUT_CI_EVIDENCE`; runner with pure `plan_run` / `check_junit` functions and a `--smoke` mode; subprocess calls use argument lists with an allowlisted engine name |
+| `.github/workflows/ci.yml` `browser-boundary` | config | `browser-e2e` (setup steps only) | One run step invoking the runner with `--install-with-deps`; required through `ci-ready`, `ALL_JOBS` and `REQUIRED_JOBS` (owner decision OD-3) |
+| `triggarr/web/middleware.py` `_handle_basic_auth` | middleware | `routes.py::login_post` disconnect branch | `await request.body()` on a bounded body, then `watch_client_disconnect(request.receive)`; correct password with the client gone returns 400 and keeps the unit; never `request.is_disconnected()` |
+| `triggarr/web/rate_limit.py` `AttemptLimiter._append` | utility | itself | Only if row R4c is `reproduced`: drop fully expired records first, otherwise the least-loaded record (ties: oldest first attempt) |
+| `94-OWNER-DECISIONS.md` | planning record | none | Three owner decisions of 2026-12-01 (OD-1 scheme not compared, OD-2 detection-only forwarded-header read, OD-3 required browser job with the D-06 fallback) and the `D05_` lines for escalated items |

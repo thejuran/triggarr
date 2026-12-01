@@ -307,7 +307,51 @@ Notes: the reservation helper is built reusable here so Phase 94 can apply it to
   4. Legitimate browser access through a correctly configured reverse proxy is not wrongly rejected: a same-origin request with an explicit default port, a mixed-case host or a trusted proxy is accepted, while a foreign origin, including look-alike hosts, is rejected. The documentation explains how to trust a proxy running in another Docker container and warns against trusting every address; if the shared rate-limit bucket behind an untrusted proxy reproduces, a single rate-limited warning names the untrusted peer and nothing else.
   5. Paths that skip sign-in match exactly: the probe matrix (`/loginx`, `/login/`, `/healthz`, `/static/../settings`, encoded and doubled slashes, `/resetx`) behaves as specified, and a test pins the full list of routes reachable without signing in. If the sub-path defect reproduces, then under a sub-path sign-in, setup, reset, health and static files stay reachable without signing in, protected pages stay protected, and the post-login return address stays inside the app.
 
-**Plans**: TBD
+**Plans**: 12 plans
+
+Plans:
+
+**Wave 1**
+
+- [ ] 94-01-PLAN.md — real-uvicorn test fixture; sub-path, client-address, Secure-flag and path-probe characterization on a real server; limiter-eviction test in supported configurations (no production edits)
+- [ ] 94-02-PLAN.md — public routes and mounts pinned from the whole application route table; exempt-matching, Origin and security-header characterization (no production edits)
+- [ ] 94-03-PLAN.md — cookie flags at every set/clear site; login-form, Basic-auth, eviction-mechanism and cross-site characterization (no production edits)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 94-04-PLAN.md — three-browser evidence (Chromium, Firefox, WebKit) against a real server; evidence runner with the recorded D-06 fallback; the required `browser-boundary` CI job
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 94-05-PLAN.md — owner decisions of 2026-12-01 put on record; verdict table with fail-before evidence and its consistency test, written before any production change
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 94-06-PLAN.md — Basic-auth failed-attempt limit, wrong-username counting, non-ASCII username fix, lockout warning, the disconnect-before-result rule; eviction rule changed if its verdict row reproduced
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 94-07-PLAN.md — login whose client left while queued is aborted before its password check and still counted (SA-01); non-ASCII username on the login form
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
+- [ ] 94-08-PLAN.md — cross-site rejection by `Sec-Fetch-Site` in all four auth modes; normalized Origin comparison of host and port
+
+**Wave 7** *(blocked on Wave 6 completion)*
+
+- [ ] 94-09-PLAN.md — exact exempt-path matching; sub-path-aware sign-in, redirects, return address and templates
+
+**Wave 8** *(blocked on Wave 7 completion)*
+
+- [ ] 94-10-PLAN.md — security headers on every response including 500; untrusted-proxy warning if the shared limit reproduced
+
+**Wave 9** *(blocked on Wave 8 completion)*
+
+- [ ] 94-11-PLAN.md — owner decides any item a fix plan had to escalate: fix now or backlog (no pause if nothing was escalated)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+
+- [ ] 94-12-PLAN.md — proxy-trust, sign-in-limit, cross-site and username-timing documentation; verdict resolutions
 
 Plan shape: a reproduce plan first (characterization tests and the verdict table, no production edits), then a fix plan covering reproduced items only. Built regardless of the verdicts, because they are owner decisions: the `Sec-Fetch-Site` rule (D-03, BNDRY-02), the Basic-auth limit (D-01, RLIM-02) and wrong-username counting with documented timing (D-02, RLIM-03). Items that do not reproduce are recorded as ruled out with their evidence. If the review finds an active credential exposure or exploitable bypass, its fix is pulled forward into its own early plan.
 
@@ -355,8 +399,8 @@ Notes: any Phase 94 verdict row marked "needs deployment evidence" is settled by
 | 90. Removed-Instance Pending-Search Lifecycle | 8/8 | Complete (merged PR #65; UAT fix F2 merged PR #67) | 2026-11-30 |
 | 91. Search-Command Delivery Confidence | 7/7 | Complete (merged PR #68) | 2026-12-01 |
 | 92. Built-Image Recovery Demonstration | 4/4 | Complete (merged PR #69; image-smoke F/G green on main) | 2026-12-01 |
-| 93. Password Hashing Off the Event Loop | 0/TBD | Not started | - |
-| 94. Auth-Boundary Review, Reproduce Then Fix | 0/TBD | Not started | - |
+| 93. Password Hashing Off the Event Loop | 5/5 | Executed; PR #72 open for review (merge held for Phase 94) | - |
+| 94. Auth-Boundary Review, Reproduce Then Fix | 0/12 | Planned, ready to execute | - |
 | 95. Compatibility Verification | 0/TBD | Not started | - |
 
 ## Next milestone: UI Redesign

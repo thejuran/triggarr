@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "executing: Phase 93 PR #72 open for review on 7b20317b (merge held for Phase 94); Phase 94 context gathered"
-stopped_at: "Phase 94 context gathered on branch phase-94-auth-boundary-review (cut from the Phase 93 branch); next: /bm:plan-phase 94. PR #72 still needs CI, checkpoint record and owner acceptance on its head (merge held for Phase 94)"
-last_updated: "2026-12-01T19:30:00.000Z"
-last_activity: 2026-12-01 — Phase 94 context gathered (owner decisions D-04..D-07); PR #72 open for review (merge held for Phase 94)
+status: "executing: Phase 93 PR #72 open for review on 7b20317b (merge held for Phase 94); Phase 94 planned, ready to execute"
+stopped_at: "Phase 94 planned (12 plans, 10 waves, plan-checker passed with one warning; owner decisions OD-1..OD-5 taken in planning) on branch phase-94-auth-boundary-review; next: /bm:execute-phase 94. PR #72 still needs CI, checkpoint record and owner acceptance on its head (merge held for Phase 94)"
+last_updated: "2026-12-01T23:30:00.000Z"
+last_activity: 2026-12-01 — Phase 94 planned (12 plans; owner decisions OD-1..OD-5); PR #72 open for review (merge held for Phase 94)
 progress:
   total_phases: 3
   completed_phases: 0
-  total_plans: 5
+  total_plans: 17
   completed_plans: 5
   percent: 0
 ---
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 93 (password-hashing-off-event-loop) — EXECUTED, REVIEWED, RE-VERIFIED; PR #72 OPEN FOR REVIEW
-Plan: 5 of 5 executed
-Status: executing: Phase 93 PR #72 open for review on 7b20317b (merge held for Phase 94); Phase 94 context gathered
-Last activity: 2026-12-01 — Phase 94 context gathered (D-04..D-07) on branch phase-94-auth-boundary-review; PR #72 open for review (merge held for Phase 94)
+Phase: 94 (auth-boundary-review-reproduce-then-fix) — PLANNED, READY TO EXECUTE (Phase 93 PR #72 open for review, merge held for Phase 94)
+Plan: 0 of 12 executed
+Status: executing: Phase 93 PR #72 open for review on 7b20317b (merge held for Phase 94); Phase 94 planned, ready to execute
+Last activity: 2026-12-01 — Phase 94 planned (12 plans, 10 waves; owner decisions OD-1..OD-5 in the plan-phase question dialog) on branch phase-94-auth-boundary-review; PR #72 open for review (merge held for Phase 94)
 
 ### v2.15 milestone shape
 
@@ -204,6 +204,7 @@ Resume file: .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-CONT
 
 ## Operator Next Steps
 
+- v2.15 Phase 94: planned (12 plans, 10 waves); next is `/bm:execute-phase 94` on branch `phase-94-auth-boundary-review`. Owner decisions OD-1..OD-5 (scheme ignored, X-Forwarded-For detection-only warning, required browser-boundary CI job with D-06 fallback, Basic large-body disconnect exception, limiter eviction residual) are recorded by plan 94-05. Plan 94-11 pauses for the owner only if an item is escalated
 - v2.15 Phase 93: executed, review fixes applied (HEAD 2115e298); next is the final BM review, Codex pass and vibe-check on the final head, then the PR. Phase 94 follow-up SA-01 is recorded in `.planning/backlog/MAINTENANCE.md`. MERGE HOLD: do not merge the Phase 93 PR on its own; acceptance does not lift the hold. Build Phase 94 on the Phase 93 branch, merge 93 then 94 once both have passed their checks, redeploy only after both are merged. See [93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md)
 - v2.14.0 released 2026-12-01 (PR #70 merged as `f94a3aa8`, tag `v2.14.0`). Post-release closeout (STATE release record, held 92 review evidence, backlog IN-05) rides with the Phase 93 PR
 - Push the held planning commits on `phase-92-built-image-recovery-demonstration` (and the held `planning/post-v2.12.1` branch) with the next substantive PR, not on their own. Production compose tracks `:main`; whether the NAS has been recreated on the `98bed220` image has not been checked
