@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "planning: v2.15 roadmap created (Phases 93-95), Phase 93 not started"
-stopped_at: "v2.15 roadmap created; next /bm:discuss-phase 93 or /bm:plan-phase 93"
-last_updated: "2026-12-01T03:20:00Z"
-last_activity: 2026-12-01 -- v2.15 roadmap created (Phases 93-95)
+status: "planning: Phase 93 context gathered, plans not yet written"
+stopped_at: "Phase 93 context gathered; next /bm:plan-phase 93"
+last_updated: "2026-12-01T03:16:52Z"
+last_activity: 2026-12-01 -- Phase 93 context gathered (merge held until Phase 94 is ready)
 progress:
   total_phases: 3
   completed_phases: 0
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 93 (password-hashing-off-event-loop) — NOT STARTED
+Phase: 93 (password-hashing-off-event-loop) — CONTEXT GATHERED
 Plan: —
-Status: planning: v2.15 roadmap created (Phases 93-95), Phase 93 not started
-Last activity: 2026-12-01 — v2.15 roadmap created
+Status: planning: Phase 93 context gathered, plans not yet written
+Last activity: 2026-12-01 — Phase 93 context gathered ([93-CONTEXT.md](phases/93-password-hashing-off-the-event-loop/93-CONTEXT.md))
 
 ### v2.15 milestone shape
 
@@ -144,6 +144,7 @@ For v2.14: Phase 87 is the shared substrate for Phase 90 (both touch the instanc
 
 ### Blockers/Concerns
 
+- 2026-12-01 (owner decision, Phase 93 D-01..D-03): **Phase 93 merge hold.** The Phase 93 PR is reviewed and accepted as normal but is NOT merged to `main` until Phase 94 (Basic-auth failure limit, RLIM-02) has also passed its checks; then merge 93, then 94, then redeploy production. Reason: production follows `:main`, and 93 alone would leave the offloaded Basic path without a failure limit. Accepting 93 does not lift this hold.
 - 2026-11-13 (resolved the same day): CI on main failed after the PR #54 merge for three date-driven reasons (a new `opentelemetry-api` advisory, review-tooling tests that read the real clock, and two HIGH `zlib1g` findings in the base image). PR #57 fixed all three; main CI passes at `aeead4b`. The temporary Dockerfile step it added is tracked for removal in backlog/MAINTENANCE.md.
 - _[Security-sensitive detail removed before publication; the full record is kept privately.]_
 
@@ -197,13 +198,13 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 
 ## Session Continuity
 
-Last session: 2026-12-01T03:09:00Z
-Stopped at: v2.15 roadmap created; next /bm:discuss-phase 93 or /bm:plan-phase 93
-Resume file: none
+Last session: 2026-12-01T03:16:52Z
+Stopped at: Phase 93 context gathered; next /bm:plan-phase 93
+Resume file: .planning/phases/93-password-hashing-off-the-event-loop/93-CONTEXT.md
 
 ## Operator Next Steps
 
-- v2.15: roadmap created (Phases 93-95). Next: `/bm:discuss-phase 93` or `/bm:plan-phase 93` (Password Hashing Off the Event Loop)
+- v2.15: Phase 93 context gathered. Next: `/bm:plan-phase 93` (Password Hashing Off the Event Loop). Phase 93 merge is held until Phase 94 is ready (see Blockers/Concerns)
 - v2.14.0 released 2026-12-01 (PR #70 merged as `f94a3aa8`, tag `v2.14.0`). Post-release closeout (STATE release record, held 92 review evidence, backlog IN-05) rides with the Phase 93 PR
 - Push the held planning commits on `phase-92-built-image-recovery-demonstration` (and the held `planning/post-v2.12.1` branch) with the next substantive PR, not on their own. Production compose tracks `:main`; whether the NAS has been recreated on the `98bed220` image has not been checked
 - `.planning/` is excluded locally (`.git/info/exclude`): tracked planning files are carried by Git, new ones need `git add -f`
