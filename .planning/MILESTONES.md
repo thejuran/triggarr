@@ -1,5 +1,22 @@
 # Milestones
 
+## v2.14 Reliability (Shipped: 2026-12-01)
+
+**Phases completed:** 6 phases (87-92), 26 plans. Milestone closed 2026-12-01 (UTC; evening of 2026-11-30 local); **not a versioned release**: the latest tagged release is still v2.12.1, and production runs `main` (the compose service tracks `:main`, owner decision 2026-11-15). PRs #62-#69 (including #66, the libzstd1 CVE image fix, and #67, the Phase 90 F2 settings-merge fix), 385 commits on `main`, 2026-11-15 to 2026-12-01. 4087 Python tests collected, ruff clean. Requirements 24/24.
+
+**Key accomplishments:**
+
+- **Settings and state-file safety (Phase 87):** removing an instance saves the settings file before changing anything live, so a failed write leaves the instance, its schedule and connection working, with a plain "not removed" error in the row. A state file holding valid JSON that is not an object (`[]`, `42`, `null`) resets to defaults with a warning and is set aside as `state.json.corrupt`, instead of crashing startup.
+- **Bounded upgrade backups and telemetry (Phase 88):** pre-upgrade database backups keep the original plus the 3 most recent retries, so a crash loop can no longer fill the disk; a permanent test pins that startup survives `FASTAPI_OTEL_AUTO_CONFIGURE`, and the README says telemetry export is unsupported.
+- **Startup and shutdown cleanup (Phase 89):** a startup that fails partway closes the database and every connection it opened, stops the scheduler and exits promptly; one connection failing to close at shutdown no longer blocks the rest.
+- **Removed-instance searches (Phase 90):** pending searches of a removed Sonarr, Radarr or Lidarr instance end as "Instance removed", stay visible in History, stop counting toward the pending limit and are never credited to a new instance reusing the name; older orphans are relabelled once at startup. The UAT walkthrough found a stale Save Settings form could resurrect or delete instances; fixed in PR #67 and re-tested in production.
+- **Search-command delivery confidence (Phase 91):** a search command that may have reached the *arr app (timeout or dropped connection after sending) is not resent automatically; it is recorded as "unconfirmed", shown on the instance card, counted as attempted for queue order and never grades a cycle Failed. Commands that provably never left are still retried. The docs say plainly that a duplicate search is unlikely, not impossible.
+- **Built-image recovery demonstration (Phase 92):** the CI image-smoke job now injects a non-object state file and repeated failed upgrades into the real built image and proves recovery (steps F and G), and each demonstration fails when its fix is absent.
+
+**Notes:** Milestone audit result `tech_debt`, no blockers: 24/24 requirements, 6/6 phases, 6/6 integration seams, 6/6 flows, all phases Nyquist-compliant ([audit](milestones/v2.14-MILESTONE-AUDIT.md)). Debt carried to `.planning/backlog/MAINTENANCE.md`: save-settings close loop cancellation safety, removing retry backups after a successful upgrade, re-validating queued Refresh counts after a removal (SA-01), stale `db.py` docstrings that omit "unconfirmed", and the PR #69 review info items. Owner-accepted: the telemetry test asserts FastAPI warning wording (Phase 88 override). Release work still owed when the next release is cut: the release note for Phase 90's one-time "Instance removed" relabel (material in 90-08-SUMMARY.md). Deferred to a later milestone: FUT-14 (ask the *arr app whether an unconfirmed command arrived). Open-artifact audit at close flagged 6 items, all already resolved: the four `human_needed` verifications (87, 90, 91, 92) have completed UAT files, 92-HUMAN-UAT is `passed`, and quick task 261129-zst merged as PR #66 without a SUMMARY file. Phase directories stay in `.planning/phases/` because published docs link into them.
+
+---
+
 ## v2.13 CI & Review Workflow (Shipped: 2026-11-14)
 
 **Phases completed:** 6 phases (82-86, including the inserted 85.1), 65 plans. Milestone closed 2026-11-14; **not a versioned release** (package version and production stay at v2.12.0 until the next release is cut). PRs #33–#59, 737 commits, 2026-10-21 → 2026-11-14. 3282 Python tests and 613 review/CI script tests passing, ruff clean. Requirements 31/31.

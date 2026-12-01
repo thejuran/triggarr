@@ -465,6 +465,50 @@ Replaced the blind integer-cursor search walk (`missing_cursor`/`cutoff_cursor` 
 - Tests that read the real clock or live advisory data will fail on a date nobody chose; pin them.
 - A check that cannot run before merge (Phase 85.1's live run) needs an agreed outcome for "it ran and was incomplete" before the phase starts.
 
+## Milestone: v2.14 — Reliability
+
+**Shipped:** 2026-12-01 (milestone closed and merged to `main`; not a versioned release, latest tag still v2.12.1)
+**Phases:** 6 (87-92) | **Plans:** 26
+
+### What Was Built
+- Instance removal saves settings before touching live state; a non-object state file resets to defaults and is set aside (Phase 87)
+- Pre-upgrade backups capped at the original plus 3 retries; telemetry-variable startup regression test (Phase 88)
+- Partial startup closes what it opened and stops the scheduler; one failed close no longer blocks the rest (Phase 89)
+- Removed instances' pending searches end as "Instance removed" for Sonarr, Radarr and Lidarr, never credited to a reused name (Phase 90)
+- Search commands that may have arrived are never resent and are tracked as "unconfirmed" (Phase 91)
+- CI injects state-file corruption and repeated failed upgrades into the real built image and proves recovery (Phase 92)
+
+### What Worked
+- Build order from research (small isolated fixes first, cross-cutting smoke test last) held: no phase had to be reordered
+- The Phase 90 production UAT walkthrough found a real defect tests missed (a stale Save Settings form could resurrect or delete instances); fixed and re-tested in production as PR #67
+- Phase 92's "fails without the fix" requirement (SMOKE-03) made the built-image demonstrations meaningful rather than green-by-default
+- The milestone audit's gaps_found run (17/24) kept the milestone open until Phases 91-92 actually merged, instead of closing on intent
+
+### What Was Inefficient
+- Planning records lagged merges again: the re-run audit's only debt in its first group was stale STATE/ROADMAP/REQUIREMENTS entries for already-merged phases (same lesson as v2.13)
+- DELIV-04's counter rule was reworded twice on 2026-11-30 (D-18, then amended after the PR #68 BM review found two omitted cases), after implementation had started
+- PR #69 needed several fix rounds on CI wait timing (step F) before the owner stopping rule closed it
+- Phase 87's deep review found the phase itself had introduced a general-only Save Settings regression that the original test set did not cover
+
+### Patterns Established
+- Reorder, don't rebuild: write to disk, then swap live state (Phases 87, 89)
+- Honest third outcome: when delivery is unknown, record "unconfirmed" rather than forcing success or failure, and document the residual limit
+- Prove fixes on the built image with injected faults that fail when the fix is absent
+- Owner stopping rule after fix round 2: only critical/warning findings are fixed, the rest go to backlog/MAINTENANCE.md
+
+### Key Lessons
+- Settle grading/counter rules with the owner before planning the phase that implements them; a mid-phase rewording costs a review round
+- Walk new behavior through in production before closing a phase that changes settings routes; tests had not covered stale-form submissions
+- Update STATE/ROADMAP/REQUIREMENTS in the same session as each merge, not at audit time
+- SUMMARY frontmatter `requirements-completed` must be a plain list; inline `# backfilled` comments break `summary-extract`
+
+### Cost Observations
+- Model mix: not recorded
+- Sessions: not recorded
+- Notable: PRs #62-#69, 385 commits on `main` in 16 days; production tracked `:main`, so fixes reached users without a release
+
+---
+
 ## Cross-Milestone Trends
 
 ### Process Evolution
@@ -483,6 +527,7 @@ Replaced the blind integer-cursor search walk (`missing_cursor`/`cutoff_cursor` 
 | v2.6 | 6 | 16 | Shield scan → hardening phase, TDD auth, in-memory rate limiter |
 | v2.7 | 4 | 8 | Mid-milestone gap-closure phase for deferred requirement, live-data UAT against dev image |
 | v2.13 | 6 | 65 | Process milestone: paired BM + Codex review, one PR per phase, protected owner acceptance, vibe-check at high risk only (v2.8–v2.12 rows were not recorded) |
+| v2.14 | 6 | 26 | Reliability fixes proven on the built image with injected faults; production UAT walkthrough per phase; owner stopping rule after fix round 2 |
 
 ### Cumulative Quality
 
@@ -500,6 +545,7 @@ Replaced the blind integer-cursor search walk (`missing_cursor`/`cutoff_cursor` 
 | v2.6 | 805 | ~20,225 | 2 (bcrypt, itsdangerous — necessary for auth) |
 | v2.7 | 857 | ~20,225 source (pure UI port; +5,792 template/CSS) | 0 (Phosphor Icons vendored as static assets, no PyPI dep) |
 | v2.13 | 3282 Python + 613 review/CI script tests | not measured | 0 runtime (dev-only: pytest-cov, Playwright) |
+| v2.14 | 4087 Python tests collected | not measured | 0 |
 
 ### Top Lessons (Verified Across Milestones)
 
@@ -512,4 +558,4 @@ Replaced the blind integer-cursor search walk (`missing_cursor`/`cutoff_cursor` 
 7. AIDesigner HTML artifacts as binding spec for UI phases prevents design drift (v2.5, v2.6, v2.7)
 8. VALIDATION.md drafts must be refreshed post-execution (v2.7) — classifying requirements as "visual only" at plan time lies about eventual test coverage
 9. Milestone-close `audit-open` catches stale debug/quick-task/UAT artifacts that never got administratively closed (v2.7)
-10. Keep requirement checkboxes and verification status current when a phase merges; the v2.13 audit found 20 requirements still "Pending" after their phases shipped
+10. Keep requirement checkboxes and verification status current when a phase merges; the v2.13 audit found 20 requirements still "Pending" after their phases shipped, and the v2.14 audit found the same for Phases 91-92
