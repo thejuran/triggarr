@@ -78,6 +78,7 @@ from triggarr.search.scheduler import (
 from triggarr.startup import collect_secrets
 from triggarr.state import _default_instance_state, save_state
 from triggarr.version import get_display_version
+from triggarr.web.rate_limit import AttemptLimiter, AttemptReservation
 from triggarr.web.security import is_secure_request
 from triggarr.web.validation import safe_float, safe_int, safe_log_level, validate_arr_url, validate_instance_name
 
@@ -2015,10 +2016,17 @@ async def login_page(request: Request) -> HTMLResponse | RedirectResponse:
 
 # Thread safety: safe under single-worker asyncio (GIL + cooperative scheduling).
 # If multiple workers are used, rate limiting should move to shared storage (e.g., Redis).
-_login_failures: dict[str, list[float]] = {}
+# The logic lives in triggarr/web/rate_limit.py; these helpers delegate to one instance.
 _MAX_TRACKED_IPS = 10_000
 _MAX_ATTEMPTS = 10
 _WINDOW_SECONDS = 300
+_login_limiter = AttemptLimiter(
+    max_attempts=_MAX_ATTEMPTS,
+    window_seconds=_WINDOW_SECONDS,
+    max_tracked_ips=_MAX_TRACKED_IPS,
+)
+# Same dict object as the limiter's state, kept under its old name.
+_login_failures = _login_limiter.failures
 
 
 def _check_rate_limit(ip: str) -> tuple[bool, int]:
@@ -2026,41 +2034,30 @@ def _check_rate_limit(ip: str) -> tuple[bool, int]:
 
     Returns (is_limited, retry_after_seconds).
     """
-    now = time.monotonic()
-    raw = _login_failures.get(ip)
-    if raw is None:
-        return (False, 0)
-    timestamps = [t for t in raw if now - t < _WINDOW_SECONDS]
-    if timestamps:
-        _login_failures[ip] = timestamps
-    else:
-        del _login_failures[ip]
-        return (False, 0)
-    if len(timestamps) >= _MAX_ATTEMPTS:
-        oldest = min(timestamps)
-        retry_after = int(_WINDOW_SECONDS - (now - oldest)) + 1
-        return (True, retry_after)
-    return (False, 0)
+    return _login_limiter.check(ip)
 
 
 def _record_failure(ip: str) -> None:
     """Record a failed login attempt for rate limiting."""
-    now = time.monotonic()
-    if ip not in _login_failures:
-        # Evict oldest entry if at capacity
-        if len(_login_failures) >= _MAX_TRACKED_IPS:
-            oldest_ip = min(
-                _login_failures,
-                key=lambda k: _login_failures[k][0] if _login_failures[k] else float("inf"),
-            )
-            del _login_failures[oldest_ip]
-        _login_failures[ip] = []
-    _login_failures[ip].append(now)
+    _login_limiter.record_failure(ip)
+
+
+def _reserve_attempt(ip: str) -> tuple[AttemptReservation | None, int]:
+    """Take one unit of allowance atomically before the password check starts (RLIM-01).
+
+    Returns (reservation, 0), or (None, retry_after_seconds) when refused.
+    """
+    return _login_limiter.reserve(ip)
+
+
+def _release_attempt(reservation: AttemptReservation) -> None:
+    """Give back a reserved unit. Call only after a successful sign-in, at most once."""
+    _login_limiter.release(reservation)
 
 
 def _reset_rate_limiter() -> None:
     """Clear all rate limit state. Used by test fixtures."""
-    _login_failures.clear()
+    _login_limiter.reset()
 
 
 @router.post("/login", response_model=None)
