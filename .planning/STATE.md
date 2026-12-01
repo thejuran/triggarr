@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "planning: Phase 93 context gathered, plans not yet written"
-stopped_at: "Phase 93 context gathered; next /bm:plan-phase 93"
-last_updated: "2026-12-01T03:16:52Z"
-last_activity: 2026-12-01 -- Phase 93 context gathered (merge held until Phase 94 is ready)
+status: "ready to execute: Phase 93 planned (5 plans)"
+stopped_at: "Phase 93 planned (5 plans, plan-checker passed); next /bm:execute-phase 93"
+last_updated: "2026-12-01T04:17:07.000Z"
+last_activity: 2026-12-01 — Phase 93 planned: 5 plans in 5 waves, plan-checker passed ([93-01..05-PLAN.md](phases/93-password-hashing-off-the-event-loop/)) (merge held until Phase 94 is ready)
 progress:
   total_phases: 3
   completed_phases: 0
-  total_plans: 0
+  total_plans: 5
   completed_plans: 0
   percent: 0
 ---
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** v2.15 Authentication Safety & Responsiveness: roadmap created (Phases 93-95); Phase 93 discussion or planning next
+**Current focus:** v2.15 Authentication Safety & Responsiveness: roadmap created (Phases 93-95); Phase 93 planned, execution next
 
 > **Releases:** latest release **v2.14.0** (published 2026-12-01, tag on `f94a3aa8`, PR #70): the v2.14 Reliability fixes, Dependabot #61 and the state.json startup-crash fixes. Production runs the `:main` image (owner decision 2026-11-15). Before that: v2.12.1 (2026-11-15, tag on `3cede40`, PR #60). There is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 93 (password-hashing-off-event-loop) — CONTEXT GATHERED
-Plan: —
-Status: planning: Phase 93 context gathered, plans not yet written
-Last activity: 2026-12-01 — Phase 93 context gathered ([93-CONTEXT.md](phases/93-password-hashing-off-the-event-loop/93-CONTEXT.md))
+Phase: 93 (password-hashing-off-event-loop) — PLANNED
+Plan: 0 of 5 executed
+Status: ready to execute: Phase 93 planned (5 plans, plan-checker passed)
+Last activity: 2026-12-01 — Phase 93 planned: 5 plans in 5 waves, plan-checker passed ([93-01..05-PLAN.md](phases/93-password-hashing-off-the-event-loop/))
 
 ### v2.15 milestone shape
 
