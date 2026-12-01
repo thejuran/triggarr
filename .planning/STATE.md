@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
 status: executing
-stopped_at: "Completed 94-09-PLAN.md (exact exempt-path matching; sub-path sign-in; R2b and R3 fixed); next 94-10"
-last_updated: "2026-12-02T00:30:00.000Z"
-last_activity: 2026-12-02 -- Completed 94-09 (exact exempt-path matching; sub-path sign-in works; rows R2b and R3 fixed)
+stopped_at: "Completed 94-10-PLAN.md (security headers on every response incl. 500; untrusted-proxy warning; R6b and R6c fixed); next 94-11"
+last_updated: "2026-12-02T01:15:00.000Z"
+last_activity: 2026-12-02 -- Completed 94-10 (security headers on every response; untrusted-proxy warning; rows R6b and R6c fixed)
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 17
-  completed_plans: 14
+  completed_plans: 15
   percent: 0
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 ## Current Position
 
 Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTING
-Plan: 9 of 12 executed (94-01 to 94-09 done)
+Plan: 10 of 12 executed (94-01 to 94-10 done)
 Status: Executing Phase 94
-Last activity: 2026-12-02 -- Completed 94-09 (exact exempt paths; sub-path sign-in; R2b and R3 fixed)
+Last activity: 2026-12-02 -- Completed 94-10 (security headers on every response; untrusted-proxy warning; R6b and R6c fixed)
 
 ### v2.15 milestone shape
 

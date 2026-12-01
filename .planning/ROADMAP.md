@@ -343,7 +343,7 @@ Plans:
 
 **Wave 8** *(blocked on Wave 7 completion)*
 
-- [ ] 94-10-PLAN.md — security headers on every response including 500; untrusted-proxy warning if the shared limit reproduced
+- [x] 94-10-PLAN.md — security headers on every response including 500; untrusted-proxy warning if the shared limit reproduced
 
 **Wave 9** *(blocked on Wave 8 completion)*
 
