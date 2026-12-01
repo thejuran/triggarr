@@ -1,6 +1,6 @@
 # Phase 93 Evidence
 
-Owner decision D-07 accepts this phase on automated tests only, and requires that the same responsiveness test fails on the code as it was before the change and passes on the new code. This file is the record of the failing run; the passing run is added later (see the last section).
+Owner decision D-07 accepts this phase on automated tests only, and requires that the same responsiveness test fails on the code as it was before the change and passes on the new code. This file is the record of the failing run; the passing run on the final code is in the green section below, followed by the D-07 evidence table.
 
 ## Red run (pre-change handlers)
 
@@ -60,4 +60,63 @@ No branch switch and no extra git worktree is needed, and nothing is committed f
 
 ## Green run (new handlers)
 
-Filled in by plan 93-05 after plan 93-04 changes the handlers.
+**Commit the commands were run on:** `a882e6de2b2ef2c05d632b67963bb229e844f7ca`. The working tree under `triggarr/` and `tests/` was clean (`git status --porcelain -- triggarr/ tests/` printed nothing). The last code change is `676eaa17fbe5cc6685e736a0699fde9038fa5937` (`feat(93-04)`, the second of the two handler commits, the first being `2f7b79bd0b29d84fc66d5bbc3f663108a57c368a`); `git diff 676eaa17 HEAD --stat -- triggarr/ tests/` prints nothing, so the code and tests run here are the ones at that commit.
+
+| # | Command | Final line |
+|---|---------|-----------|
+| 1 | `uv run pytest tests/ -x -q` | `4158 passed, 1 skipped, 38 warnings in 147.46s (0:02:27)` |
+| 2 | `uv run ruff check triggarr/ tests/` | `All checks passed!` |
+| 3 | `uv run pytest tests/test_auth_hashing_async.py -k responsiveness -q` | `8 passed, 61 deselected, 1 warning in 5.13s` |
+| 4 | `uv run pytest tests/test_auth_hashing_async.py -k "cap or cancel" -q` | `20 passed, 49 deselected, 1 warning in 8.96s` |
+| 5 | `uv run pytest tests/test_auth_hashing_async.py tests/test_auth_routes.py -k "rate or reserv or burst or disconnect" -q` | `50 passed, 93 deselected, 2 warnings in 19.03s` |
+| 6 | `uv run pytest tests/test_auth_helpers.py tests/test_auth_routes.py tests/test_auth_middleware.py tests/test_auth_integration.py tests/test_reset.py -q` | `169 passed, 38 warnings in 28.43s` |
+| 7 | `git diff ae769b32 --stat -- tests/` | one file: `tests/test_auth_hashing_async.py | 1399 +` (new file, insertions only) |
+| 8 | `git diff 1d2d83ae --stat -- tests/` (the commit the red run used) | prints nothing |
+
+Command 8 shows the tests recorded failing in the red section are byte-for-byte the tests that now pass. Command 7 shows no existing test file was edited in this phase.
+
+Result of each `TestRequestPathOffload` test now (red table above for the same tests on the old handlers):
+
+| Test | Red (pre-change) | Green (final) |
+|------|------------------|---------------|
+| test_responsiveness_login_health_completes_while_check_in_flight | failed | passed |
+| test_responsiveness_setup_health_completes_while_hash_in_flight | failed | passed |
+| test_responsiveness_change_password_health_completes_during_verify_and_hash | failed | passed |
+| test_responsiveness_reset_health_completes_while_hash_in_flight | failed | passed |
+| test_responsiveness_basic_auth_health_completes_while_check_in_flight | failed | passed |
+| test_responsiveness_scheduled_job_runs_while_check_in_flight | failed | passed |
+| test_responsiveness_real_cost12_login_heartbeat | failed | passed |
+| test_responsiveness_basic_auth_flood_never_exceeds_hash_cap | failed | passed |
+| test_login_burst_30_wrong_passwords_at_most_10_checks | failed | passed |
+| test_login_reservation_refused_while_success_in_flight_then_unit_released | failed | passed |
+| test_login_reservation_kept_when_request_cancelled | failed | passed |
+| test_login_burst_with_cancelled_requests_counts_all_and_restores_capacity | failed | passed |
+| test_login_reservation_kept_when_client_disconnects_before_result | failed | passed |
+| test_login_reservation_kept_when_client_disconnects_while_queued_for_a_slot | failed | passed |
+| test_login_reservation_kept_when_client_disconnects_under_production_middleware_stack | failed | passed |
+| test_login_disconnect_watch_failure_does_not_fail_a_correct_sign_in | failed | passed |
+
+All 16 pass inside commands 1 and 3 to 5 (the offload class is in `tests/test_auth_hashing_async.py`); the 10 `TestRequestPathPins` tests pass in the full suite as well.
+
+## D-07 evidence table
+
+| Item | Tests | Failed on the old code | Passes on the final commit |
+|------|-------|------------------------|----------------------------|
+| Responsiveness | The eight `test_responsiveness_*` tests (sign-in, setup, password change, password reset, Basic auth, a scheduled job, a real cost-12 sign-in heartbeat, and the Basic-auth flood). They use event ordering and a heartbeat ratio measured in the same run on a real cost-12 check, with no fixed time limit. | Yes: all eight failed on the unchanged handlers at `1d2d83ae5ec5303beb538ed5355aa8c590090df4` (red section above). | Yes (command 3: 8 passed; also in command 1). |
+| Cap | `test_hash_cap_*` (never more than 2 at once, shared by hash and verify, 1 on a single core, per event loop, default thread pool unaffected), `test_cancel_*` (a cancelled request keeps its slot until its hash returns; capacity fully restored after a burst with cancellations), and `test_responsiveness_basic_auth_flood_never_exceeds_hash_cap` (six simultaneous Basic requests, at most two checks at once, health still answers). The cap is 2, or 1 on a single core. The three slot-lifetime tests were observed failing against the simpler form that hands the limiter to the thread call (test commit `92ded700ba20ff003ee45959da4e2ccabdb6eea5`, observed in the 93-01 summary: slot count 1 instead of 2, 4 checks at once instead of 2) and pass on the final form. | Yes for the slot-lifetime tests (against the simpler form); the Basic-auth flood test failed on the unchanged handlers. | Yes (command 4: 20 passed; the flood test is in command 3). |
+| Burst | `test_login_burst_30_wrong_passwords_at_most_10_checks` (30 at once, 10 checks run, 20 refused before any check finished); `test_login_reservation_success_refunds_only_its_own_unit` (9 failures, a success, then a failure is not refused); `test_login_reservation_refused_while_success_in_flight_then_unit_released`; the cancelled-request tests (`..._kept_when_request_cancelled`, `..._with_cancelled_requests_counts_all_and_restores_capacity`); the disconnect tests (`..._kept_when_client_disconnects_before_result`, `..._while_queued_for_a_slot`, `..._under_production_middleware_stack`): the client goes away during a correct-password check, the request is not cancelled, the attempt stays counted and the hash slots are all free afterwards. These were also observed failing on the allowance count before the disconnect handling was added (93-04 summary). The wait-time tests for D-04 and D-05: `test_reservation_retry_after_from_earliest_entry_when_inflight_is_oldest`, `..._when_failure_is_oldest`, `test_reservation_retry_after_never_understates`, and `test_rate_limit_response_wording_and_retry_after_round_up`. | Yes for the request-level tests (red section); the success-refund pin passed before and after by design. | Yes (command 5: 50 passed; also in command 1). |
+| Compatibility | Command 6 (the existing auth suites) passes with those files unmodified (command 7). The `TestRequestPathPins` `test_compat_*` pins (pre-change hash still signs in, wrong passwords rejected on every path, over-72-byte behavior on every path, concurrent password changes and resets only one wins, password work stays inside the search lock). The two 429 assertions in `tests/test_auth_routes.py` named in D-06 pass unmodified. | Not applicable: the pins passed on the old handlers and still pass (10 passed in the red section's pin run). | Yes (commands 1 and 6). |
+
+## Not covered by this phase's evidence
+
+- Built-image verification is Phase 95 (COMPAT-01, COMPAT-02), by owner decision D-07.
+- Failed-attempt limiting of Basic-auth requests is Phase 94 (RLIM-02). Until then the Basic path is faster to answer but has no failure limit, which is why the Phase 93 PR is held from merging (see 93-MERGE-HOLD.md).
+
+## Known limits
+
+A disconnect is only acted on when the server is told about it. If it arrives in the same instant as the result, or a reverse proxy keeps its connection to the app open after its own client has left, the attempt is treated as delivered. It is refunded only when the password was correct, and the party that left receives neither the result nor a session (threat T-93-34 in plan 93-04, accepted).
+
+## Known behavior kept as it was
+
+- First-run setup with a password over 72 bytes ends in a server error (HTTP 500) today, as observed and pinned in plan 93-03 (`test_compat_over_72_bytes_behaves_as_today_on_every_path`). HASH-02 requires this to stay unchanged in this phase; changing it to a friendly message is an owner decision, not part of this phase.
+- On the other paths a password over 72 bytes is handled as before: sign-in and Basic auth reject it as wrong, password change reports the current password as incorrect (or the new one as too long), and reset reports it as too long.
