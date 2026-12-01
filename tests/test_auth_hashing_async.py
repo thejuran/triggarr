@@ -13,10 +13,12 @@ missing name fails only that test.
 from __future__ import annotations
 
 import asyncio
+import gc
 import threading
 from collections.abc import Callable
 
 import pytest
+from loguru import logger
 
 import triggarr.auth as auth_mod
 
@@ -176,3 +178,158 @@ async def test_hash_cap_does_not_block_default_executor(monkeypatch):
 async def test_hash_cap_wrappers_use_patched_sync_core(monkeypatch):
     monkeypatch.setattr(auth_mod, "verify_password", lambda p, h: True)
     assert await auth_mod.verify_password_async("x", "y") is True
+
+
+def _start_verifies(count: int) -> list[asyncio.Task]:
+    return [asyncio.create_task(auth_mod.verify_password_async(_PASSWORD, _HASH)) for _ in range(count)]
+
+
+async def _cancel_and_wait(task: asyncio.Task) -> None:
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+async def test_cancel_running_hash_keeps_slot_until_hash_finishes(monkeypatch):
+    gate = _gate_checkpw(monkeypatch)
+    limiter = auth_mod._get_hash_limiter()
+    first, second = _start_verifies(2)
+    assert await _wait_until(lambda: gate.in_flight == 2)
+    await _cancel_and_wait(first)
+    assert limiter.borrowed_tokens == 2
+    assert gate.in_flight == 2
+    third = asyncio.create_task(auth_mod.verify_password_async(_PASSWORD, _HASH))
+    assert await _wait_until(lambda: limiter.statistics().tasks_waiting == 1)
+    assert gate.started == 2
+    gate.release()
+    assert await third is True
+    assert await second is True
+    assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
+
+
+async def test_cancel_burst_never_exceeds_cap(monkeypatch):
+    gate = _gate_checkpw(monkeypatch)
+    limiter = auth_mod._get_hash_limiter()
+    tasks = _start_verifies(6)
+    assert await _wait_until(lambda: gate.in_flight == 2 and limiter.statistics().tasks_waiting == 4)
+    for task in tasks[:2]:
+        task.cancel()
+    for _ in range(40):
+        await asyncio.sleep(0.005)
+        assert gate.max_in_flight == 2
+        assert gate.started == 2
+    gate.release()
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    assert all(isinstance(r, asyncio.CancelledError) for r in results[:2])
+    assert results[2:] == [True] * 4
+    assert gate.max_in_flight == 2
+
+
+async def test_cancel_capacity_restored_after_burst_with_disconnects(monkeypatch):
+    gate = _gate_checkpw(monkeypatch)
+    limiter = auth_mod._get_hash_limiter()
+    tasks = _start_verifies(6)
+    assert await _wait_until(lambda: gate.in_flight == 2)
+    for task in tasks[:2]:
+        task.cancel()
+    for _ in range(20):
+        await asyncio.sleep(0.005)
+    assert limiter.borrowed_tokens == 2
+    gate.release()
+    await asyncio.gather(*tasks, return_exceptions=True)
+    assert gate.max_in_flight == 2
+    assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
+    fresh = _gate_checkpw(monkeypatch)
+    pair = _start_verifies(2)
+    assert await _wait_until(lambda: fresh.in_flight == 2)
+    fresh.release()
+    assert await asyncio.gather(*pair) == [True, True]
+    assert limiter.borrowed_tokens == 0
+
+
+async def test_cancel_waiting_hash_holds_no_slot(monkeypatch):
+    gate = _gate_checkpw(monkeypatch)
+    limiter = auth_mod._get_hash_limiter()
+    running = _start_verifies(2)
+    assert await _wait_until(lambda: gate.in_flight == 2)
+    waiting = asyncio.create_task(auth_mod.verify_password_async(_PASSWORD, _HASH))
+    assert await _wait_until(lambda: limiter.statistics().tasks_waiting == 1)
+    await _cancel_and_wait(waiting)
+    assert limiter.statistics().tasks_waiting == 0
+    assert limiter.borrowed_tokens == 2
+    gate.release()
+    assert await asyncio.gather(*running) == [True, True]
+    assert gate.started == 2
+    assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
+
+
+def _failing_hashpw(monkeypatch) -> tuple[threading.Event, threading.Event]:
+    started = threading.Event()
+    proceed = threading.Event()
+
+    def boom(*args, **kwargs):
+        started.set()
+        proceed.wait(timeout=3)
+        raise RuntimeError("boom-SENTINEL-93")
+
+    monkeypatch.setattr(auth_mod.bcrypt, "hashpw", boom)
+    return started, proceed
+
+
+async def test_cancel_then_worker_error_is_reported_without_sensitive_details(monkeypatch):
+    started, proceed = _failing_hashpw(monkeypatch)
+    captured: list = []
+    sink_id = logger.add(captured.append, level="DEBUG")
+    try:
+        limiter = auth_mod._get_hash_limiter()
+        task = asyncio.create_task(auth_mod.hash_password_async("pw-SENTINEL-93"))
+        assert await _wait_until(started.is_set)
+        await _cancel_and_wait(task)
+        proceed.set()
+        assert await _wait_until(lambda: any(m.record["name"] == "triggarr.auth" for m in captured))
+        assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
+    finally:
+        logger.remove(sink_id)
+    records = [m.record for m in captured if m.record["name"] == "triggarr.auth"]
+    assert len(records) == 1
+    record = records[0]
+    assert record["level"].name == "ERROR"
+    assert "RuntimeError" in record["message"]
+    assert record["exception"] is None
+    rendered = str(captured[-1]) + record["message"]
+    for forbidden in ("pw-SENTINEL-93", "boom-SENTINEL-93", "$2b$"):
+        assert forbidden not in rendered
+
+
+async def test_cancel_then_worker_error_is_retrieved_and_slot_released(monkeypatch):
+    started, proceed = _failing_hashpw(monkeypatch)
+    contexts: list[dict] = []
+    loop = asyncio.get_running_loop()
+    loop.set_exception_handler(lambda _loop, ctx: contexts.append(ctx))
+    limiter = auth_mod._get_hash_limiter()
+    task = asyncio.create_task(auth_mod.hash_password_async("pw"))
+    assert await _wait_until(started.is_set)
+    await _cancel_and_wait(task)
+    proceed.set()
+    assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
+    gc.collect()
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert not [c for c in contexts if "never retrieved" in str(c.get("message", ""))]
+    assert limiter.borrowed_tokens == 0
+
+
+async def test_worker_error_propagates_to_waiting_caller(monkeypatch):
+    _started, proceed = _failing_hashpw(monkeypatch)
+    proceed.set()
+    captured: list = []
+    sink_id = logger.add(captured.append, level="DEBUG")
+    try:
+        limiter = auth_mod._get_hash_limiter()
+        with pytest.raises(RuntimeError, match="boom-SENTINEL-93"):
+            await auth_mod.hash_password_async("pw")
+        assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
+        await asyncio.sleep(0.02)
+    finally:
+        logger.remove(sink_id)
+    assert not [m for m in captured if m.record["name"] == "triggarr.auth"]
