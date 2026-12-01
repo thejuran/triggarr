@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import time
 
-import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_auth_routes import _TEST_PASSWORD, _configured_auth, _make_route_app
@@ -56,12 +55,20 @@ def test_mixed_wrong_usernames_and_passwords_share_one_allowance():
     assert "retry-after" in response.headers
 
 
-@pytest.mark.xfail(strict=True, reason="REPRODUCED R9: non-ASCII username returns 500 on the login form")
 def test_non_ascii_username_is_a_normal_failure():
     client = _client(raise_server_exceptions=False)
     response = client.post("/login", data={"username": "ädmin", "password": "x"})
     assert response.status_code == 200
     assert "Invalid username or password" in response.text
+    assert len(routes._login_failures["testclient"]) == 1
+
+
+def test_non_ascii_username_never_reaches_the_password_check(monkeypatch):
+    calls = _count_checkpw(monkeypatch)
+    client = _client(raise_server_exceptions=False)
+    response = client.post("/login", data={"username": "ädmin", "password": "x"})
+    assert response.status_code == 200
+    assert calls == []
     assert len(routes._login_failures["testclient"]) == 1
 
 
