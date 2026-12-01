@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "executing: Phase 93 executed and reviewed on 045f6561 (BM info-only, Codex 0 findings, vibe-check clean); PR not yet opened (merge held for Phase 94)"
-stopped_at: "Phase 93 final review round ran on 045f6561: BM 93-REVIEW-FIX2 (2 Info, backlogged), Codex phase-final a1 complete (0 findings), vibe-check pass 4 clean; next: push the branch and open the Phase 93 PR (merge held for Phase 94)"
-last_updated: "2026-12-01T15:33:10.000Z"
-last_activity: 2026-12-01 — Phase 93 acceptance evidence refreshed on HEAD 2115e298 after the review-fix commits; SA-01 recorded as a Phase 94 follow-up ([93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md)) (merge held for Phase 94)
+status: "executing: Phase 93 PR #72 open for review on 7b20317b (re-verified 15/15; merge held for Phase 94)"
+stopped_at: "Phase 93 re-verified on 5e02c9de (passed, 15/15), branch pushed, PR #72 opened ready for review on 7b20317b; next: CI, checkpoint record and owner acceptance on the PR head (merge held for Phase 94)"
+last_updated: "2026-12-01T18:05:00.000Z"
+last_activity: 2026-12-01 — Phase 93 re-verified on 5e02c9de (passed, 15/15) and PR #72 opened ready for review (merge held for Phase 94)
 progress:
   total_phases: 3
   completed_phases: 0
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** v2.15 Authentication Safety & Responsiveness: roadmap created (Phases 93-95); Phase 93 executed, review fixes applied, final review round on the final head pending (merge held for Phase 94)
+**Current focus:** v2.15 Authentication Safety & Responsiveness: roadmap created (Phases 93-95); Phase 93 executed, review fixes applied, final review round clean, re-verified, PR #72 open for review (merge held for Phase 94)
 
 > **Releases:** latest release **v2.14.0** (published 2026-12-01, tag on `f94a3aa8`, PR #70): the v2.14 Reliability fixes, Dependabot #61 and the state.json startup-crash fixes. Production runs the `:main` image (owner decision 2026-11-15). Before that: v2.12.1 (2026-11-15, tag on `3cede40`, PR #60). There is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 93 (password-hashing-off-event-loop) — EXECUTED, REVIEWED ON 045f6561, PR NOT YET OPENED
+Phase: 93 (password-hashing-off-event-loop) — EXECUTED, REVIEWED, RE-VERIFIED; PR #72 OPEN FOR REVIEW
 Plan: 5 of 5 executed
-Status: executing: Phase 93 executed and reviewed on 045f6561 (BM info-only, Codex 0 findings, vibe-check clean); PR not yet opened (merge held for Phase 94)
-Last activity: 2026-12-01 — final review round on 045f6561: BM info-only (backlogged), Codex complete with 0 findings, vibe-check pass 4 clean (merge held for Phase 94)
+Status: executing: Phase 93 PR #72 open for review on 7b20317b (re-verified 15/15; merge held for Phase 94)
+Last activity: 2026-12-01 — Phase 93 re-verified (passed, 15/15) and PR #72 opened ready for review (merge held for Phase 94)
 
 ### v2.15 milestone shape
 
