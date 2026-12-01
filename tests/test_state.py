@@ -1031,3 +1031,24 @@ def test_state_deeply_nested_json_recovers_and_sets_aside(tmp_path: Path) -> Non
     assert state["search_log"] == []
     assert (tmp_path / "state.json.corrupt").exists()
     assert "RecursionError" in captured
+
+
+def test_state_overlong_integer_recovers_and_sets_aside(tmp_path: Path) -> None:
+    """A number longer than Python's int-conversion limit resets to defaults instead of crashing startup."""
+    state_file = tmp_path / "state.json"
+    state_file.write_text('{"search_log": ' + "7" * 5000 + "}")
+
+    sink = io.StringIO()
+    handler_id = logger.add(sink, format="{message}", level="WARNING")
+    try:
+        state = load_state(state_file)
+    finally:
+        logger.remove(handler_id)
+
+    captured = sink.getvalue()
+    assert state["radarr"] == {}
+    assert state["sonarr"] == {}
+    assert state["search_log"] == []
+    assert (tmp_path / "state.json.corrupt").exists()
+    assert "ValueError" in captured
+    assert "7777777777" not in captured

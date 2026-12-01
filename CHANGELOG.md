@@ -8,7 +8,7 @@ There is no v2.13.0: the v2.13 work (CI and review process) reached users in v2.
 
 * Features:
 
-  * Unconfirmed searches. If Triggarr sends a search command and can't tell whether Radarr, Sonarr or Lidarr acted on it (the reply timed out, the connection dropped after sending, or the app or a proxy answered with a server error), it no longer sends the command again. The search is marked "unconfirmed" in History, and the instance card shows how many commands in the last cycle were unconfirmed. If a download shows up later, the search is credited as grabbed as usual. Unconfirmed commands never mark a cycle as Failed, though server errors from the app still count toward the repeated-error alert (Max Consecutive Failures). A command that never left Triggarr because it could not connect is still retried once. See "What is still uncertain" in the README.
+  * Unconfirmed searches. If Triggarr sends a search command and can't tell whether Radarr, Sonarr or Lidarr acted on it (the reply timed out, the connection dropped after sending, or the app or a proxy answered with a server error), it no longer sends the command again. The search is marked "unconfirmed" in History, and the instance card shows how many commands in the last cycle were unconfirmed. If a download shows up later, the search is credited as grabbed as usual. Unconfirmed commands never mark a cycle as Failed, though in a cycle where no command was accepted, server errors from the app still count toward the repeated-error alert (Max Consecutive Failures). A command that never left Triggarr because it could not connect is still retried once. See "What is still uncertain" in the README.
 
   * Removed instances' searches. When you remove a Radarr, Sonarr or Lidarr instance, its searches that were still waiting for a grab are marked "Instance removed". They stay in History, stop counting toward the pending-search limit, and are never credited to a new instance you add under the same name. A search that was still unconfirmed when its instance was removed keeps showing "unconfirmed", because whether it ran stays unknown.
 
@@ -18,7 +18,7 @@ There is no v2.13.0: the v2.13 work (CI and review process) reached users in v2.
 
   * A Save Settings from a browser tab opened before you added or removed an instance is now refused with a "Settings not saved" notice, instead of bringing back a removed instance or deleting one. A save rejected for a bad value now says so instead of looking successful. Instance names ending in `_` save correctly.
 
-  * A damaged `state.json` no longer stops Triggarr from starting. Valid JSON that isn't an object (for example `[]`, `42` or `null`), bytes that aren't valid text, and extremely deep nesting now reset to default state with a warning, like malformed JSON already did. The bad file is kept as `state.json.corrupt` before the reset.
+  * A damaged `state.json` no longer stops Triggarr from starting. Valid JSON that isn't an object (for example `[]`, `42` or `null`), bytes that aren't valid text, an impossibly long number, and extremely deep nesting now reset to default state with a warning, like malformed JSON already did. The bad file is kept as `state.json.corrupt` before the reset.
 
   * Database backups taken before an upgrade no longer pile up if the upgrade keeps failing and the container restarts in a loop. Triggarr keeps the original backup plus the 3 most recent.
 

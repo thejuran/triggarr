@@ -242,8 +242,9 @@ def _describe_json_kind(data: object) -> str:
 def _recover_from_bad_state_file(state_path: Path, found: str) -> TriggarrState:
     """Reset to default state after a broken state file, logging one D-10 warning.
 
-    Shared by both broken-file cases (D-09): a non-object JSON root and content
-    that could not be parsed as JSON at all. Never reads or logs the file's
+    Shared by the broken-content cases (D-09): a non-object JSON root, and content
+    the JSON parser rejects (syntax errors, bytes that are not UTF-8, an overlong
+    number, or nesting too deep to parse). Never reads or logs the file's
     contents -- only the path and a description of what was found.
 
     Before resetting, sets the bad file aside as a single diagnostic copy next
@@ -341,10 +342,12 @@ def load_state(state_path: Path | None = None) -> TriggarrState:
         return _recover_from_bad_state_file(
             resolved_state_path, f"content that could not be read as JSON ({type(exc).__name__}: {exc})"
         )
-    except (UnicodeDecodeError, RecursionError) as exc:
-        # Bytes that are not UTF-8, or nesting deeper than the parser can recurse,
-        # are bad content just like a JSON syntax error. Only the exception type is
-        # logged: str(UnicodeDecodeError) quotes bytes from the file.
+    except (ValueError, RecursionError) as exc:
+        # Other content the parser rejects -- bytes that are not UTF-8
+        # (UnicodeDecodeError), a number longer than Python's int-conversion limit
+        # (plain ValueError), or nesting deeper than the parser can recurse -- is bad
+        # content just like a JSON syntax error. Only the exception type is logged:
+        # these messages can quote bytes or digits from the file.
         return _recover_from_bad_state_file(
             resolved_state_path, f"content that could not be read as JSON ({type(exc).__name__})"
         )
