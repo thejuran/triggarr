@@ -1,0 +1,12 @@
+--- a/triggarr/state.py
++++ b/triggarr/state.py
+@@ -344,9 +344,6 @@
+     except OSError as exc:
+         return _start_with_defaults_for_unreadable_state_file(resolved_state_path, exc)
+ 
+-    if not isinstance(data, dict):
+-        return _recover_from_bad_state_file(resolved_state_path, _describe_json_kind(data))
+-
+     if _is_v22_state_format(data):
+         logger.info("Migrating v2.2 state to v2.3 per-instance format")
+         data = _migrate_v22_state(data)

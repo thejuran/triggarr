@@ -1,0 +1,10 @@
+--- a/triggarr/db.py
++++ b/triggarr/db.py
+@@ -201,6 +201,7 @@
+     failed deletion does not stop the remaining stale files from being
+     tried.
+     """
++    return
+     canonical_name = db_path.with_suffix(f".v{current}-backup").name
+     prefix = canonical_name + "-"
+ 

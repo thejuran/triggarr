@@ -3,7 +3,7 @@
 Every helper that talks to the Docker CLI goes through :func:`run_docker`,
 a single ``subprocess.run`` wrapper invoked with list arguments and
 ``shell=False`` -- never a shell string. Argv builders
-(:func:`triggarr_run_args`, :func:`stub_run_args`) are pure functions with no
+(:func:`triggarr_run_args`, :func:`stub_run_args`, :func:`volume_helper_run_args`) are pure functions with no
 side effects, so Plan 04's unit tests exercise them without a Docker daemon.
 
 Naming and isolation (D-33 amendment B): every resource a :class:`HarnessSession`
@@ -18,6 +18,7 @@ broad selector.
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import time
@@ -37,6 +38,10 @@ APP_PORT = 8484
 CAP_ADD: tuple[str, ...] = ("CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID")
 STUB_API_KEY = "ci-stub-key-not-a-secret"  # Disposable, never a real credential (D-27).
 RUN_UID_GID = "1000:1000"
+VOLUME_HELPER_ENTRYPOINTS: tuple[str, ...] = ("python", "ls", "sha256sum")
+
+_PLAIN_FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+_SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
 _DOCKER_BIN: str | None = None
 
@@ -133,11 +138,13 @@ def triggarr_run_args(
     volume: str,
     network: str | None,
     session_id: str,
+    publish_port: bool = True,
 ) -> list[str]:
     """Build the argv that starts the shipped image through its real entrypoint.
 
     No explicit entrypoint override, no privileged flag, and the only mount is
-    the named config volume -- never a filesystem path.
+    the named config volume -- never a filesystem path. The port-less form
+    (``publish_port=False``) is for starts that are expected to exit at once.
     """
     args: list[str] = [
         "docker",
@@ -153,9 +160,9 @@ def triggarr_run_args(
     for cap in CAP_ADD:
         args += ["--cap-add", cap]
     puid, pgid = RUN_UID_GID.split(":")
+    if publish_port:
+        args += ["-p", f"127.0.0.1::{APP_PORT}"]
     args += [
-        "-p",
-        f"127.0.0.1::{APP_PORT}",
         "-v",
         f"{volume}:/config",
         "-e",
@@ -213,6 +220,55 @@ def stub_run_args(
     ]
 
 
+def volume_helper_run_args(
+    *,
+    image: str,
+    name: str,
+    volume: str,
+    session_id: str,
+    entrypoint: str,
+    command: list[str],
+    read_only: bool,
+) -> list[str]:
+    """Build the argv for a short-lived helper container on the session's named volume.
+
+    A helper on the same named volume is the only way to stage or read a volume
+    whose app container has exited. It runs as root with no network, mounts
+    nothing but the named volume, and is a separate builder from
+    :func:`triggarr_run_args` because the app under test must never get an
+    entrypoint override.
+    """
+    if entrypoint not in VOLUME_HELPER_ENTRYPOINTS:
+        raise ValueError(f"volume helper entrypoint not allowed: {entrypoint!r}")
+    mount = f"{volume}:/config:ro" if read_only else f"{volume}:/config"
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--name",
+        name,
+        "--label",
+        f"{SESSION_LABEL}={session_id}",
+        "--user",
+        "0",
+        "--network",
+        "none",
+        "-v",
+        mount,
+        "--entrypoint",
+        entrypoint,
+        image,
+        *command,
+    ]
+
+
+def _require_plain_file_name(value: str) -> str:
+    """Return value when it is a plain file name; refuse anything that could form a path."""
+    if not _PLAIN_FILE_NAME.fullmatch(value):
+        raise ValueError(f"not a plain file name: {value!r}")
+    return value
+
+
 def create_network(session: HarnessSession, role: str) -> str:
     """Create a session-labelled Docker network and record it on success."""
     name = session.name(role)
@@ -243,13 +299,16 @@ def seed_volume(
     image: str,
     volume: str,
     config_file: Path,
+    dest_name: str = "triggarr.toml",
 ) -> None:
     """Seed an already-created, session-labelled volume via a throwaway, never-started container.
 
     docker container create (volume at /config) -> docker cp the file to
-    /config/triggarr.toml -> docker rm. No entrypoint override is needed
-    because the container is only created, never started.
+    /config/<dest_name> -> docker rm. No entrypoint override is needed
+    because the container is only created, never started. The default seeds
+    the config; other names inject a file exactly as found on disk.
     """
+    _require_plain_file_name(dest_name)
     name = session.name(role)
     run_docker(
         [
@@ -266,7 +325,7 @@ def seed_volume(
         ]
     )
     session.record("container", name)
-    run_docker(["docker", "cp", str(config_file), f"{name}:/config/triggarr.toml"])
+    run_docker(["docker", "cp", str(config_file), f"{name}:/config/{dest_name}"])
     run_docker(["docker", "rm", name])
 
 
@@ -281,10 +340,31 @@ def start_triggarr(
     """Start the shipped image under test; record the container and return (name, host_port)."""
     name = session.name(role)
     args = triggarr_run_args(image=image, name=name, volume=volume, network=network, session_id=session.session_id)
-    run_docker(args)
+    # Record before running: `docker run` can create the container and then fail to start it,
+    # and teardown must still know the name (Phase 92 Codex F001). Removing a name that was
+    # never created is tolerated by teardown.
     session.record("container", name)
+    run_docker(args)
     port = published_port(name, APP_PORT)
     return name, port
+
+
+def start_triggarr_unpublished(session: HarnessSession, *, role: str, image: str, volume: str) -> str:
+    """Start the image under test with no published port; record the container and return its name.
+
+    For starts that are expected to exit within a second: ``docker port`` on an
+    already-exited container returns nothing, so the port is never read.
+    """
+    name = session.name(role)
+    args = triggarr_run_args(
+        image=image, name=name, volume=volume, network=None, session_id=session.session_id, publish_port=False
+    )
+    # Record before running: `docker run` can create the container and then fail to start it,
+    # and teardown must still know the name (Phase 92 Codex F001). Removing a name that was
+    # never created is tolerated by teardown.
+    session.record("container", name)
+    run_docker(args)
+    return name
 
 
 def start_stub(
@@ -306,8 +386,11 @@ def start_stub(
         api_key=api_key,
         stub_script_path=stub_script_path,
     )
-    run_docker(args)
+    # Record before running: `docker run` can create the container and then fail to start it,
+    # and teardown must still know the name (Phase 92 Codex F001). Removing a name that was
+    # never created is tolerated by teardown.
     session.record("container", name)
+    run_docker(args)
     port = published_port(name, STUB_PORT)
     return name, port
 
@@ -341,6 +424,31 @@ def wait_for_http_health(base: str, timeout: float, *, poll_interval: float = 1.
         except (SmokeCheckError, OSError) as exc:
             last_exc = exc
             time.sleep(poll_interval)
+    raise SmokeCheckError("health-timeout", f"did not become healthy within {timeout}s: {last_exc}")
+
+
+def wait_for_health_or_exit(name: str, base: str, timeout: float, *, poll_interval: float = 1.0) -> None:
+    """Poll health until it passes, failing at once if the container has already exited.
+
+    A crashed start must be reported as a crash, with its exit code, and not as
+    a health timeout that spends the whole wait on a container that is gone.
+    Transient connection errors while the container is still running are
+    retried exactly like :func:`wait_for_http_health`.
+    """
+    deadline = time.monotonic() + timeout
+    last_exc: Exception | None = None
+    while time.monotonic() < deadline:
+        try:
+            checks.check_health(base)
+            return
+        except (SmokeCheckError, OSError) as exc:
+            last_exc = exc
+        running = run_docker(["docker", "inspect", name, "--format", "{{.State.Running}}"], check=False)
+        if running.stdout.strip() == "false":
+            code_result = run_docker(["docker", "inspect", name, "--format", "{{.State.ExitCode}}"], check=False)
+            code = code_result.stdout.strip()
+            raise SmokeCheckError("container-exited", f"{name} exited with code {code} before becoming healthy")
+        time.sleep(poll_interval)
     raise SmokeCheckError("health-timeout", f"did not become healthy within {timeout}s: {last_exc}")
 
 
@@ -379,6 +487,75 @@ def exec_in(
         cmd += ["--user", user]
     cmd += [name, *args]
     return run_docker(cmd, check=check)
+
+
+def run_volume_helper(
+    session: HarnessSession,
+    role: str,
+    *,
+    image: str,
+    volume: str,
+    entrypoint: str,
+    command: list[str],
+    read_only: bool = True,
+    timeout: float = 120.0,
+) -> subprocess.CompletedProcess[str]:
+    """Run a short-lived helper container on the named volume and return its result.
+
+    Records the container even when the run did not succeed, unlike the create
+    helpers: it is ``--rm``, teardown ignores "No such container", and a helper
+    that hung past the timeout must still be removed. Every call site passes a
+    distinct ``role``. A non-zero exit is returned, not raised.
+    """
+    name = session.name(role)
+    args = volume_helper_run_args(
+        image=image,
+        name=name,
+        volume=volume,
+        session_id=session.session_id,
+        entrypoint=entrypoint,
+        command=command,
+        read_only=read_only,
+    )
+    try:
+        return run_docker(args, check=False, timeout=timeout)
+    finally:
+        session.record("container", name)
+
+
+def list_volume_files(session: HarnessSession, role: str, *, image: str, volume: str) -> list[str]:
+    """List the file names in a volume's /config (works after its container exited); sorted.
+
+    Every call site passes a distinct ``role``.
+    """
+    result = run_volume_helper(
+        session, role, image=image, volume=volume, entrypoint="ls", command=["-1A", "/config"], read_only=True
+    )
+    if result.returncode != 0:
+        raise SmokeCheckError("volume-read", f"could not list volume {volume} (exit {result.returncode})")
+    return sorted(line for line in result.stdout.splitlines() if line)
+
+
+def sha256_volume_file(session: HarnessSession, role: str, *, image: str, volume: str, file_name: str) -> str:
+    """Return the sha256 hex digest of /config/<file_name> in a volume (works after its container exited).
+
+    Every call site passes a distinct ``role``. Failure details carry the file
+    name and exit code only, never the helper's output.
+    """
+    _require_plain_file_name(file_name)
+    result = run_volume_helper(
+        session,
+        role,
+        image=image,
+        volume=volume,
+        entrypoint="sha256sum",
+        command=[f"/config/{file_name}"],
+        read_only=True,
+    )
+    tokens = result.stdout.split()
+    if result.returncode != 0 or not tokens or not _SHA256_HEX.fullmatch(tokens[0]):
+        raise SmokeCheckError("volume-read", f"could not hash {file_name} (exit {result.returncode})")
+    return tokens[0]
 
 
 def container_logs(name: str) -> str:

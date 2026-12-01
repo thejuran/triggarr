@@ -1,0 +1,128 @@
+[smoke] session b565d6b47204
+[smoke] step 0: verify image identity
+[smoke] step A: first-run default-config exit
+[smoke] step B: seeded run against the stub
+[smoke] step C: restart on the same volume
+[smoke] step D: missing static asset negative
+[smoke] negative static-asset-missing: rejected as expected
+[smoke] step F: non-object state file recovery
+[smoke] step F: value list
+SMOKE FAILED [state-recovery-crash] value list: container exited after injection with exit code 3; crash markers in log: True
+[smoke] app container logs (tail, redacted):
+WARNING: setpriv --no-new-privileges not supported, skipping
+2026-11-30 22:32:02.196 | INFO     | triggarr.config:backfill_instance_ids:375 - Backfilled 1 instance id(s) in /config/triggarr.toml
+2026-11-30 22:32:02 INFO     ==================================================
+2026-11-30 22:32:02 INFO     Triggarr v2.12.1
+2026-11-30 22:32:02 INFO     Log level: info
+2026-11-30 22:32:02 INFO     Radarr/ci-stub: http://arr-stub:9696
+2026-11-30 22:32:02 INFO     Sonarr: disabled
+2026-11-30 22:32:02 INFO     Lidarr: disabled
+2026-11-30 22:32:02 INFO     ==================================================
+2026-11-30 22:32:02 INFO     Connected to Radarr v5.0.0.0
+2026-11-30 22:32:02 INFO     Radarr Ci-Stub: Connection validated
+2026-11-30 22:32:02 INFO     Database backed up to /config/triggarr.v0-backup
+2026-11-30 22:32:02 INFO     Migrating schema v0 -> v1: add outcome and detail columns
+2026-11-30 22:32:02 INFO     Migrating schema v1 -> v2: add item_id, season_number, missing_count columns
+2026-11-30 22:32:02 INFO     Migrating schema v2 -> v3: create lifetime_stats table
+2026-11-30 22:32:02 INFO     Migrating schema v3 -> v4: backfill existing rows as unresolved
+2026-11-30 22:32:02 INFO     Backfilled 0 rows with outcome='unresolved'
+2026-11-30 22:32:02 INFO     Migrating schema v4 -> v5: add resolved_at column for time-to-grab
+2026-11-30 22:32:02 INFO     Migrating schema v5 -> v6: add instance_id to search_history
+2026-11-30 22:32:02 INFO     Migrating schema v6 -> v7: rebuild lifetime_stats with composite key
+2026-11-30 22:32:02 INFO     Migrating schema v7 -> v8: recompute episode stats and fix partial_expired outcomes
+2026-11-30 22:32:02 INFO     Recomputed episode stats from 0 Sonarr entries
+2026-11-30 22:32:02 INFO     Migrating schema v8 -> v9: add Lidarr album stats columns
+2026-11-30 22:32:02 INFO     Migrating schema v9 -> v10: add grab ownership, attribution cutover and stable-id association
+2026-11-30 22:32:02 INFO     Migration v10: associated 1 existing instance name(s) with stable IDs
+2026-11-30 22:32:02 INFO     Schema migration complete (now v10)
+2026-11-30 22:32:02 INFO     Attribution cutover recorded at 2026-11-30T22:32:02.294154Z (pre-fix Sonarr data: False, instances: 0)
+2026-11-30 22:32:02 INFO     Scheduled Radarr/ci-stub search every 30m (first run: now)
+2026-11-30 22:32:02 INFO     Radarr: Cycle completed in 0.0s -- 0 fetched, 0 accepted, 0 failed, 0 unconfirmed, 0 history not saved -- grade nothing_needed
+2026-11-30 22:32:03 INFO     Setup completed
+2026-11-30 22:32:03 WARNING  Login failed: invalid credentials
+2026-11-30 22:32:03 INFO     Login successful
+[smoke] staterec-list-first container logs (tail, redacted):
+WARNING: setpriv --no-new-privileges not supported, skipping
+2026-11-30 22:32:12.180 | INFO     | triggarr.config:backfill_instance_ids:375 - Backfilled 1 instance id(s) in /config/triggarr.toml
+2026-11-30 22:32:12 INFO     ==================================================
+2026-11-30 22:32:12 INFO     Triggarr v2.12.1
+2026-11-30 22:32:12 INFO     Log level: info
+2026-11-30 22:32:12 INFO     Radarr/ci-stub: http://arr-stub:9696
+2026-11-30 22:32:12 INFO     Sonarr: disabled
+2026-11-30 22:32:12 INFO     Lidarr: disabled
+2026-11-30 22:32:12 INFO     ==================================================
+2026-11-30 22:32:12 WARNING  Radarr: Connection refused at configured URL
+2026-11-30 22:32:12 WARNING  Radarr Ci-Stub: Connection failed -- will retry during search
+2026-11-30 22:32:12 INFO     Database backed up to /config/triggarr.v0-backup
+2026-11-30 22:32:12 INFO     Migrating schema v0 -> v1: add outcome and detail columns
+2026-11-30 22:32:12 INFO     Migrating schema v1 -> v2: add item_id, season_number, missing_count columns
+2026-11-30 22:32:12 INFO     Migrating schema v2 -> v3: create lifetime_stats table
+2026-11-30 22:32:12 INFO     Migrating schema v3 -> v4: backfill existing rows as unresolved
+2026-11-30 22:32:12 INFO     Backfilled 0 rows with outcome='unresolved'
+2026-11-30 22:32:12 INFO     Migrating schema v4 -> v5: add resolved_at column for time-to-grab
+2026-11-30 22:32:12 INFO     Migrating schema v5 -> v6: add instance_id to search_history
+2026-11-30 22:32:12 INFO     Migrating schema v6 -> v7: rebuild lifetime_stats with composite key
+2026-11-30 22:32:12 INFO     Migrating schema v7 -> v8: recompute episode stats and fix partial_expired outcomes
+2026-11-30 22:32:12 INFO     Recomputed episode stats from 0 Sonarr entries
+2026-11-30 22:32:12 INFO     Migrating schema v8 -> v9: add Lidarr album stats columns
+2026-11-30 22:32:12 INFO     Migrating schema v9 -> v10: add grab ownership, attribution cutover and stable-id association
+2026-11-30 22:32:12 INFO     Migration v10: associated 1 existing instance name(s) with stable IDs
+2026-11-30 22:32:12 INFO     Schema migration complete (now v10)
+2026-11-30 22:32:12 INFO     Attribution cutover recorded at 2026-11-30T22:32:12.256345Z (pre-fix Sonarr data: False, instances: 0)
+2026-11-30 22:32:12 INFO     Scheduled Radarr/ci-stub search every 30m (first run: now)
+2026-11-30 22:32:14 WARNING  Radarr: Retry failed for /api/v3/wanted/missing: ConnectError
+2026-11-30 22:32:14 WARNING  Radarr: Cycle aborted -- HTTP error: ConnectError
+2026-11-30 22:32:14 WARNING  Radarr: search cycle failed (1/5) -- instance unreachable
+2026-11-30 22:32:14 INFO     Setup completed
+[smoke] staterec-list-recovered container logs (tail, redacted):
+WARNING: setpriv --no-new-privileges not supported, skipping
+2026-11-30 22:32:15 INFO     ==================================================
+2026-11-30 22:32:15 INFO     Triggarr v2.12.1
+2026-11-30 22:32:15 INFO     Log level: info
+2026-11-30 22:32:15 INFO     Radarr/ci-stub: http://arr-stub:9696
+2026-11-30 22:32:15 INFO     Sonarr: disabled
+2026-11-30 22:32:15 INFO     Lidarr: disabled
+2026-11-30 22:32:15 INFO     ==================================================
+2026-11-30 22:32:15 WARNING  Radarr: Connection refused at configured URL
+2026-11-30 22:32:15 WARNING  Radarr Ci-Stub: Connection failed -- will retry during search
+ERROR:    Traceback (most recent call last):
+  File "/usr/local/lib/python3.13/site-packages/starlette/routing.py", line 661, in lifespan
+    async with self.lifespan_context(app) as maybe_state:
+               ~~~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/usr/local/lib/python3.13/contextlib.py", line 214, in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/site-packages/fastapi/routing.py", line 248, in merged_lifespan
+    async with original_context(app) as maybe_original_state:
+               ~~~~~~~~~~~~~~~~^^^^^
+  File "/usr/local/lib/python3.13/contextlib.py", line 214, in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/app/triggarr/search/scheduler.py", line 786, in lifespan
+    state: TriggarrState = load_state(state_path)
+                           ~~~~~~~~~~^^^^^^^^^^^^
+  File "/app/triggarr/state.py", line 347, in load_state
+    if _is_v22_state_format(data):
+       ~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/app/triggarr/state.py", line 163, in _is_v22_state_format
+    section_data = data.get(section, {})
+                   ^^^^^^^^
+AttributeError: 'list' object has no attribute 'get'
+
+ERROR:    Application startup failed. Exiting.
+[smoke] stub container logs (tail, redacted):
+
+[smoke] app-2 container logs (tail, redacted):
+WARNING: setpriv --no-new-privileges not supported, skipping
+2026-11-30 22:32:09 INFO     ==================================================
+2026-11-30 22:32:09 INFO     Triggarr v2.12.1
+2026-11-30 22:32:09 INFO     Log level: info
+2026-11-30 22:32:09 INFO     Radarr/ci-stub: http://arr-stub:9696
+2026-11-30 22:32:09 INFO     Sonarr: disabled
+2026-11-30 22:32:09 INFO     Lidarr: disabled
+2026-11-30 22:32:09 INFO     ==================================================
+2026-11-30 22:32:09 INFO     Connected to Radarr v5.0.0.0
+2026-11-30 22:32:09 INFO     Radarr Ci-Stub: Connection validated
+2026-11-30 22:32:09 INFO     Scheduled Radarr/ci-stub search every 30m (first run: now)
+2026-11-30 22:32:09 INFO     Radarr: Cycle completed in 0.0s -- 0 fetched, 0 accepted, 0 failed, 0 unconfirmed, 0 history not saved -- grade nothing_needed
+2026-11-30 22:32:09 INFO     Login successful

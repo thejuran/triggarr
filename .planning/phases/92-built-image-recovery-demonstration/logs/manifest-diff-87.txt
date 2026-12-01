@@ -1,0 +1,4 @@
+111c111
+< cc0f060201f9ecbc261b9d8f7cc4c4692304ee3e7f06ce66933cb4a17238e8a3  /app/triggarr/state.py
+---
+> cc9cf7f70beca53a31ad1caf102191dfeda9723dadbd441819cc38738a3ae5b3  /app/triggarr/state.py

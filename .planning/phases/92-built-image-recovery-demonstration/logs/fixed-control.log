@@ -1,0 +1,23 @@
+[smoke] session 38b926ddf110
+[smoke] step 0: verify image identity
+[smoke] step A: first-run default-config exit
+[smoke] step B: seeded run against the stub
+[smoke] step C: restart on the same volume
+[smoke] step D: missing static asset negative
+[smoke] negative static-asset-missing: rejected as expected
+[smoke] step F: non-object state file recovery
+[smoke] step F: value list
+[smoke] step F: value list recovered
+[smoke] step F: value number
+[smoke] step F: value number recovered
+[smoke] step F: value null
+[smoke] step F: value null recovered
+[smoke] step G: bounded backups after repeated failed upgrades
+[smoke] step G: attempt 1 exit 3 new backup triggarr.v9-backup
+[smoke] step G: attempt 2 exit 3 new backup triggarr.v9-backup-20261130T223127257253Z
+[smoke] step G: attempt 3 exit 3 new backup triggarr.v9-backup-20261130T223129676411Z
+[smoke] step G: attempt 4 exit 3 new backup triggarr.v9-backup-20261130T223131081160Z
+[smoke] step G: attempt 5 exit 3 new backup triggarr.v9-backup-20261130T223132666486Z
+[smoke] step G: attempt 6 exit 3 new backup triggarr.v9-backup-20261130T223134297763Z
+[smoke] step E: log hygiene across containers
+SMOKE PASSED

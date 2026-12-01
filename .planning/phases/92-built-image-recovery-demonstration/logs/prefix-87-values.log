@@ -1,0 +1,3 @@
+value list (b'[]'): failed [state-recovery-crash] value list: container exited after injection with exit code 3; crash markers in log: True
+value number (b'42'): failed [state-recovery-crash] value number: container exited after injection with exit code 3; crash markers in log: True
+value null (b'null'): failed [state-recovery-crash] value null: container exited after injection with exit code 3; crash markers in log: True

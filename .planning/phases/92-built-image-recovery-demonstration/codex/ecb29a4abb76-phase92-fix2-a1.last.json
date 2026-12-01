@@ -1,0 +1,233 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "ecb29a4abb76ceb14bd8438ee8d7c53ea371820a",
+  "inspected_base_sha": "80665224a03eb288083bb317669fd15b94abf3c0",
+  "pr_url": "none",
+  "scope": "Full requested code, tests, documentation, non-Markdown planning artifacts, and changed phase plans for Phase 91 and Phase 92. In the command ledger, B denotes 80665224a03eb288083bb317669fd15b94abf3c0, H denotes ecb29a4abb76ceb14bd8438ee8d7c53ea371820a, P91 denotes .planning/phases/91-search-command-delivery-confidence, and P92 denotes .planning/phases/92-built-image-recovery-demonstration. Inline reproduction scripts are identified by their purpose and revision.",
+  "verdict": "findings",
+  "summary": "One low-severity cleanup defect in the new failed-upgrade smoke scenario. No other actionable defects found. Harness evidence reports 4,081 passed and one skipped at the inspected head.",
+  "coverage": [
+    "Inspected the complete requested non-plan diff: 38 files, including tests and demonstration logs/patches.",
+    "Inspected all 11 changed phase plans, including the Phase 91 superseding instructions and Phase 92 WR-01/WR-02 amendments.",
+    "Traced command delivery classification, retry safety, dispatch timestamps, persistence failures, alert streaks, tracking outcomes, instance removal, and legacy state compatibility.",
+    "Reviewed uncertainty presentation, history filtering, statistics exclusions, and relevant regression assertions.",
+    "Reviewed shipped-image recovery checks, migration backup checks, staging fixture, Docker arguments, resource ownership, cleanup, and failure classification.",
+    "Checked surrounding CI wiring: image smoke remains mandatory for CI ready, with image identity verification retained.",
+    "Reproduced the cleanup omission using the actual functions extracted from source with a simulated Docker start failure.",
+    "Confirmed HEAD remained at the requested commit and the only untracked path was the supplied review evidence."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    "Planning Markdown other than the explicitly included changed *-PLAN.md files.",
+    "Publishing, editing, committing, and pushing."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "First command; identify the inspected checkout."
+    },
+    {
+      "command": "git cat-file -e B",
+      "exit_code": 0,
+      "purpose": "Confirm the requested base exists."
+    },
+    {
+      "command": "git diff --stat B..H -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'; git diff --stat B..H -- ':(glob).planning/**/*-PLAN.md'; cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Inventory both scopes and read harness test evidence."
+    },
+    {
+      "command": "git diff B..H -- triggarr/clients/base.py triggarr/db.py triggarr/state.py triggarr/tracking.py triggarr/search/scheduler.py",
+      "exit_code": 0,
+      "purpose": "Review delivery classification, persistence, tracking, state, and scheduling changes."
+    },
+    {
+      "command": "git diff B..HEAD -- triggarr/search/engine.py triggarr/search/outcome.py triggarr/templates README.md docs/ci-negative-demonstrations.md",
+      "exit_code": 0,
+      "purpose": "Review engine, outcomes, presentation, and documentation; truncated portions were subsequently reread."
+    },
+    {
+      "command": "git diff B..HEAD -- triggarr/search/engine.py",
+      "exit_code": 0,
+      "purpose": "Inspect the complete engine diff."
+    },
+    {
+      "command": "sed -n '1,375p' triggarr/search/outcome.py",
+      "exit_code": 0,
+      "purpose": "Inspect outcome rules and surrounding code."
+    },
+    {
+      "command": "git diff B..HEAD -- tests/harness",
+      "exit_code": 0,
+      "purpose": "Review smoke driver, Docker helpers, and staging fixture."
+    },
+    {
+      "command": "git diff B..HEAD -- tests/test_image_smoke_recovery.py",
+      "exit_code": 0,
+      "purpose": "Review recovery regression tests; truncated portions were subsequently reread."
+    },
+    {
+      "command": "git diff B..HEAD -- tests/test_ci_harness_stack.py",
+      "exit_code": 0,
+      "purpose": "Review Docker helper regression tests."
+    },
+    {
+      "command": "sed -n '450,800p' tests/test_image_smoke_recovery.py; sed -n '540,700p' tests/harness/image_smoke.py; sed -n '30,140p' tests/harness/stack.py; sed -n '550,650p' tests/harness/stack.py",
+      "exit_code": 0,
+      "purpose": "Complete recovery test inspection and trace top-level cleanup."
+    },
+    {
+      "command": "git diff B..HEAD -- tests/test_clients.py tests/test_delivery_client_path.py",
+      "exit_code": 0,
+      "purpose": "Review transport and client integration tests."
+    },
+    {
+      "command": "sed -n '20,135p' tests/test_delivery_client_path.py; git diff B..HEAD -- tests/test_search.py",
+      "exit_code": 0,
+      "purpose": "Complete client-path inspection and review search regression tests."
+    },
+    {
+      "command": "git diff B..HEAD -- tests/test_db.py tests/test_tracking.py",
+      "exit_code": 0,
+      "purpose": "Review persistence and tracking regression coverage."
+    },
+    {
+      "command": "git diff B..HEAD -- tests/test_outcome.py tests/test_scheduler.py",
+      "exit_code": 0,
+      "purpose": "Review outcome and alert-streak regression coverage."
+    },
+    {
+      "command": "git diff B..HEAD -- tests/test_activity_rail.py tests/test_app_cards.py tests/test_web.py tests/test_docs_accuracy.py tests/test_queue_malformed_matrix.py; git diff --name-only B..HEAD -- ':(glob).planning/**/*-PLAN.md'; git status --short",
+      "exit_code": 0,
+      "purpose": "Review remaining test diffs, inventory changed plans, and check workspace status."
+    },
+    {
+      "command": "cat P92/92-01-PLAN.md P92/92-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 92 plans 01 and 02; truncated portions were subsequently reread."
+    },
+    {
+      "command": "sed -n '175,239p' P92/92-01-PLAN.md; sed -n '1,137p' P92/92-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Complete inspection of Phase 92 plans 01 and 02."
+    },
+    {
+      "command": "cat P92/92-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review failed-upgrade demonstration instructions."
+    },
+    {
+      "command": "cat P92/92-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review negative demonstration and evidence instructions."
+    },
+    {
+      "command": "cat P91/91-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 91 plan 01."
+    },
+    {
+      "command": "cat P91/91-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 91 plan 02."
+    },
+    {
+      "command": "cat P91/91-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 91 plan 03."
+    },
+    {
+      "command": "cat P91/91-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 91 plan 04."
+    },
+    {
+      "command": "cat P91/91-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 91 plan 05."
+    },
+    {
+      "command": "cat P91/91-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 91 plan 06."
+    },
+    {
+      "command": "cat P91/91-07-PLAN.md; sed -n '149,152p' P92/92-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 91 plan 07 and recover a truncated Phase 92 excerpt."
+    },
+    {
+      "command": "git diff B..HEAD -- .planning ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inspect in-scope planning artifacts; truncated portions were subsequently reread."
+    },
+    {
+      "command": "sed -n '85,315p' P92/logs/prefix-88.log; sed -n '145,148p' P92/92-04-PLAN.md; sed -n '135,170p' tests/test_delivery_client_path.py; sed -n '790,855p' tests/test_image_smoke_recovery.py",
+      "exit_code": 0,
+      "purpose": "Complete remaining truncated artifact, plan, and test excerpts."
+    },
+    {
+      "command": "sed -n '90,225p' triggarr/tracking.py; sed -n '670,810p' triggarr/tracking.py; sed -n '180,335p' triggarr/search/scheduler.py; sed -n '460,535p' triggarr/search/scheduler.py; rg -n 'image-smoke|timeout-minutes|image_smoke' .github/workflows/ci.yml; rg -n 'post\\(|search_movies|search_albums|search_season' triggarr/clients; rg -n 'close_out_removed|search_lock' triggarr/web/routes.py; ls -d .venv",
+      "exit_code": 0,
+      "purpose": "Trace callers, locking, identity checks, CI wiring, and available local environment."
+    },
+    {
+      "command": "sed -n '430,455p' tests/test_image_smoke_recovery.py; sed -n '249,292p' .github/workflows/ci.yml; sed -n '420,455p' .github/workflows/ci.yml; sed -n '360,550p' tests/harness/image_smoke.py; sed -n '340,440p' tests/harness/stack.py",
+      "exit_code": 0,
+      "purpose": "Complete test inspection and examine failed-upgrade cleanup and mandatory CI gates."
+    },
+    {
+      "command": "sed -n '1,140p' tests/harness/stack.py; sed -n '550,700p' tests/harness/image_smoke.py; sed -n '650,760p' tests/harness/stack.py; sed -n '1,180p' triggarr/clients/base.py; sed -n '1,150p' triggarr/state.py",
+      "exit_code": 0,
+      "purpose": "Verify resource ownership, outer teardown, HTTP client settings, and state contracts."
+    },
+    {
+      "command": "python3 -B - <<'PY' [inline AST cleanup reproduction script] PY; nl -ba tests/harness/stack.py | sed -n '348,364p'; nl -ba tests/harness/image_smoke.py | sed -n '460,473p'; git rev-parse HEAD; git status --short",
+      "exit_code": 0,
+      "purpose": "The shell rejected the reproduction heredoc because it required a temporary file. Subsequent location and checkout checks succeeded; aggregate shell exit was 0."
+    },
+    {
+      "command": "python3 -B -c [inline AST cleanup reproduction, initial revision]",
+      "exit_code": 1,
+      "purpose": "Probe failed before executing repository functions because the synthetic AST import lacked line metadata."
+    },
+    {
+      "command": "python3 -B -c [inline AST cleanup reproduction, with ast.fix_missing_locations]",
+      "exit_code": 1,
+      "purpose": "Probe reached the start helper but failed because the simulated session lacked session_id."
+    },
+    {
+      "command": "python3 -B -c [inline AST cleanup reproduction, with ast.fix_missing_locations and session_id]",
+      "exit_code": 0,
+      "purpose": "Successfully reproduced F001 using the source functions and a simulated post-create Docker start failure; full executable command is in the finding."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "low",
+      "title": "Failed Docker starts can leak the upgrade container and its volume",
+      "file": "tests/harness/stack.py",
+      "line_start": 359,
+      "line_end": 360,
+      "trigger": "During step G, Docker creates the named container but fails to start it, such as an OCI runtime creation failure, and docker run returns nonzero.",
+      "execution_path": "start_triggarr_unpublished raises from run_docker before session.record. Its caller at image_smoke.py:466 also raises before adding the name to live. Step G's finally block therefore attempts only volume removal, and the outer session.teardown has no container entry.",
+      "consequence": "The stopped/created container remains and keeps the configuration volume in use. Local smoke runs leak both resources on this failure path.",
+      "evidence": "The actual helper and step G functions, executed with a simulated Docker command that creates a container then raises CalledProcessError(125), recorded no container and issued no container-removal command. Only removal of the in-use volume was attempted. Existing tests cover failures after a successful start but do not protect this partial-start path.",
+      "suggested_fix": "Handle partial docker run failures by checking the exact container name and session ownership label, then removing or registering the owned container before re-raising. Add a regression test where creation succeeds but starting fails, asserting container cleanup precedes volume cleanup.",
+      "reproduced": true,
+      "reproduction_command": "python3 -B -c 'import ast\nimport subprocess\nfrom pathlib import Path\nfrom types import SimpleNamespace\ncalls, recorded, created = [], [], set()\nname = \"triggarr-ci-smoke-repro-upgrade-attempt-1\"\ndef docker(args, **kwargs):\n    calls.append(args)\n    if args[1] == \"run\":\n        created.add(name)\n        raise subprocess.CalledProcessError(125, args, stderr=\"OCI runtime create failed\")\n    return SimpleNamespace(returncode=1 if created else 0)\nsession = SimpleNamespace(session_id=\"repro\", name=lambda role: name, record=lambda kind, value: recorded.append((kind, value)))\nns = {\"run_docker\": docker, \"triggarr_run_args\": lambda **kw: [\"docker\", \"run\", \"--name\", kw[\"name\"], kw[\"image\"]]}\ndef extract(path, function):\n    tree = ast.parse(Path(path).read_text())\n    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == function)\n    future = ast.ImportFrom(module=\"__future__\", names=[ast.alias(name=\"annotations\")], level=0)\n    exec(compile(ast.fix_missing_locations(ast.Module(body=[future, node], type_ignores=[])), path, \"exec\"), ns)\nextract(\"tests/harness/stack.py\", \"start_triggarr_unpublished\")\nstack = SimpleNamespace(\n    create_volume=lambda *args: \"repro-volume\", seed_volume=lambda *args, **kw: None,\n    run_volume_helper=lambda *args, **kw: SimpleNamespace(returncode=0),\n    list_volume_files=lambda *args, **kw: [\"triggarr.db\"],\n    sha256_volume_file=lambda *args, **kw: \"digest\",\n    start_triggarr_unpublished=ns[\"start_triggarr_unpublished\"],\n    run_docker=docker, container_logs=lambda value: \"logs\")\nns.update(stack=stack, logger=SimpleNamespace(info=lambda *args, **kw: None),\n    _FIXTURE_PATH=None, _STAGE_SCRIPT_PATH=SimpleNamespace(read_text=lambda **kw: \"\"),\n    _DB_FILE=\"triggarr.db\", _backup_names=lambda listing: set(), _UPGRADE_ATTEMPTS=6)\nextract(\"tests/harness/image_smoke.py\", \"_step_g_failed_upgrade_backups\")\ntry:\n    ns[\"_step_g_failed_upgrade_backups\"](session, \"image\", {})\nexcept subprocess.CalledProcessError:\n    pass\nassert created == {name}\nassert not recorded\nassert not any(cmd[1:3] == [\"rm\", \"-f\"] for cmd in calls)\nassert calls[-1] == [\"docker\", \"volume\", \"rm\", \"-f\", \"repro-volume\"]\nprint(\"Reproduced simulated Docker start failure: no container cleanup registration or removal; only in-use volume removal attempted.\")\n'",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "Did not independently rerun pytest in the read-only sandbox. The supplied harness evidence records uv run --extra dev pytest tests/ -q at the exact inspected head: exit 0, 4,081 passed, one skipped, 38 warnings.",
+    "Did not run Docker or live Arr integration scenarios. F001 was reproduced with actual source functions and simulated Docker behavior, not a live OCI runtime failure.",
+    "The first reproduction attempt was blocked by shell temporary-file restrictions; two subsequent probe setup errors were corrected before the successful reproduction.",
+    "Historical demonstration logs were inspected as source artifacts, not treated as independent proof of correctness."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}
