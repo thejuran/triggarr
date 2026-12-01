@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: "Awaiting next milestone: v2.14 Reliability closed and archived 2026-12-01 (no release cut yet) (Phases 87-92, PRs #62-#69, 24/24 requirements, audit tech_debt)"
-stopped_at: "v2.14 milestone closed and archived (milestones/v2.14-*). Not a versioned release; latest tag still v2.12.1. Next: owner decides whether to cut a release for Phases 87-92, then /bm:new-milestone (Authentication Safety & Responsiveness). Closeout commits held locally on phase-92-built-image-recovery-demonstration"
-last_updated: "2026-12-01T01:45:21Z"
-last_activity: 2026-12-01 -- v2.14 milestone closed and archived
+status: "Awaiting next milestone: v2.14 Reliability closed 2026-12-01; v2.14.0 release branch reviewed locally (BM + Codex clean at 9a633087), not yet pushed"
+stopped_at: "v2.14.0 release prepared on local branch release-v2.14.0 (version bump, CHANGELOG, Dependabot #61, state.json startup-crash fix); three local review rounds, last clean. Next: owner OK to push and open the release PR, then CI, acceptance, merge, tag"
+last_updated: "2026-12-01T02:14:58Z"
+last_activity: 2026-12-01 -- v2.14.0 release branch prepared and reviewed locally
 progress:
   total_phases: 6
   completed_phases: 6
@@ -186,7 +186,7 @@ Resume file: none
 
 ## Operator Next Steps
 
-- Decide whether to cut a release for Phases 87-92 (planned as v2.14.0 at milestone start). First review open Dependabot items: 0 open alerts; PR #61 (uv minor/patch group, 5 updates) is open. Write the Phase 90 "Instance removed" relabel release note
+- v2.14.0 release (owner approved 2026-11-30, incl. Dependabot #61): branch `release-v2.14.0` reviewed locally, see `.planning/phases/92-built-image-recovery-demonstration/92-RELEASE-v2.14.0-REVIEW-EVIDENCE.md`. Next: push and open the PR (needs owner OK), CI, Codex on the PR head, owner acceptance, merge, then tag `v2.14.0` on the main merge commit after main CI passes
 - Start the next milestone with `/bm:new-milestone` (Authentication Safety & Responsiveness: 999.4 bcrypt offload, 999.10 auth-boundary review)
 - Push the held planning commits on `phase-92-built-image-recovery-demonstration` (and the held `planning/post-v2.12.1` branch) with the next substantive PR, not on their own. Production compose tracks `:main`; whether the NAS has been recreated on the `98bed220` image has not been checked
 - `.planning/` is excluded locally (`.git/info/exclude`): tracked planning files are carried by Git, new ones need `git add -f`

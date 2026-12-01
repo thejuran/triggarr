@@ -1,0 +1,86 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "7b5b315567a85d8176777c448cd9ce4b6c0a4665",
+  "inspected_base_sha": "98bed220fb3867f3848846a4c0bbbdcdd6592033",
+  "pr_url": "none",
+  "scope": "Full requested six-file release diff and changed phase-plan diff (empty).",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. The new exception handlers recover through the existing backup-and-defaults path without logging file contents. Harness evidence records 4088 passed, 1 skipped at the inspected head.",
+  "coverage": [
+    "Inspected every in-scope diff hunk: CHANGELOG.md, pyproject.toml, triggarr/__init__.py, triggarr/state.py, tests/test_state.py, uv.lock.",
+    "Confirmed no changed phase-plan files.",
+    "Traced load_state through startup, instance-default initialization, and search-history migration.",
+    "Reviewed recovery behavior for invalid encoding, excessive nesting, unreadable files, failed backup creation/replacement, repeated corruption, and preserved backup permissions.",
+    "Both added regression tests would fail without the new handler. Exception-type assertions prevent the nesting test from passing merely through non-object-root recovery.",
+    "Checked release-version consistency, dependency constraints, logging integration, and relevant release-note context.",
+    "No CI, acceptance, audit, or publication-policy changes appear in the scoped diff."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed phase plans, planning JSONL transcripts, and generated artifacts under .planning/**/codex/**."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected checkout."
+    },
+    {
+      "command": "git cat-file -e 98bed220fb3867f3848846a4c0bbbdcdd6592033",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff 98bed220fb3867f3848846a4c0bbbdcdd6592033..7b5b315567a85d8176777c448cd9ce4b6c0a4665 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Read complete scoped diff."
+    },
+    {
+      "command": "git diff 98bed220fb3867f3848846a4c0bbbdcdd6592033..7b5b315567a85d8176777c448cd9ce4b6c0a4665 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect changed phase plans; none changed."
+    },
+    {
+      "command": "git status --short",
+      "exit_code": 0,
+      "purpose": "Check working-copy state."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt pyproject.toml triggarr/state.py",
+      "exit_code": 0,
+      "purpose": "Read harness evidence, project configuration, and state implementation."
+    },
+    {
+      "command": "rg -n 'load_state|corrupt|unreadable|rename|non_object' tests/test_state.py triggarr/startup.py triggarr/search .github Dockerfile README.md triggarr/logging.py",
+      "exit_code": 0,
+      "purpose": "Locate callers and recovery coverage."
+    },
+    {
+      "command": "sed -n '415,710p' tests/test_state.py\nsed -n '750,890p' triggarr/search/scheduler.py\ncat triggarr/logging.py Dockerfile",
+      "exit_code": 0,
+      "purpose": "Inspect existing regression tests, startup integration, logging, and locked image installation."
+    },
+    {
+      "command": "rg -n 'unconfirmed|Instance removed|OTEL|OTLP|uncertain|backup|stale|instance_ids' README.md triggarr/db.py triggarr/web/routes/settings.py .github/workflows/ci.yml\nrg -n 'name = \"triggarr\"|version = \"2.14.0\"|specifier =|requires-python' uv.lock\nrg --files -g '*reliability*' -g '*acceptance*' -g '*state*' -g '*backup*' -g '*settings*' tests .github",
+      "exit_code": 0,
+      "purpose": "Cross-check release context and lock metadata. First rg reported a nonexistent settings.py path; subsequent search located routes.py."
+    },
+    {
+      "command": "rg -n 'Settings not saved|topology|not removed|rstrip|removesuffix' triggarr/web\nrg -n 'state-recovery|backup-retention|reliability|state_recovery|backup_retention' .github/workflows/ci.yml tests\n git diff --check 98bed220fb3867f3848846a4c0bbbdcdd6592033..7b5b315567a85d8176777c448cd9ce4b6c0a4665",
+      "exit_code": 2,
+      "purpose": "Locate settings/recovery evidence and check whitespace. Whitespace warnings were confined to excluded planning markdown."
+    },
+    {
+      "command": "git diff --check 98bed220fb3867f3848846a4c0bbbdcdd6592033..7b5b315567a85d8176777c448cd9ce4b6c0a4665 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Confirm scoped diff passes whitespace checks."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Did not independently run pytest in the read-only sandbox; used the supplied exact-head harness evidence.",
+    "Did not independently download or verify dependency artifacts, run browser tests, or build the Docker image.",
+    "The new tests omit an explicit Lidarr-default assertion, and the nesting test checks backup existence rather than exact content; existing shared-helper tests cover defaults and copy fidelity."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

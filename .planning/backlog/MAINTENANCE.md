@@ -463,3 +463,16 @@ vibe-check). Deferred here, all plan text or test-harness wording:
 - **Codex `codex:7ac9054be206:a1:F001`/`F002` (medium, reproduced against plan text): the
   executed plans 92-01/92-02 still prescribe registering after `docker run` and the old 30 s
   wait.** Plans already executed; not edited. Supersedes `codex:b8f3655f90a7:a1:F001` above.
+
+### v2.14.0 release review info items (heads `7b5b3155`, `9a633087`; recorded 2026-12-01)
+
+- **BM round 2 IN-01 / round 3 IN-02: a `search_log` holding non-object entries still
+  crashes startup** (`triggarr/db.py` ~1768, the state-to-DB import). Pre-existing; needs a
+  hand edit of `state.json` to trigger. Candidate fix: skip and log non-object entries during
+  the import, the same way the cycle screens malformed *arr records.
+- **BM round 3 IN-01 (optional): move the `OSError` branch above the `(ValueError,
+  RecursionError)` branch in `load_state`** (`triggarr/state.py` ~337-353), so
+  `io.UnsupportedOperation` (both an `OSError` and a `ValueError`) could never be treated as
+  bad content. Not reachable for an existing file opened for reading.
+- **BM IN-03: the in-app changelog renders bullet lines only**, so a plain paragraph such as
+  the v2.14.0 "There is no v2.13.0" note shows on GitHub but not in the app. Accepted.
