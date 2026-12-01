@@ -57,4 +57,6 @@ These are technical choices made by the planner, listed so the owner can see the
 
 ## D-05 escalations
 
-D05_ESCALATIONS: not yet reviewed
+D05_ESCALATIONS: none
+
+Reviewed 2026-12-02. Checked three places that agree: no row in 94-VERDICTS.md has a `Resolution` starting with `sent to owner`, its "Sent to the owner" list reads "(no entries)", and no strict-xfail marker remains in the boundary tests (the only match is a docstring in tests/test_boundary_realserver.py). The SUMMARYs of plans 94-06 to 94-10 each report no escalations for 94-11 (R6c and R12 were both fixed or not needed).
