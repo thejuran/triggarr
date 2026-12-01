@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
 status: executing
-stopped_at: "Completed 94-11-PLAN.md (D05_ESCALATIONS: none recorded; no owner checkpoint needed); next 94-12"
-last_updated: "2026-12-02T01:30:00.000Z"
-last_activity: 2026-12-02 -- Completed 94-11 (D05_ESCALATIONS: none; owner not interrupted)
+stopped_at: "Executed 94-12-PLAN.md (documentation and verdict resolutions); all 12 Phase 94 plans executed; phase review, verification and acceptance still to run"
+last_updated: "2026-12-02T03:00:00.000Z"
+last_activity: 2026-12-02 -- Executed 94-12 (documentation, verdict table resolutions); all 12 plans executed, phase not yet reviewed
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 17
-  completed_plans: 16
+  completed_plans: 17
   percent: 0
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 ## Current Position
 
 Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTING
-Plan: 11 of 12 executed (94-01 to 94-11 done)
-Status: Executing Phase 94
-Last activity: 2026-12-02 -- Completed 94-11 (D05_ESCALATIONS: none; owner not interrupted)
+Plan: 12 of 12 executed (94-01 to 94-12)
+Status: All plans executed; phase review (BM, paired Codex, high-risk vibe-check), verification and owner acceptance still to run
+Last activity: 2026-12-02 -- Executed 94-12 (documentation, verdict table resolutions)
 
 ### v2.15 milestone shape
 
@@ -122,6 +122,7 @@ Full decision log in PROJECT.md Key Decisions table. v2.12 phasing decisions are
 - [Phase 88-02]: No code change to `triggarr/` and no new dependency (D-01); the telemetry regression test drives FastAPI's real ASGI lifespan via `TestClient` (not `async with lifespan_fn(app):`, which never reaches FastAPI's own telemetry wrapper), with an uncommitted negative control proving it would catch a regression (Run 1 FAIL, Run 2 PASS, recorded in 88-02-SUMMARY.md).
 - [Phase 91-05]: Search-command POST retries only never-sent errors (fixed allowlist); may-have-reached errors and 502/504 raise CommandDeliveryUnconfirmed; GET retry unchanged
 - [Phase 94]: 94-01: R4c limiter eviction reproduced in trusted-proxy config (F3); verdict deferred to 94-05
+- [Phase 94]: 94-12: documentation states the OD-1 scheme deviation, the OD-4 Basic disconnect exception and the OD-5 limiter residual as the owner decided; every reproduced verdict row is fixed with its commit hash and nothing was sent to the owner; BNDRY-01, BNDRY-02, BNDRY-03 stay pending until CI and Phase 95 evidence
 - [Phase 94]: 94-04: browser-boundary is a required CI job; all three engines ran locally with strict identical assertions (no ENGINE_DEVIATIONS, ENGINES_WITHOUT_CI_EVIDENCE empty); first GitHub run happens on the phase PR
 
 ### Pending Todos

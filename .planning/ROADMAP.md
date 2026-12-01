@@ -351,7 +351,7 @@ Plans:
 
 **Wave 10** *(blocked on Wave 9 completion)*
 
-- [ ] 94-12-PLAN.md — proxy-trust, sign-in-limit, cross-site and username-timing documentation; verdict resolutions
+- [x] 94-12-PLAN.md — proxy-trust, sign-in-limit, cross-site and username-timing documentation; verdict resolutions
 
 Plan shape: a reproduce plan first (characterization tests and the verdict table, no production edits), then a fix plan covering reproduced items only. Built regardless of the verdicts, because they are owner decisions: the `Sec-Fetch-Site` rule (D-03, BNDRY-02), the Basic-auth limit (D-01, RLIM-02) and wrong-username counting with documented timing (D-02, RLIM-03). Items that do not reproduce are recorded as ruled out with their evidence. If the review finds an active credential exposure or exploitable bypass, its fix is pulled forward into its own early plan.
 
@@ -400,7 +400,7 @@ Notes: any Phase 94 verdict row marked "needs deployment evidence" is settled by
 | 91. Search-Command Delivery Confidence | 7/7 | Complete (merged PR #68) | 2026-12-01 |
 | 92. Built-Image Recovery Demonstration | 4/4 | Complete (merged PR #69; image-smoke F/G green on main) | 2026-12-01 |
 | 93. Password Hashing Off the Event Loop | 5/5 | Executed; PR #72 open for review (merge held for Phase 94) | - |
-| 94. Auth-Boundary Review, Reproduce Then Fix | 8/12 | In Progress|  |
+| 94. Auth-Boundary Review, Reproduce Then Fix | 12/12 | Executed; review, verification and acceptance still to run | - |
 | 95. Compatibility Verification | 0/TBD | Not started | - |
 
 ## Next milestone: UI Redesign
