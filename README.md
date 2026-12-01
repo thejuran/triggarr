@@ -252,7 +252,7 @@ Requests may also authenticate with `X-Api-Key` when `auth.api_key` is set. The 
 - **Application routes** are deny-by-default after setup unless auth is `External` or `Disabled`
 - **API keys and auth secrets** are stored as `SecretStr`, redacted from logs, and not exposed in normal settings HTML
 - **Password hashes** use bcrypt, and session cookies are signed with a generated session secret that is rotated on password change (invalidating all other sessions)
-- **Login attempts** are rate-limited per client IP
+- **Sign-in attempts** are rate-limited per client IP: 10 failed attempts per 5 minutes, counted separately for the login form and for HTTP Basic (see [SECURITY.md](SECURITY.md) for the details and limits)
 - **Config file** is written with `0600` permissions (owner-read/write only)
 - **Config secrets** in `triggarr.toml` are plaintext on disk; protect them with file permissions and volume security
 - **Docker container** drops all capabilities except CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID
@@ -281,8 +281,8 @@ When running Triggarr behind a reverse proxy (Nginx, Caddy, Traefik, etc.), conf
 
 | Environment Variable | Default | Description |
 |---|---|---|
-| `TRUSTED_PROXY_IPS` | `127.0.0.1` | Comma-separated list of trusted proxy IPs or CIDR subnets. Set this to the IP address or subnet of your reverse proxy. **Do not use `*`** — it allows any client to forge its apparent IP address. |
-| `ROOT_PATH` | *(empty)* | URL path prefix when Triggarr is served under a subpath (e.g. `/triggarr`). Sets the ASGI `root_path` so links and assets resolve correctly. |
+| `TRUSTED_PROXY_IPS` | `127.0.0.1` | Comma-separated list of trusted proxy IPs or CIDR subnets. Set this to the IP address or subnet of your reverse proxy. **Do not use `*`** — it allows any client to fake its apparent address, which lets it evade the sign-in rate limit. |
+| `ROOT_PATH` | *(empty)* | URL path prefix when Triggarr is served under a subpath (e.g. `/triggarr`). Sets the ASGI `root_path` so links and assets resolve correctly. Your proxy must forward requests with this prefix removed (see the sub-path example below). |
 
 **Example: Nginx reverse proxy on the same Docker network**
 
@@ -294,7 +294,7 @@ services:
     environment:
       - PUID=1000
       - PGID=1000
-      - TRUSTED_PROXY_IPS=172.18.0.1       # Prefer the specific proxy IP; use a CIDR only on fully trusted Docker networks
+      - TRUSTED_PROXY_IPS=172.18.0.1       # Example only: use the proxy container's address (see below), or the network subnet if every container on it is trusted
     volumes:
       - triggarr_config:/config
     ports:
@@ -302,17 +302,27 @@ services:
     restart: unless-stopped
 ```
 
-If your proxy runs on the Docker host (e.g. host-networked Nginx), set `TRUSTED_PROXY_IPS=172.17.0.1` (the default Docker gateway) or the specific IP your proxy uses to reach Triggarr.
+#### Proxy in another Docker container
+
+When the proxy and Triggarr share a user-defined Docker network, Triggarr sees the proxy container's own address on that network, not the network's gateway. Find it with `docker network inspect <network>`: the output lists each container with its address. Set `TRUSTED_PROXY_IPS` to that address. If the proxy's address can change when it is recreated, you can use the network's subnet instead, but only when every container on that network is trusted, because every container in the range can then supply forwarded headers. Do not use the gateway address for a proxy that runs in a container.
+
+If the proxy is not trusted, Triggarr sees every user as coming from the proxy. All users then share one sign-in limit, so ten failed attempts from anyone can lock everyone out for up to five minutes, and HTTPS is not detected, so the session cookie is not marked Secure. When a request arrives with an `X-Forwarded-For` header from an address that is not trusted, Triggarr logs `untrusted_proxy_forwarded_headers` (at most once every five minutes per address); that line names the address to consider adding.
+
+Do not set `TRUSTED_PROXY_IPS=*` to get around this. Any client can then fake its address, which lets it evade the sign-in rate limit and hides the real source of failed attempts.
+
+#### Proxy on the Docker host
+
+If your proxy runs on the Docker host (e.g. host-networked Nginx), set `TRUSTED_PROXY_IPS` to the address your proxy uses to reach Triggarr. For a container on the default bridge network that is usually the bridge gateway, which you can read with `docker network inspect bridge`.
 
 **Example: subpath behind a reverse proxy**
 
 ```yaml
     environment:
-      - TRUSTED_PROXY_IPS=172.18.0.1
+      - TRUSTED_PROXY_IPS=172.18.0.1       # Example only: use your proxy's address, as described above
       - ROOT_PATH=/triggarr
 ```
 
-Then configure your proxy to forward `/triggarr` to Triggarr's port 8484.
+Then configure your proxy to forward `/triggarr` to Triggarr's port 8484 with the prefix removed, so Triggarr receives `/login` and not `/triggarr/login`. With the prefix removed, sign-in, setup, password reset, the health check and static files work under the prefix, and redirects carry the prefix. Do not leave the prefix in the path.
 
 When no proxy is configured, the default trust list (`127.0.0.1`) ensures forwarded headers are only honored from localhost.
 
