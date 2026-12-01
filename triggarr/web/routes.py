@@ -27,7 +27,7 @@ import httpx
 import jinja2
 import pydantic
 from fastapi import APIRouter, FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from loguru import logger
 from pydantic import SecretStr
@@ -42,6 +42,7 @@ from triggarr.auth import (
     sign_session,
     validate_session,
     verify_password,
+    verify_password_async,
 )
 from triggarr.changelog import read_changelog
 from triggarr.clients.base import ArrClient, Tag
@@ -78,6 +79,7 @@ from triggarr.search.scheduler import (
 from triggarr.startup import collect_secrets
 from triggarr.state import _default_instance_state, save_state
 from triggarr.version import get_display_version
+from triggarr.web.disconnect import watch_client_disconnect
 from triggarr.web.rate_limit import AttemptLimiter, AttemptReservation
 from triggarr.web.security import is_secure_request
 from triggarr.web.validation import safe_float, safe_int, safe_log_level, validate_arr_url, validate_instance_name
@@ -2061,7 +2063,7 @@ def _reset_rate_limiter() -> None:
 
 
 @router.post("/login", response_model=None)
-async def login_post(request: Request) -> HTMLResponse | RedirectResponse:
+async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Response:
     """Authenticate credentials, set session cookie, redirect to ?next= or dashboard."""
     auth = request.app.state.settings.auth
     form = await request.form()
@@ -2069,13 +2071,15 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse:
     password = form.get("password", "")
     next_url = form.get("next", "")
 
-    # Rate limit check (D-01, D-02) -- before credential verification
+    # Each attempt takes one unit of the allowance on arrival, before its password check starts,
+    # so simultaneous guesses cannot all pass the check first (RLIM-01). The unit counts from
+    # arrival and is only given back by a successful sign-in (D-04).
     # NOTE: client.host is resolved from X-Forwarded-For by uvicorn when proxy_headers=True.
     # If TRUSTED_PROXY_IPS=*, rate limiting can be bypassed by spoofing X-Forwarded-For.
     # In that configuration, rate limiting should be applied at the reverse proxy layer.
     client_ip = request.client.host if request.client else "unknown"
-    is_limited, retry_after = _check_rate_limit(client_ip)
-    if is_limited:
+    reservation, retry_after = _reserve_attempt(client_ip)
+    if reservation is None:
         minutes = (retry_after + 59) // 60  # round up to nearest minute
         resp = templates.TemplateResponse(
             request=request,
@@ -2092,13 +2096,25 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse:
         resp.headers["Retry-After"] = str(retry_after)
         return resp
 
-    # Verify credentials
-    if (
-        username
-        and password
-        and secrets.compare_digest(username, auth.username)
-        and verify_password(password, auth.password_hash.get_secret_value())
-    ):
+    # Verify credentials. Empty fields and a wrong username never reach bcrypt or start a watch.
+    credentials_ok = False
+    client_gone = False
+    if username and password and secrets.compare_digest(username, auth.username):
+        async with watch_client_disconnect(request.receive) as watch:
+            credentials_ok = await verify_password_async(password, auth.password_hash.get_secret_value())
+            client_gone = watch.client_gone()
+
+    if credentials_ok and client_gone:
+        # The client disconnected before the check finished: nobody receives this response. The
+        # attempt stays counted, no unit is given back and no session is issued. 400 keeps an
+        # access log from showing a redirect for an attempt that is counted as failed.
+        logger.info("Login result not delivered: client disconnected before the check finished; attempt stays counted")
+        return Response(status_code=400)
+
+    if credentials_ok:
+        # Gives back only this attempt's own unit, and only when the result is being delivered
+        # to a client that is still connected; other failures and reservations are untouched.
+        _release_attempt(reservation)
         # Success: set session cookie and redirect
         session_value = sign_session(username, auth.session_secret.get_secret_value())
         redirect_url = _safe_next_url(next_url) if next_url else str(request.url_for("dashboard"))
@@ -2114,8 +2130,7 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse:
         logger.info("Login successful")
         return response
 
-    # Failure: record for rate limiting, then re-render with error (D-04)
-    _record_failure(client_ip)
+    # Failure: the unit reserved on arrival stays in the window as this attempt's recorded failure
     logger.warning("Login failed: invalid credentials")
     return templates.TemplateResponse(
         request=request,
