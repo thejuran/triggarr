@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
 status: executing
-stopped_at: "Completed 94-07-PLAN.md (SA-01 login abort before password check; R9 fixed); next 94-08"
-last_updated: "2026-12-01T23:10:00.000Z"
-last_activity: 2026-12-01 -- Completed 94-07 (SA-01 aborted login before its password check; non-ASCII login username; row R9 fixed)
+stopped_at: "Completed 94-08-PLAN.md (Sec-Fetch-Site rejection; normalized Origin comparison; R1b and R7 fixed); next 94-09"
+last_updated: "2026-12-01T23:50:00.000Z"
+last_activity: 2026-12-01 -- Completed 94-08 (cross-site rejection by Sec-Fetch-Site; host and port Origin comparison; rows R1b and R7 fixed)
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 17
-  completed_plans: 12
+  completed_plans: 13
   percent: 0
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 ## Current Position
 
 Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTING
-Plan: 7 of 12 executed (94-01 to 94-07 done)
+Plan: 8 of 12 executed (94-01 to 94-08 done)
 Status: Executing Phase 94
-Last activity: 2026-12-01 -- Completed 94-07 (SA-01 login abort; R9 fixed on both surfaces)
+Last activity: 2026-12-01 -- Completed 94-08 (Sec-Fetch-Site rule; R1b and R7 fixed)
 
 ### v2.15 milestone shape
 

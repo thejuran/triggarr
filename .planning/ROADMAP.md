@@ -335,7 +335,7 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 94-08-PLAN.md — cross-site rejection by `Sec-Fetch-Site` in all four auth modes; normalized Origin comparison of host and port
+- [x] 94-08-PLAN.md — cross-site rejection by `Sec-Fetch-Site` in all four auth modes; normalized Origin comparison of host and port
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
@@ -400,7 +400,7 @@ Notes: any Phase 94 verdict row marked "needs deployment evidence" is settled by
 | 91. Search-Command Delivery Confidence | 7/7 | Complete (merged PR #68) | 2026-12-01 |
 | 92. Built-Image Recovery Demonstration | 4/4 | Complete (merged PR #69; image-smoke F/G green on main) | 2026-12-01 |
 | 93. Password Hashing Off the Event Loop | 5/5 | Executed; PR #72 open for review (merge held for Phase 94) | - |
-| 94. Auth-Boundary Review, Reproduce Then Fix | 7/12 | In Progress|  |
+| 94. Auth-Boundary Review, Reproduce Then Fix | 8/12 | In Progress|  |
 | 95. Compatibility Verification | 0/TBD | Not started | - |
 
 ## Next milestone: UI Redesign
