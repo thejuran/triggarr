@@ -38,10 +38,9 @@ from triggarr.auth import (
     generate_api_key,
     generate_reset_token,
     generate_session_secret,
-    hash_password,
+    hash_password_async,
     sign_session,
     validate_session,
-    verify_password,
     verify_password_async,
 )
 from triggarr.changelog import read_changelog
@@ -1928,7 +1927,7 @@ async def setup_post(request: Request) -> HTMLResponse | RedirectResponse:
         )
 
     # Create credentials
-    password_hash = hash_password(password)
+    password_hash = await hash_password_async(password)
     api_key = generate_api_key()
     session_secret = generate_session_secret()
 
@@ -2195,7 +2194,7 @@ async def change_password(request: Request) -> HTMLResponse:
     async with request.app.state.search_lock:
         # Verify current password inside lock to prevent TOCTOU race (WR-01)
         current_settings = request.app.state.settings
-        if not verify_password(current_password, current_settings.auth.password_hash.get_secret_value()):
+        if not await verify_password_async(current_password, current_settings.auth.password_hash.get_secret_value()):
             logger.warning("Password change failed: incorrect current password")
             return templates.TemplateResponse(
                 request=request,
@@ -2205,7 +2204,7 @@ async def change_password(request: Request) -> HTMLResponse:
 
         # Hash and persist -- catch bcrypt 72-byte limit
         try:
-            new_hash = hash_password(new_password)
+            new_hash = await hash_password_async(new_password)
         except ValueError:
             return templates.TemplateResponse(
                 request=request,
@@ -2606,7 +2605,7 @@ async def reset_confirm_post(request: Request) -> HTMLResponse:
         # Valid token — proceed with apply in change_password's exact order (D-10).
         # Hash new password; catch bcrypt 72-byte limit (D-09).
         try:
-            new_hash = hash_password(new_password)
+            new_hash = await hash_password_async(new_password)
         except ValueError:
             return templates.TemplateResponse(
                 request=request,
