@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
 status: executing
-stopped_at: "Completed 94-01-PLAN.md (real-server boundary characterization; R3 and R4c reproduced); next 94-02"
-last_updated: "2026-12-01T20:00:21.032Z"
-last_activity: 2026-12-01 -- Completed 94-01 (real-uvicorn fixture; R3, R4c reproduced as strict xfail)
+stopped_at: "Completed 94-02-PLAN.md (public-route pin; R2b, R7, R6b, R6c reproduced); next 94-03"
+last_updated: "2026-12-01T20:15:00.000Z"
+last_activity: 2026-12-01 -- Completed 94-02 (public-route pin; R2b, R7, R6b, R6c reproduced as strict xfail)
 progress:
-  total_phases: 4
-  completed_phases: 1
+  total_phases: 3
+  completed_phases: 0
   total_plans: 17
-  completed_plans: 6
-  percent: 25
+  completed_plans: 7
+  percent: 0
 ---
 
 # Project State
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 ## Current Position
 
 Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTING
-Plan: 1 of 12 executed (94-01 done; 94-02 and 94-03 same wave)
+Plan: 2 of 12 executed (94-01 done; 94-02 and 94-03 same wave)
 Status: Executing Phase 94
-Last activity: 2026-12-01 -- Completed 94-01 (real-uvicorn fixture; R3, R4c reproduced as strict xfail)
+Last activity: 2026-12-01 -- Completed 94-02 (public-route pin; R2b, R7, R6b, R6c reproduced as strict xfail)
 
 ### v2.15 milestone shape
 
@@ -200,7 +200,7 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 
 ## Session Continuity
 
-Last session: 2026-12-01T20:00:16.057Z
+Last session: 2026-12-01T20:04:08.141Z
 Stopped at: Phase 94 context gathered; next /bm:plan-phase 94
 Resume file: .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-CONTEXT.md
 
