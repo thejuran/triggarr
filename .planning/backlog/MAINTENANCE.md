@@ -49,7 +49,7 @@ Updated 2026-11-18. Small ongoing work and change-time rules; not a separate dev
   - **IN-05:** a close that finished just before a cancellation arrived is still logged/counted as interrupted, so the summary undercounts (startup and shutdown). Two tests pin the current wording.
   - **IN-06:** the test helper `_observe_lifespan` stores a fresh `CancelledError()` rather than the raised one, so no test checks `from` chaining or the unchanged re-raise; cancellation during the shutdown database close and during the startup scheduler stop are untested.
   - **SA-01 (needs owner ruling):** uvicorn's own startup-failure traceback, and APScheduler's "Error running job" traceback for jobs cancelled by a post-start failure, go through stdlib logging, not Triggarr's redacting sink. Predates Phase 89; no secret observed in the verifier's probes.
-  - **SA-02 (accepted under 89 D-10, confirm in Phase 92):** a database close that hits the 5-second cap can still delay process exit; also applies to the cancelled-shutdown path. Phase 92's smoke tests do not yet assert a prompt exit after a failed startup (89-VERIFICATION.md note 3).
+  - **SA-02 (accepted under 89 D-10; not confirmed by Phase 92):** a database close that hits the 5-second cap can still delay process exit; also applies to the cancelled-shutdown path. Phase 92's step G does not measure how fast a failed start exits, so this stays unconfirmed (89-VERIFICATION.md note 3; Phase 92 head review SA-01 at `7126aba1`, owner 2026-11-30: correct this note rather than add a timing check). No phase is assigned to confirm it.
   - **DR-01 (vibe-check deep review 2026-11-18, below threshold; owner: backlog):** when shutdown or failed-startup cleanup is cancelled, `_safe_close`'s `finally` cancels the close step that is in progress instead of letting it finish within the 5-second cap, so the connection or database being closed at that moment may not be released. Raised independently by the bugs and architecture lanes. `triggarr/web/routes.py::_close_removed_client` handles the same case by waiting for the close (shield loop) before re-raising; a capped version of that wait would be the consistent fix. The WR-02 tests cancel only after the close has finished, so this path is untested. Only reachable when something actively cancels the lifespan (uvicorn's normal stop does not). The deep review's other below-threshold item, the summary undercount, is IN-05 above.
   - **R4-IN-01 (BM round 4 at `4a7c7c5f`, owner 2026-11-18: backlog):** no test covers the "ended after the caller was cancelled" DEBUG line added in `9ec53d89`; the only cancellation test (`test_safe_close_retrieves_close_failure_when_caller_is_cancelled`) lets the close finish before cancelling, so removing the `abandon_reason` assignment in `_safe_close` would still pass. Add a test that cancels while the close is still pending; fold into DR-01, which needs the same test shape.
   - **R4-IN-02 (BM round 4 at `4a7c7c5f`, owner 2026-11-18: backlog):** `abandon_reason` starts as "the cap", so a non-cancellation interruption of the wait (`KeyboardInterrupt`, `SystemExit`) still logs "ended after the cap" although no cap fired. Set "the cap" only after the wait returns, or comment that this case is not distinguished.
@@ -385,9 +385,35 @@ fix pass.
 - **Round 4 IN-02: plan 92-02 step 2 (first start) does not say to record the container in
   `live` before starting**, though the code does; only steps 4 and 8 say so. Worst case a
   container from a failed first `docker run` is removed at session teardown instead.
+  *Correction (head review `7126aba1`, BM IN-01):* that was wrong at the time; the start
+  helpers recorded the container only after `docker run` succeeded, so session teardown did
+  not know it either. Fixed with Codex F001 below.
 - **Codex `codex:ecb29a4abb76:a1:F001` (low): a half-started step G container leaks.**
   If `docker run` creates the upgrade container but fails to start it, neither
   `start_triggarr_unpublished` nor step G registers the name, so the container and its
   volume are left behind (the job still fails; only local leftovers). Candidate fix:
   register the name in `live`/session before starting, as WR-02 did for step F, plus a
   regression test. Owner decision 2026-11-30: backlog it and stop the review loop here.
+  **Fixed (owner 2026-11-30, after the PR #69 head review at `7126aba1`):** the same defect
+  was re-found as `codex:7126aba176d2:a1:F001` (reproduced) and BM IN-01, which showed it
+  also covered steps A, B, C and the stub. `start_triggarr`, `start_triggarr_unpublished` and
+  `start_stub` now record the container before `docker run`, and step G registers the name
+  in `live` before starting, with regression tests in `tests/test_ci_harness_stack.py` and
+  `tests/test_image_smoke_recovery.py`.
+
+### Phase 92 PR #69 head review info items (head `7126aba1`; owner 2026-11-30: fix F001/IN-01 only)
+
+BM review of `7126aba1` (`92-REVIEW.md`) found no critical or warning items. IN-01 is fixed
+with Codex F001 above; SA-01 corrected the Phase 89 SA-02 note; SA-02 reworded step G's
+"original changed" message to say a byte-identical rewrite is not detected. Deferred here,
+all in the test harness:
+
+- **IN-02: two tests call `image_smoke.main()` directly**, whose `logger.remove()` drops
+  every loguru sink for the rest of the run and leaves an extra stderr sink. Tests pass
+  today, but later tests now depend on run order.
+- **IN-03: if migration v10 stopped refusing the staged database, step G fails after a
+  60-second wait with a generic `exit-timeout`**, never reaching its own clearer reasons.
+- **IN-04: if `docker port` fails while the step F container is still running**, the
+  failure is reported as `exit-timeout` instead of a recovery failure naming the value.
+- **IN-05: `test_step_g_never_reruns_a_successful_upgrade` repeats two other tests** and
+  checks nothing its name promises.

@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: "Phase 92 in review — executed (4/4), reviewed (4 rounds, owner stopping rule), verified human_needed (first CI run pending); not pushed. Phase 91 in review — PR #68 open, owner acceptance pending"
-stopped_at: "Phase 92 executed (4/4 plans), phase-end review stopped by owner rule after 4 rounds (last reviewed head ecb29a4a: BM 0 warnings, Codex complete with 1 low finding backlogged), verification human_needed 28/28 (92-HUMAN-UAT.md: first CI run of steps F/G and the Recipe 1 decision pending); branch phase-92-built-image-recovery-demonstration not pushed; Phase 91 PR #68 open (head 03a0246b), owner acceptance pending"
-last_updated: "2026-11-30T23:35:00.000Z"
-last_activity: 2026-11-30 -- Phase 92 reviewed (4 rounds) and verified (human_needed)
+status: "Phase 92 in review — PR #69 open (CI green incl. image-smoke steps F/G; head 7126aba1 BM + Codex reviewed; fix round for Codex F001 in progress), owner acceptance pending. Phase 91 in review — PR #68 open, owner acceptance pending"
+stopped_at: "Phase 92 pushed as PR #69 (base main; carries Phase 91 until PR #68 merges). Head 7126aba1: CI green (image-smoke F/G passed, UAT item 1), BM standard 0 critical/0 warning, Codex complete with 1 low finding (F001, step G partial-start leak, reproduced); owner chose: fix F001/IN-01 now, correct the Phase 89 SA-02 backlog note, reword the step G original-changed message, skip the Recipe 1 repeat. Fix commit then needs its own BM + Codex and checkpoint record. Phase 91 PR #68 open (head 03a0246b), owner acceptance pending"
+last_updated: "2026-12-01T00:25:00.000Z"
+last_activity: 2026-11-30 -- Phase 92 pushed as PR #69; head review; F001 fix round
 progress:
   total_phases: 6
   completed_phases: 4
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-15)
 
 Phase: 92 (built-image-recovery-demonstration) — IN REVIEW
 Plan: 4 of 4 executed
-Status: Phase 92 in review — 4/4 plans executed; phase-end review ran BM + paired Codex over 4 rounds (fix round 1 fixed WR-01/WR-02 in the harness; rounds 2-3 aligned plan text; owner stopping rule after round 4; info items and Codex low F001 in `.planning/backlog/MAINTENANCE.md`); risk moderate, no vibe-check required. Verification `human_needed` 28/28 (92-VERIFICATION.md): pre-fix demonstrations repeated on the post-fix code and recorded; pending the first GitHub Actions run of steps F/G and the owner's Recipe 1 decision (92-HUMAN-UAT.md). Not pushed. Phase 91 remains in review — PR #68 open (head `03a0246b`), owner acceptance pending; milestone audit gaps_found until Phase 92 is verified.
+Status: Phase 92 in review — pushed as PR #69 (targets main; its diff includes Phase 91 until PR #68 merges). Head `7126aba1`: CI green, with image-smoke steps F and G passing (92-HUMAN-UAT item 1), BM standard review 0 critical / 0 warning (5 info, 2 owner rulings), Codex complete with 1 low finding (F001, reproduced). Owner chose to fix F001/BM IN-01 now, correct the Phase 89 SA-02 backlog note (SA-01), reword step G's original-changed message (SA-02), and skip the Recipe 1 repeat (UAT item 3). The fix commit needs its own BM + Codex pass and checkpoint record before owner acceptance. Phase 91 remains in review — PR #68 open (head `03a0246b`), owner acceptance pending; milestone audit gaps_found until Phase 92 is verified.
 Last activity: 2026-11-30 -- Phase 92 reviewed (4 rounds) and verified (human_needed)
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.

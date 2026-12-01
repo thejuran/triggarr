@@ -1,0 +1,275 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "7126aba176d25fb185f3cc0c78c13eaa6a3d21a0",
+  "inspected_base_sha": "80665224a03eb288083bb317669fd15b94abf3c0",
+  "pr_url": "https://github.com/thejuran/triggarr/pull/69",
+  "scope": "Whole PR #69, including Phase 91 delivery changes, Phase 92 built-image recovery checks, tests, documentation, in-scope non-Markdown planning artifacts, and all 11 changed phase plans.",
+  "verdict": "findings",
+  "summary": "Found one low-severity cleanup defect in the new failed-upgrade image check. No product-level delivery or tracking defect identified. Harness evidence reports 4081 passed and 1 skipped on the requested head.",
+  "coverage": [
+    "Inspected the complete requested diff and all 11 changed *-PLAN.md files, including supersession instructions.",
+    "Reviewed POST delivery classification, safe retries, dispatch timestamps, exception sanitization, history persistence, queue progression, cycle grades, and alert counters.",
+    "Traced unconfirmed history through pending caps, download attribution, Sonarr partial progress, expiry, instance removal, statistics, filters, and rendering.",
+    "Checked surrounding scheduler locking and stale-instance validation.",
+    "Reviewed image recovery checks, staging fixture, volume helpers, backup retention assertions, image identity, cleanup, log hygiene, and regression tests.",
+    "Inspected in-scope demonstration patches, manifests, and logs; checked CI integration and publication-policy boundaries.",
+    "Reproduced the cleanup omission with an isolated simulation of Docker creating a container before reporting a start failure."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    ".planning/**/*.md except the explicitly included changed *-PLAN.md files"
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e 80665224a03eb288083bb317669fd15b94abf3c0",
+      "exit_code": 0,
+      "purpose": "Confirm base object exists."
+    },
+    {
+      "command": "git diff --stat 80665224a03eb288083bb317669fd15b94abf3c0..7126aba176d25fb185f3cc0c78c13eaa6a3d21a0 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory scope."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7126aba176d25fb185f3cc0c78c13eaa6a3d21a0 -- triggarr",
+      "exit_code": 0,
+      "purpose": "Inspect production changes; truncated portions reread separately."
+    },
+    {
+      "command": "git diff 80665224a03eb288083bb317669fd15b94abf3c0..7126aba176d25fb185f3cc0c78c13eaa6a3d21a0 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect changed plans; truncated output supplemented by individual reads."
+    },
+    {
+      "command": "git diff 80665224..7126aba1 -- triggarr/search/engine.py",
+      "exit_code": 0,
+      "purpose": "Review search engine changes."
+    },
+    {
+      "command": "git diff 80665224..7126aba1 -- triggarr/search/outcome.py triggarr/search/scheduler.py triggarr/state.py triggarr/tracking.py triggarr/templates",
+      "exit_code": 0,
+      "purpose": "Review outcomes, scheduling, state, tracking, and presentation."
+    },
+    {
+      "command": "git diff 80665224..7126aba1 -- tests/harness/image_smoke.py",
+      "exit_code": 0,
+      "purpose": "Review built-image checks."
+    },
+    {
+      "command": "git diff 80665224..7126aba1 -- tests/harness/stack.py tests/harness/fixtures/stage_v9_blocked_db.py README.md docs/ci-negative-demonstrations.md",
+      "exit_code": 0,
+      "purpose": "Review Docker helpers, migration fixture, and documentation."
+    },
+    {
+      "command": "git diff --name-only 80665224..7126aba1 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Enumerate changed plans."
+    },
+    {
+      "command": "git diff 80665224..7126aba1 -- triggarr/search/scheduler.py",
+      "exit_code": 0,
+      "purpose": "Complete scheduler diff inspection."
+    },
+    {
+      "command": "git diff 80665224..7126aba1 -- tests/test_clients.py",
+      "exit_code": 0,
+      "purpose": "Review client regression tests."
+    },
+    {
+      "command": "git diff 80665224..7126aba1 -- tests/test_delivery_client_path.py tests/test_search.py",
+      "exit_code": 0,
+      "purpose": "Review delivery integration and search tests."
+    },
+    {
+      "command": "sed -n '550,650p' tests/test_delivery_client_path.py\n git diff 80665224..7126aba1 -- tests/test_search.py | head -n 150",
+      "exit_code": 0,
+      "purpose": "Read portions truncated from preceding output."
+    },
+    {
+      "command": "git diff 80665224..7126aba1 -- tests/test_db.py",
+      "exit_code": 0,
+      "purpose": "Review database regression tests."
+    },
+    {
+      "command": "git diff 80665224..7126aba1 -- tests/test_outcome.py tests/test_scheduler.py",
+      "exit_code": 0,
+      "purpose": "Review grading and alert tests."
+    },
+    {
+      "command": "git diff 80665224..7126aba1 -- tests/test_tracking.py tests/test_web.py tests/test_activity_rail.py tests/test_app_cards.py tests/test_docs_accuracy.py tests/test_queue_malformed_matrix.py",
+      "exit_code": 0,
+      "purpose": "Review lifecycle, rendering, documentation, and malformed-data tests."
+    },
+    {
+      "command": "git diff 80665224..7126aba1 -- tests/test_ci_harness_stack.py",
+      "exit_code": 0,
+      "purpose": "Review Docker helper tests."
+    },
+    {
+      "command": "sed -n '1,330p' tests/test_image_smoke_recovery.py",
+      "exit_code": 0,
+      "purpose": "Review recovery matchers and scripted tests."
+    },
+    {
+      "command": "sed -n '330,650p' tests/test_image_smoke_recovery.py",
+      "exit_code": 0,
+      "purpose": "Review recovery failure and upgrade tests."
+    },
+    {
+      "command": "sed -n '651,950p' tests/test_image_smoke_recovery.py",
+      "exit_code": 0,
+      "purpose": "Complete recovery test inspection."
+    },
+    {
+      "command": "git diff 80665224..7126aba1 -- ':(glob).planning/phases/91*/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect Phase 91 plans; output supplemented with individual reads."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 91-01."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 91-02."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 91-03."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 91-04."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 91-05."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 91-06."
+    },
+    {
+      "command": "cat .planning/phases/91-search-command-delivery-confidence/91-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 91-07."
+    },
+    {
+      "command": "cat .planning/phases/92-built-image-recovery-demonstration/92-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 92-01."
+    },
+    {
+      "command": "cat .planning/phases/92-built-image-recovery-demonstration/92-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 92-02."
+    },
+    {
+      "command": "cat .planning/phases/92-built-image-recovery-demonstration/92-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 92-03."
+    },
+    {
+      "command": "sed -n '1,180p' .planning/phases/92-built-image-recovery-demonstration/92-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review first part of plan 92-04."
+    },
+    {
+      "command": "sed -n '181,340p' .planning/phases/92-built-image-recovery-demonstration/92-04-PLAN.md\n git diff --name-status 80665224..7126aba1 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'\n ls -d .venv",
+      "exit_code": 0,
+      "purpose": "Complete plan inspection and reconcile scope inventory."
+    },
+    {
+      "command": "cat .planning/phases/92-built-image-recovery-demonstration/prefix-87-state.patch .planning/phases/92-built-image-recovery-demonstration/prefix-88-db.patch .planning/phases/92-built-image-recovery-demonstration/logs/manifest-diff-87.txt .planning/phases/92-built-image-recovery-demonstration/logs/manifest-diff-88.txt .planning/phases/92-built-image-recovery-demonstration/logs/fixed-control.log .planning/phases/92-built-image-recovery-demonstration/logs/prefix-87-values.log .planning/phases/92-built-image-recovery-demonstration/logs/prefix-87.log",
+      "exit_code": 0,
+      "purpose": "Inspect demonstration patches, manifests, and logs."
+    },
+    {
+      "command": "cat .planning/phases/92-built-image-recovery-demonstration/logs/prefix-88.log",
+      "exit_code": 0,
+      "purpose": "Inspect backup-retention negative demonstration."
+    },
+    {
+      "command": "sed -n '270,330p' .planning/phases/92-built-image-recovery-demonstration/logs/prefix-88.log\ncat .planning/phases/92-built-image-recovery-demonstration/logs/postfix-fixed-control.log\ncat .planning/phases/92-built-image-recovery-demonstration/logs/postfix-prefix-87.log",
+      "exit_code": 0,
+      "purpose": "Fill truncated log section and inspect repeated demonstrations."
+    },
+    {
+      "command": "sed -n '1,270p' .planning/phases/92-built-image-recovery-demonstration/logs/postfix-prefix-88.log",
+      "exit_code": 0,
+      "purpose": "Inspect repeated backup-retention demonstration, first half."
+    },
+    {
+      "command": "sed -n '271,550p' .planning/phases/92-built-image-recovery-demonstration/logs/postfix-prefix-88.log",
+      "exit_code": 0,
+      "purpose": "Complete repeated backup-retention log inspection."
+    },
+    {
+      "command": "rg -n 'start_app_unpublished|def teardown|def cleanup|def run_docker|def _record|containers|def step_g|live_name' tests/harness/stack.py tests/harness/image_smoke.py\nsed -n '1,180p' tests/harness/stack.py\nsed -n '250,430p' tests/harness/stack.py",
+      "exit_code": 0,
+      "purpose": "Trace resource registration and teardown."
+    },
+    {
+      "command": "sed -n '400,540p' tests/harness/image_smoke.py\nsed -n '570,740p' tests/harness/image_smoke.py\nrg -n 'lock|_search_and_record|search_command|async def search|post\\(' triggarr/search/scheduler.py triggarr/search/engine.py triggarr/clients/{radarr,sonarr,lidarr}.py\nrg -n 'unconfirmed|PENDING_OUTCOMES|TERMINAL_OUTCOMES|claim|_determine_outcome' triggarr/tracking.py triggarr/db.py\nrg -n 'image_smoke|needs:|push:|permissions:' .github/workflows/*",
+      "exit_code": 0,
+      "purpose": "Trace upgrade cleanup, callers, lifecycle integration, and CI boundaries."
+    },
+    {
+      "command": "sed -n '145,205p' triggarr/search/scheduler.py\nsed -n '473,570p' triggarr/search/scheduler.py\nsed -n '115,220p' triggarr/tracking.py\nsed -n '690,785p' triggarr/tracking.py\nsed -n '819,910p' triggarr/tracking.py\nsed -n '930,980p' triggarr/db.py\nsed -n '1,85p' tests/test_image_smoke_recovery.py\nsed -n '570,640p' tests/harness/stack.py",
+      "exit_code": 0,
+      "purpose": "Inspect relevant surrounding scheduler, attribution, persistence, and test code."
+    },
+    {
+      "command": "python3 -B - <<'PY'\nimport ast\nimport subprocess\nfrom dataclasses import dataclass, field\nfrom pathlib import Path\nfrom types import SimpleNamespace\nsource = Path('tests/harness/stack.py').read_text()\ntree = ast.parse(source)\nnames = {'HarnessSession', 'start_triggarr_unpublished'}\nselected = [node for node in tree.body if isinstance(node, (ast.ClassDef, ast.FunctionDef)) and node.name in names]\ncalls = []\ncontainers = set()\ndef docker(args, **kwargs):\n    calls.append(args)\n    if args[1] == 'run':\n        containers.add(args[-1])\n        raise subprocess.CalledProcessError(127, args, stderr='OCI runtime start failed')\n    if args[1:3] == ['rm', '-f']:\n        containers.discard(args[-1])\n    return subprocess.CompletedProcess(args, 0, '', '')\nns = dict(dataclass=dataclass, field=field, NAME_PREFIX='triggarr-ci', run_docker=docker,\n          logger=SimpleNamespace(warning=lambda *a, **k: None),\n          triggarr_run_args=lambda **k: ['docker', 'run', k['name']])\nexec(compile(ast.Module(body=selected, type_ignores=[]), 'tests/harness/stack.py', 'exec'), ns)\nsession = ns['HarnessSession']('smoke', 'repro')\ntry:\n    ns['start_triggarr_unpublished'](session, role='upgrade-attempt-1', image='test', volume='test-volume')\nexcept subprocess.CalledProcessError:\n    pass\nsession.teardown()\nassert session.created == []\nassert containers == {'triggarr-ci-smoke-repro-upgrade-attempt-1'}\nassert len(calls) == 1\nprint('Reproduced with simulated Docker create-then-start failure: container remains; no teardown command issued.')\nPY\nnl -ba tests/harness/stack.py | sed -n '354,372p'\nnl -ba tests/harness/image_smoke.py | sed -n '462,474p'\ngit status --short",
+      "exit_code": 0,
+      "purpose": "Attempt reproduction and capture locations/status. The shell rejected the heredoc temporary file, so Python did not execute; subsequent read-only commands succeeded, giving overall exit 0."
+    },
+    {
+      "command": "python3 -B -c 'import ast\nimport subprocess\nfrom dataclasses import dataclass, field\nfrom pathlib import Path\nfrom types import SimpleNamespace\ntree = ast.parse(Path(\"tests/harness/stack.py\").read_text())\nnames = {\"HarnessSession\", \"start_triggarr_unpublished\"}\nselected = [n for n in tree.body if isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name in names]\ncalls, containers = [], set()\ndef docker(args, **kwargs):\n    calls.append(args)\n    if args[1] == \"run\":\n        containers.add(args[-1])\n        raise subprocess.CalledProcessError(127, args, stderr=\"OCI runtime start failed\")\n    if args[1:3] == [\"rm\", \"-f\"]:\n        containers.discard(args[-1])\n    return subprocess.CompletedProcess(args, 0, \"\", \"\")\nns = dict(dataclass=dataclass, field=field, NAME_PREFIX=\"triggarr-ci\", run_docker=docker,\n          logger=SimpleNamespace(warning=lambda *a, **k: None),\n          triggarr_run_args=lambda **k: [\"docker\", \"run\", k[\"name\"]])\nexec(compile(ast.Module(body=selected, type_ignores=[]), \"tests/harness/stack.py\", \"exec\"), ns)\nsession = ns[\"HarnessSession\"](\"smoke\", \"repro\")\ntry:\n    ns[\"start_triggarr_unpublished\"](session, role=\"upgrade-attempt-1\", image=\"test\", volume=\"test-volume\")\nexcept subprocess.CalledProcessError:\n    pass\nsession.teardown()\nassert session.created == []\nassert containers == {\"triggarr-ci-smoke-repro-upgrade-attempt-1\"}\nassert len(calls) == 1\nprint(\"Reproduced simulated create-then-start failure: container remains; no teardown command issued.\")\n'",
+      "exit_code": 0,
+      "purpose": "Successfully reproduce missing cleanup registration without filesystem writes or a Docker daemon."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "low",
+      "title": "Register upgrade containers before a start failure bypasses cleanup",
+      "file": "tests/harness/stack.py",
+      "line_start": 359,
+      "line_end": 360,
+      "trigger": "Docker creates the upgrade-attempt container but fails to start it, returning a nonzero status such as an OCI runtime start failure.",
+      "execution_path": "start_triggarr_unpublished calls run_docker before session.record. The exception also prevents image_smoke.py:466-467 from adding the name to its live map. Step G's finally therefore skips container removal, and the outer session teardown has no record of the container.",
+      "consequence": "The failed check leaves a container behind. Its attached config volume cannot be removed while the container exists, so repeated local failures can accumulate containers and volumes.",
+      "evidence": "An isolated execution of the actual helper and HarnessSession with a simulated create-then-start failure left session.created empty and issued no removal command during teardown. Step G's caller registers live only after the helper returns. Existing failure tests exercise errors after successful start, so they do not protect this path.",
+      "suggested_fix": "Ensure the exact session-owned container name is covered by cleanup before invoking docker run, or catch start failures and explicitly remove that container after verifying ownership. Add a regression test simulating container creation followed by a start error and assert that container removal precedes volume removal.",
+      "reproduced": true,
+      "reproduction_command": "python3 -B -c 'import ast\nimport subprocess\nfrom dataclasses import dataclass, field\nfrom pathlib import Path\nfrom types import SimpleNamespace\ntree = ast.parse(Path(\"tests/harness/stack.py\").read_text())\nnames = {\"HarnessSession\", \"start_triggarr_unpublished\"}\nselected = [n for n in tree.body if isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name in names]\ncalls, containers = [], set()\ndef docker(args, **kwargs):\n    calls.append(args)\n    if args[1] == \"run\":\n        containers.add(args[-1])\n        raise subprocess.CalledProcessError(127, args, stderr=\"OCI runtime start failed\")\n    if args[1:3] == [\"rm\", \"-f\"]:\n        containers.discard(args[-1])\n    return subprocess.CompletedProcess(args, 0, \"\", \"\")\nns = dict(dataclass=dataclass, field=field, NAME_PREFIX=\"triggarr-ci\", run_docker=docker,\n          logger=SimpleNamespace(warning=lambda *a, **k: None),\n          triggarr_run_args=lambda **k: [\"docker\", \"run\", k[\"name\"]])\nexec(compile(ast.Module(body=selected, type_ignores=[]), \"tests/harness/stack.py\", \"exec\"), ns)\nsession = ns[\"HarnessSession\"](\"smoke\", \"repro\")\ntry:\n    ns[\"start_triggarr_unpublished\"](session, role=\"upgrade-attempt-1\", image=\"test\", volume=\"test-volume\")\nexcept subprocess.CalledProcessError:\n    pass\nsession.teardown()\nassert session.created == []\nassert containers == {\"triggarr-ci-smoke-repro-upgrade-attempt-1\"}\nassert len(calls) == 1\nprint(\"Reproduced simulated create-then-start failure: container remains; no teardown command issued.\")\n'",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "Did not rerun pytest in the read-only sandbox. The supplied harness evidence records the full suite on the exact requested head: 4081 passed, 1 skipped, 38 warnings.",
+    "Did not execute live Docker demonstrations. F001 was reproduced with a simulated Docker failure using the actual helper and teardown code, not a live OCI runtime failure.",
+    "The initial heredoc reproduction attempt was blocked by the sandbox; the subsequent python -c reproduction succeeded."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

@@ -1,7 +1,10 @@
 ---
 phase: 92-built-image-recovery-demonstration
-reviewed: 2026-11-30T00:00:00Z
+reviewed: 2026-11-30T23:52:49Z
 depth: standard
+head: 7126aba176d25fb185f3cc0c78c13eaa6a3d21a0
+pr: 69
+diff_base: 03a0246bfa05f7c06c895620fd1c6c55b097bbd8
 files_reviewed: 6
 files_reviewed_list:
   - docs/ci-negative-demonstrations.md
@@ -12,114 +15,109 @@ files_reviewed_list:
   - tests/test_image_smoke_recovery.py
 findings:
   critical: 0
-  warning: 2
-  info: 6
-  total: 8
+  warning: 0
+  info: 5
+  total: 5
 status: issues_found
 ---
 
-# Phase 92: Code Review Report
+# Phase 92: Code Review Report (PR #69 head `7126aba1`)
 
-**Reviewed:** 2026-11-30T00:00:00Z
+**Reviewed:** 2026-11-30T23:52:49Z
+**Head:** `7126aba176d25fb185f3cc0c78c13eaa6a3d21a0` (PR #69)
+**Diff base:** `03a0246bfa05f7c06c895620fd1c6c55b097bbd8`
 **Depth:** standard
 **Files Reviewed:** 6
-**Status:** issues_found
+**Status:** issues_found (info only; no critical, no warnings)
 
 ## Summary
 
-Reviewed the changes since `7672815c`: the new SMOKE-01 (step F, non-object state file) and SMOKE-02 (step G, bounded backups after six failed upgrades) checks in `tests/harness/image_smoke.py`, the new volume-helper / unpublished-start / health-or-exit helpers in `tests/harness/stack.py`, the v9 staging fixture, their unit tests, and Recipes 6 and 7 in `docs/ci-negative-demonstrations.md`. Cross-checked against product code (`triggarr/state.py` warning text, `triggarr/db.py` backup naming, rollback log line and the v10 leftover-table guard, `docker-entrypoint.sh` chown) and the locked decisions in 92-CONTEXT.md.
+This review covers the full phase diff (base `03a0246b` to head `7126aba1`, 6 files, +2015/-8). It reads the step F (non-object state recovery) and step G (bounded failed-upgrade backups) driver code, the new `stack.py` helpers (`start_triggarr_unpublished`, `wait_for_health_or_exit`, the volume-helper builder and runtime, `seed_volume(dest_name=)`), the staging fixture, the two test modules, and Recipes 6 and 7. I checked each against the product code it depends on: `triggarr/state.py` (`_recover_from_bad_state_file`, the warning text), `triggarr/db.py` (`_run_migration_atomically` rollback line, `_resolve_leftover_lifetime_stats`, `run_migrations` backup and prune), `triggarr/search/scheduler.py` (lifespan `load_state`), `entrypoint.sh` (`chown -R /config`) and the `Dockerfile` (default user root).
 
-Docker argv safety is sound: every call is a list argv through `run_docker` (`shell=False`), the helper entrypoint is allowlisted, file names passed into paths are validated with `fullmatch`, and failure details never echo helper stdout/stderr. Cleanup runs on every path (per-check `finally` that captures logs before `rm -f`, plus session teardown that also catches hung `--rm` helpers). Step G's backup assertions follow D-13..D-15 closely (name-diff per attempt, original checksum vs. source, source unchanged at the end, creation-order expectation). Ruff is clean and the 138 targeted unit tests pass.
+Evidence run at this head:
+- `uv run pytest tests/ -x -q`: 4081 passed, 1 skipped.
+- `uv run pytest tests/test_image_smoke_recovery.py tests/test_ci_harness_stack.py`: 145 passed.
+- `uv run ruff check tests/harness/ tests/test_ci_harness_stack.py tests/test_image_smoke_recovery.py`: clean.
+- `gsd-tools verify conventions --check`: no findings.
 
-The two warnings are about how precisely failures are attributed: the step G "blocked upgrade" matcher accepts the blocker name anywhere in the log rather than in the migration error itself (weaker than D-14 states, and a unit test locks the weaker behaviour in), and step F labels any failed `docker run` as a recovery crash, or as an exit timeout with no diagnostic. Neither lets a build that lacks a fix pass the cap/recovery assertions, but both weaken the "fails for the expected defect, not a setup error" guarantee (D-02, D-14).
+The Docker smoke itself was not run in this review. The demonstrations record (`92-DEMONSTRATIONS.md`) is the evidence for that.
 
-No hardcoded secrets, home-directory paths or host names appear in the reviewed files. The convention checker returned no findings (no Python rule pack).
+I tried to find ways for either check to pass on a build that lacks the Phase 87 or Phase 88 fix, and found none.
+- Step F fails on a crash, a missing or different set-aside copy, a warning count other than one, a repeated warning, or a state file that never becomes an object.
+- Step G fails on a zero exit, an unrelated failure, anything other than exactly one new backup per attempt, a missing or changed original, a changed source database, and a final set other than the original plus the three newest retries.
+- Secrets: driver output and failure details carry only labels, exit codes and file names. Raw Docker stdout and stderr never reach a `SmokeCheckError` detail, and every subprocess call is a list argv with `shell=False`.
+
+The five findings are all Info. Most concern cleanup or the precision of failure reasons. One corrects a factual claim in the backlog. To avoid duplicates, I did not re-report items already in `.planning/backlog/MAINTENANCE.md` under "Phase 92 code review info items" (IN-01..IN-08, the round 3 and 4 items, and Codex `ecb29a4abb76:a1:F001`). IN-01 below covers more ground than F001 and corrects the round-4 IN-02 backlog text.
 
 ## Narrative Findings (AI reviewer)
 
-## Warnings
-
-### WR-01: Blocked-upgrade matcher does not require the migration error itself to name the blocker
-
-**File:** `tests/harness/image_smoke.py:397-405` (test that locks this in: `tests/test_image_smoke_recovery.py:782-784`)
-**Issue:** `_is_blocked_upgrade_failure` passes when `lifetime_stats_v10` appears *anywhere* in the log and *any* line matches `Migration v10\b.*rolled back`. D-14 asks for "a migration error identifying the chosen blocker". The two conditions are checked independently, so a v10 rollback caused by something unrelated (a locked or read-only database, a different statement failing) still counts as the staged blocker whenever another line mentions the table. The product itself emits such a line: if the v9-shape check in `_v10_resolve_leftover_lifetime_stats` ever started accepting the staged extra column, it would log `Discarded a leftover lifetime_stats_v10 partial copy ...` and continue. Any later v10 failure would then pass as "the blocker", and the step would silently stop proving that the obstacle is the one documented in the fixture and in Recipe 7. A loguru traceback that shows source lines from the guard would also satisfy the table-name half. `test_is_blocked_upgrade_failure_tolerates_reworded_tail` explicitly asserts that a rollback line and the table name on *different* lines is a pass, which locks in the weaker behaviour. Today's product puts both on the same rollback line (`... rolled back; ... (MigrationRecoveryError: lifetime_stats_v10 exists but ...)`), so matching on that one line costs nothing.
-**Fix:** Require the meaning on the rollback line itself, still without pinning exact wording:
-```python
-_MIGRATION_ROLLED_BACK = re.compile(r"Migration v10\b.*rolled back")
-
-def _is_blocked_upgrade_failure(logs: str) -> bool:
-    return any(
-        _MIGRATION_ROLLED_BACK.search(line) and _BLOCKER_TABLE in line
-        for line in logs.splitlines()
-    )
-```
-Replace the cross-line positive test with a negative one, where a rollback line without the table name plus a separate `Discarded a leftover lifetime_stats_v10 ...` line must return `False`.
-
-### WR-02: Step F treats any failed `docker run` as a recovery crash, or as an undiagnosed exit timeout
-
-**File:** `tests/harness/image_smoke.py:231-257`
-**Issue:** `_start_recovered` catches every `subprocess.CalledProcessError` from `stack.start_triggarr`, including failures of `docker run` itself (daemon error, name conflict, OCI/runtime start failure, image problem), and routes them to `_raise_recovery_crash`. Two wrong outcomes follow:
-1. If the container was never created, `wait_for_exit` polls `docker inspect` on a missing name (empty stdout, never `"false"`) for 15 s and then raises `exit-timeout`. The step fails with a misleading reason and the `docker run` stderr, the only diagnostic, is discarded.
-2. If the container was created but failed to start (runtime error, exit 127/128), the step reports `state-recovery-crash`, the reason reserved for the Phase 87 defect, even though the app never ran. The `crash markers in log: False` detail is the only hint.
-
-D-02 requires the pre-fix failure to be "the expected recovery defect, not a build or setup error". The negative demonstration was correct only because a human read the marker flag and the log. A CI failure on a fixed image would send whoever investigates looking for a state-loading regression that does not exist.
-**Fix:** Separate "`docker run` failed" from "port lookup failed because the container already exited", and give the crash reason only when the evidence supports it:
-```python
-try:
-    _name, port = stack.start_triggarr(...)
-except subprocess.CalledProcessError as exc:
-    if exc.cmd[1:2] == ["run"]:  # docker run itself failed: setup error, not a recovery crash
-        raise checks.SmokeCheckError("state-recovery-start-failed", f"value {label}: docker run exited {exc.returncode}") from None
-    _raise_recovery_crash(name, label, phase_word)
-except IndexError:
-    _raise_recovery_crash(name, label, phase_word)
-```
-Alternatively, have `_raise_recovery_crash` use `state-recovery-crash` only when `_has_crash_markers(...)` is true, and use a distinct reason (for example `state-recovery-exited`) otherwise. Add a unit test for each branch.
-
 ## Info
 
-### IN-01: Crash markers are bare substrings matched across the whole log
+### IN-01: Every `docker run` start helper records its container only after the run succeeds, so a half-started container is never removed by session teardown (wider than Codex F001; backlog round-4 IN-02 text is wrong)
 
-**File:** `tests/harness/image_smoke.py:64, 226-228`
-**Issue:** `"TypeError"` and `"AttributeError"` match anywhere in the log, including handled errors that the product logs by class name (it often logs `type(exc).__name__`), so an unrelated, harmless log line can fail the required `image-smoke` job. D-10 asks for no *recovery-related* traceback. This can cause a false failure but not a false pass.
-**Fix:** Match `Traceback (most recent call last)` plus lines that start with `AttributeError:`/`TypeError:` (e.g. `re.compile(r"^(AttributeError|TypeError): ", re.M)`), or limit the scan to the startup window before the recovery warning or health OK.
+**File:** `tests/harness/stack.py:343-344`, `:359-360`, `:383-384` (also `:80-85` docstring); `tests/test_image_smoke_recovery.py:300`
+**Issue:** `start_triggarr`, `start_triggarr_unpublished` and `start_stub` call `run_docker(args)` with `check=True` and only then `session.record("container", name)`. `docker run` both creates and starts a container. When the create succeeds but the start fails, the container stays in Created state and Docker still exits non-zero: 125 for a daemon-side start error such as a port-binding failure, 126 or 127 when the entrypoint cannot be run. The `CalledProcessError` skips `record`. `HarnessSession` assumes "a failed create is never recorded, so teardown can't be asked to remove something that was never made", and that assumption does not hold for `docker run`.
 
-### IN-02: Step F/G logs are captured before shutdown, so shutdown output never reaches the log-hygiene step
+The consequences:
+- Step F avoids the problem by registering `live[role]` before each start (`image_smoke.py:318, 339, 359`).
+- Steps A, B and C, the stub, and step G (Codex F001) do not. A half-started container from those steps is neither removed by the step nor by `session.teardown()`.
+- The container keeps a reference to its volume, so the step's `docker volume rm -f` (with `check=False`, which hides the error) and teardown's volume removal also fail. Teardown logs a warning only for the volume.
+- The backlog entry for round 4 IN-02 says such a container "is removed at session teardown instead". That is incorrect: teardown never learns its name.
+- The test comment at `test_image_smoke_recovery.py:300` ("125 ... no container was created") is also inaccurate, because 125 can leave a Created container. The code handles 125 and 127 the same way, so behaviour is unaffected.
 
-**File:** `tests/harness/image_smoke.py:308, 335, 344-357` (and step G attempt loop)
-**Issue:** `collected_logs[role]` is taken before `stop_and_remove`, and those containers are gone by step E, so step E's secret scan never sees what they print during shutdown. The risk is low today, but it is a gap in the "every container's logs are free of every disposable credential" claim.
-**Fix:** In step F, fetch `container_logs` again after `docker stop` and before `docker rm` (for example `docker stop` → `container_logs` → `docker rm`), or add a `stop_collect_remove` helper.
+Effect: on a failed `docker run`, the job still fails correctly, but on a maintainer's machine it leaves labelled containers and volumes behind. GitHub-hosted runners are discarded after the job.
+**Fix:** Record before running, as `run_volume_helper` already does. Teardown already ignores "No such container":
+```python
+name = session.name(role)
+args = triggarr_run_args(...)
+session.record("container", name)  # docker run can create the container and then fail to start it
+run_docker(args)
+```
+Do this in all three start helpers and update the `HarnessSession` docstring. Then correct the round-4 IN-02 backlog text, mark Codex F001 as covered by this fix, and change the 125 comment to "daemon error; a container may or may not exist".
 
-### IN-03: The volume-helper allowlist includes `python`, and the volume argument is not validated
+### IN-02: Two new tests call `image_smoke.main()` in-process, which removes every loguru handler for the rest of the pytest session
 
-**File:** `tests/harness/stack.py:41, 223-262`
-**Issue:** The entrypoint allowlist suggests a constrained helper, but `python` plus a free-form `command` runs arbitrary code as root with a writable mount. `volume` is also interpolated unchecked into `-v {volume}:/config`, so a value beginning with `/` would become a root, read-write bind mount of a host path, which contradicts the docstring's "mounts nothing but the named volume". All current callers pass names from `create_volume`, so nothing is exploitable now.
-**Fix:** Validate `volume` against the session naming pattern (or `_PLAIN_FILE_NAME`) in `volume_helper_run_args`, and add a builder test that rejects `/`, `.` and `~` prefixes. Optionally restrict `python` to `read_only=False` with `command[0] == "-c"`.
+**File:** `tests/test_image_smoke_recovery.py:728-737`, `:899-908` (via `tests/harness/image_smoke.py:623-624`)
+**Issue:** `main()` runs `logger.remove()` with no handler id, then `logger.add(sys.stderr, format="{message}", level="INFO")`. These two tests are the first in the suite to call `main()` in-process. After either runs, the default loguru handler (and any handler another module or fixture added earlier) is gone for the rest of the session. A stderr sink bound to pytest's capture stream is left behind and never removed. The suite passes today because later tests add and remove their own sinks. The tests still make the rest of the session depend on test order, which is the kind of global state that causes hard-to-trace failures later, for example a future test that relies on `triggarr.logging`'s redacting sink being installed.
+**Fix:** In both tests, monkeypatch `image_smoke.logger` methods or snapshot and restore handlers. A simple option is a fixture that calls `logger.remove()` after the test and re-adds the default `logger.add(sys.stderr)`. Better: move the sink setup out of `main()` into the `__main__` block or a small `_configure_logging()` that the tests patch out.
 
-### IN-04: Recipe 6 step 6 cannot be reproduced from the recipe alone
+### IN-03: A regression that lets the blocked upgrade succeed surfaces in step G as a generic `exit-timeout`, not a step-G reason
 
-**File:** `docs/ci-negative-demonstrations.md:397-399`
-**Issue:** "run the same check once per value ... in isolation" does not say how. The driver has no per-value option, and the throwaway script that calls `_recover_one_state_value` per value exists only in 92-DEMONSTRATIONS.md. The recipe also calls itself "the unchanged driver command", but per-value isolation needs a different entry point.
-**Fix:** In step 6, name the method (call `image_smoke._recover_one_state_value` per value with a fresh session, as recorded in 92-DEMONSTRATIONS.md) and link that section.
+**File:** `tests/harness/image_smoke.py:466-468`
+**Issue:** Suppose migration v10's leftover guard is weakened so the staged database upgrades. The attempt-1 container then starts and keeps running. `stack.wait_for_exit(name, 60)` raises `SmokeCheckError("exit-timeout", "<name> did not exit within 60.0s")`, and the step's specific reasons (`upgrade-exit-zero`, `upgrade-wrong-failure`) are never reached. The job still fails, so nothing broken can pass. However, the failure arrives after a 60-second wait under a generic reason. The reader then has to work out from the container name that the upgrade did not fail, even though `_is_blocked_upgrade_failure` and the attempt logs are right there. `test_step_g_force_removes_a_live_container_when_wait_fails` pins `exit-timeout` as the reason, so the generic reason is now the tested behaviour.
+**Fix:** Catch `exit-timeout` in the attempt loop and re-raise `SmokeCheckError("upgrade-did-not-fail", f"attempt {attempt} was still running after {_UPGRADE_EXIT_TIMEOUT}s; the staged upgrade was not refused")`. The `live` entry stays, so cleanup is unchanged. Update the test to expect the new reason.
 
-### IN-05: The test module docstring is stale
+### IN-04: `_raise_recovery_crash` assumes the container has exited; a `docker port` failure on a running container ends as `exit-timeout`
 
-**File:** `tests/test_image_smoke_recovery.py:1-6`
-**Issue:** The docstring says the module tests "the non-object state file recovery step", but it also covers step G and the D-08 wiring.
-**Fix:** Change it to cover SMOKE-01, SMOKE-02 and the entry-point wiring.
+**File:** `tests/harness/image_smoke.py:250-251`, `:265-266`
+**Issue:** Any `CalledProcessError` that is not from `run` (in practice, from `docker port`) is treated as "the container already exited". If `docker port` fails transiently while the container is still running, `stack.wait_for_exit(name, 15)` raises `exit-timeout` 15 seconds later. The reported reason then names neither the value label nor recovery, contrary to `_start_recovered`'s "never as a timeout" contract (D-02). This is rare and still a failure, but the reason is wrong.
+**Fix:** In `_raise_recovery_crash`, catch `SmokeCheckError` with reason `exit-timeout` from `wait_for_exit` and raise `state-recovery-crash` (or a distinct `state-recovery-port-unreadable`) with the label, saying the container was still running.
 
-### IN-06: The second restart in step F checks health only
+### IN-05: `test_step_g_never_reruns_a_successful_upgrade` does not test what its name says
 
-**File:** `tests/harness/image_smoke.py:344-357`
-**Issue:** The "again" restart checks health, the absence of a warning, the absence of crash markers and the set-aside copy, but not login or that `state.json` is still an object. D-10's "starts cleanly" is arguably met, but a regression that clobbered state on the second start would go unnoticed.
-**Fix:** Call `_wait_for_state_object(name, label)` (and optionally `checks.login`) after the second start.
+**File:** `tests/test_image_smoke_recovery.py:649-654`
+**Issue:** The test runs the passing scenario and asserts one writable helper and six starts. Nothing in it involves a successful upgrade or a re-run. It duplicates `test_step_g_passes_on_capped_listings` (six starts) and `test_step_g_stages_with_the_fixture_script_once` (one writable helper). A reader would believe there is a guard against re-running a successful upgrade when none exists.
+**Fix:** Rename it to `test_step_g_stages_once_and_never_writes_the_volume_again`, or delete it as redundant.
 
 ## Set aside (needs ruling)
 
-None.
+### SA-01: Phase 89 SA-02 ("confirm in Phase 92") is not confirmed by step G
+
+**Where:** `tests/harness/image_smoke.py:466-468`; `.planning/backlog/MAINTENANCE.md` (Phase 89 SA-02)
+**Why excluded:** The backlog says Phase 89 SA-02 (a database close hitting the 5-second cap can delay process exit after a failed startup) was "accepted under 89 D-10, confirm in Phase 92". Phase 92's context and verification do not take that on, so I treated it as out of this phase's agreed scope. Step G waits up to 60 seconds for each failed start to exit and records neither the time to exit nor whether exit was prompt, so it does not confirm the item.
+**Effect if left as is:** The backlog keeps pointing at Phase 92 for a confirmation that never happened. A slow shutdown after a failed upgrade, up to the 60-second wait, would pass CI unnoticed.
+**Needs:** owner ruling. Either (a) in scope: add a timing assertion to step G (for example, each attempt must exit within about 15 seconds) and re-demonstrate per D-03, or (b) defer: update the backlog entry so it no longer says Phase 92 will confirm it.
+
+### SA-02: "original backup changed" cannot detect the canonical backup being rewritten with identical bytes
+
+**Where:** `tests/harness/image_smoke.py:496-503`, `:519-523`; `tests/harness/fixtures/stage_v9_blocked_db.py:11-12`
+**Why excluded:** By design the staged database stays byte-identical to its backup, which is what makes `original_sha == source_sha` meaningful. The consequence is that a product regression that rewrites `triggarr.v9-backup` on each retry and also writes a timestamped copy would pass. The bytes are unchanged and the name is not new, so neither the `upgrade-original-changed` sha check nor the `new_name == _ORIGINAL_BACKUP` check sees it. SMOKE-02 as written asks about count and retention, not rewrite detection, so I am not grading this as a defect.
+**Effect if left as is:** The reason label `upgrade-original-changed` suggests the check catches "touched the original", but it catches only a content change. The product's "canonical backup is never overwritten" rule has no built-image guard.
+**Needs:** owner ruling. Either in scope (also compare the original's inode or mtime via `stat` through the volume helper, which would require allowlisting `stat`), or accept, and reword the detail and docstring to "content changed".
 
 ---
 
-_Reviewed: 2026-11-30T00:00:00Z_
+_Reviewed: 2026-11-30T23:52:49Z_
 _Reviewer: Claude (bm-code-reviewer)_
 _Depth: standard_
+_Head: 7126aba176d25fb185f3cc0c78c13eaa6a3d21a0 (PR #69)_
