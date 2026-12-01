@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: "Awaiting next milestone: v2.14 Reliability closed 2026-12-01; v2.14.0 release branch reviewed locally (BM + Codex clean at 9a633087), not yet pushed"
-stopped_at: "v2.14.0 release prepared on local branch release-v2.14.0 (version bump, CHANGELOG, Dependabot #61, state.json startup-crash fix); three local review rounds, last clean. Next: owner OK to push and open the release PR, then CI, acceptance, merge, tag"
-last_updated: "2026-12-01T02:14:58Z"
-last_activity: 2026-12-01 -- v2.14.0 release branch prepared and reviewed locally
+status: "Awaiting next milestone: v2.14 Reliability closed 2026-12-01; v2.14.0 release PR #70 under review (not merged, not tagged)"
+stopped_at: "v2.14.0 release PR #70 open (branch release-v2.14.0): version bump, CHANGELOG, Dependabot #61, state.json startup-crash fix. Local rounds: last BM 0 critical/0 warning (info only), Codex complete 0 findings; Greptile P2 (archived roadmap links) fixed. Next: per-head reviews, owner acceptance, merge, tag"
+last_updated: "2026-12-01T02:26:08Z"
+last_activity: 2026-12-01 -- release PR #70 opened; Greptile P2 fixed
 progress:
   total_phases: 6
   completed_phases: 6
@@ -186,7 +186,7 @@ Resume file: none
 
 ## Operator Next Steps
 
-- v2.14.0 release (owner approved 2026-11-30, incl. Dependabot #61): branch `release-v2.14.0` reviewed locally, see `.planning/phases/92-built-image-recovery-demonstration/92-RELEASE-v2.14.0-REVIEW-EVIDENCE.md`. Next: push and open the PR (needs owner OK), CI, Codex on the PR head, owner acceptance, merge, then tag `v2.14.0` on the main merge commit after main CI passes
+- v2.14.0 release (owner approved 2026-11-30, incl. Dependabot #61): PR #70 open on `release-v2.14.0`; review record in `.planning/phases/92-built-image-recovery-demonstration/92-RELEASE-v2.14.0-REVIEW-EVIDENCE.md` and per-head PR comments. Next: owner acceptance of the current head, merge on the owner's instruction, then tag `v2.14.0` on the main merge commit after main CI passes; close Dependabot #61 if it does not close itself
 - Start the next milestone with `/bm:new-milestone` (Authentication Safety & Responsiveness: 999.4 bcrypt offload, 999.10 auth-boundary review)
 - Push the held planning commits on `phase-92-built-image-recovery-demonstration` (and the held `planning/post-v2.12.1` branch) with the next substantive PR, not on their own. Production compose tracks `:main`; whether the NAS has been recreated on the `98bed220` image has not been checked
 - `.planning/` is excluded locally (`.git/info/exclude`): tracked planning files are carried by Git, new ones need `git add -f`
