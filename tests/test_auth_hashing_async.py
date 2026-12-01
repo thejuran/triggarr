@@ -333,3 +333,216 @@ async def test_worker_error_propagates_to_waiting_caller(monkeypatch):
     finally:
         logger.remove(sink_id)
     assert not [m for m in captured if m.record["name"] == "triggarr.auth"]
+
+
+# ---------------------------------------------------------------------------
+# Section 2: reservation limiter
+# ---------------------------------------------------------------------------
+
+_IP = "1.2.3.4"
+
+
+def _limiter(**kwargs):
+    from triggarr.web.rate_limit import AttemptLimiter
+
+    return AttemptLimiter(**kwargs)
+
+
+def _set_clock(monkeypatch, value: float) -> None:
+    import time
+
+    monkeypatch.setattr(time, "monotonic", lambda: value)
+
+
+def test_reserve_under_limit_returns_reservation_and_counts():
+    limiter = _limiter()
+    reservation, retry_after = limiter.reserve(_IP)
+    assert reservation is not None
+    assert reservation.ip == _IP
+    assert retry_after == 0
+    assert len(limiter.failures[_IP]) == 1
+
+
+def test_reserve_tenth_allowed_eleventh_refused():
+    limiter = _limiter()
+    for _ in range(10):
+        reservation, _retry = limiter.reserve(_IP)
+        assert reservation is not None
+    reservation, retry_after = limiter.reserve(_IP)
+    assert reservation is None
+    assert 0 < retry_after <= 301
+    assert len(limiter.failures[_IP]) == 10
+
+
+def test_reserve_counts_failures_plus_inflight_reservations():
+    limiter = _limiter()
+    for _ in range(6):
+        limiter.record_failure(_IP)
+    for _ in range(4):
+        assert limiter.reserve(_IP)[0] is not None
+    assert limiter.reserve(_IP)[0] is None
+
+
+def test_reserve_release_removes_only_its_own_entry(monkeypatch):
+    limiter = _limiter()
+    originals = [1000.0 + i for i in range(9)]
+    for t in originals:
+        _set_clock(monkeypatch, t)
+        limiter.record_failure(_IP)
+    _set_clock(monkeypatch, 1050.0)
+    reservation, _retry = limiter.reserve(_IP)
+    assert reservation is not None
+    limiter.release(reservation)
+    assert limiter.failures[_IP] == originals
+
+
+def test_reserve_release_with_equal_timestamps_removes_exactly_one(monkeypatch):
+    limiter = _limiter()
+    _set_clock(monkeypatch, 1000.0)
+    reservations = [limiter.reserve(_IP)[0] for _ in range(3)]
+    assert all(r is not None for r in reservations)
+    limiter.release(reservations[0])
+    assert len(limiter.failures[_IP]) == 2
+
+
+def test_reserve_release_frees_one_unit_of_allowance():
+    limiter = _limiter()
+    for _ in range(9):
+        limiter.record_failure(_IP)
+    reservation, _retry = limiter.reserve(_IP)
+    assert reservation is not None
+    assert limiter.reserve(_IP)[0] is None
+    limiter.release(reservation)
+    assert limiter.reserve(_IP)[0] is not None
+
+
+def test_reserve_release_tolerates_missing_state(monkeypatch):
+    limiter = _limiter()
+    _set_clock(monkeypatch, 1000.0)
+    reservation, _retry = limiter.reserve(_IP)
+    assert reservation is not None
+    limiter.reset()
+    limiter.release(reservation)  # address gone
+
+    reservation, _retry = limiter.reserve(_IP)
+    assert reservation is not None
+    limiter.failures[_IP].clear()  # entry gone, address key present
+    limiter.release(reservation)
+
+    _set_clock(monkeypatch, 1000.0)
+    reservation, _retry = limiter.reserve(_IP)
+    assert reservation is not None
+    _set_clock(monkeypatch, 1400.0)
+    assert limiter.check(_IP) == (False, 0)  # pruned by expiry
+    limiter.release(reservation)
+
+    _set_clock(monkeypatch, 2000.0)
+    reservation, _retry = limiter.reserve(_IP)
+    assert reservation is not None
+    limiter.release(reservation)
+    assert _IP not in limiter.failures
+
+
+def test_reservation_expires_with_window(monkeypatch):
+    limiter = _limiter()
+    _set_clock(monkeypatch, 1000.0)
+    assert limiter.reserve(_IP)[0] is not None
+    _set_clock(monkeypatch, 1301.0)
+    assert limiter.check(_IP) == (False, 0)
+    assert _IP not in limiter.failures
+
+
+def test_reservation_retry_after_from_earliest_entry_when_inflight_is_oldest(monkeypatch):
+    limiter = _limiter()
+    _set_clock(monkeypatch, 1000.0)
+    assert limiter.reserve(_IP)[0] is not None
+    _set_clock(monkeypatch, 1100.0)
+    for _ in range(9):
+        limiter.record_failure(_IP)
+    _set_clock(monkeypatch, 1200.2)
+    reservation, retry_after = limiter.reserve(_IP)
+    assert reservation is None
+    assert retry_after == 100
+
+
+def test_reservation_retry_after_from_earliest_entry_when_failure_is_oldest(monkeypatch):
+    limiter = _limiter()
+    _set_clock(monkeypatch, 1000.0)
+    limiter.record_failure(_IP)
+    _set_clock(monkeypatch, 1100.0)
+    for _ in range(9):
+        assert limiter.reserve(_IP)[0] is not None
+    _set_clock(monkeypatch, 1200.2)
+    reservation, retry_after = limiter.reserve(_IP)
+    assert reservation is None
+    assert retry_after == 100
+
+
+@pytest.mark.parametrize("remaining", [0.2, 59.0, 60.0, 99.8, 299.9])
+def test_reservation_retry_after_never_understates(monkeypatch, remaining):
+    limiter = _limiter()
+    _set_clock(monkeypatch, 1000.0)
+    for _ in range(10):
+        limiter.record_failure(_IP)
+    _set_clock(monkeypatch, 1000.0 + 300 - remaining)
+    reservation, retry_after = limiter.reserve(_IP)
+    assert reservation is None
+    assert retry_after >= remaining
+    assert retry_after <= remaining + 1
+    assert retry_after >= 1
+
+
+def test_reserve_evicts_oldest_address_at_capacity(monkeypatch):
+    limiter = _limiter(max_tracked_ips=2)
+    _set_clock(monkeypatch, 1000.0)
+    res_a, _ = limiter.reserve("A")
+    _set_clock(monkeypatch, 1001.0)
+    assert limiter.reserve("B")[0] is not None
+    _set_clock(monkeypatch, 1002.0)
+    assert limiter.reserve("C")[0] is not None
+    assert "A" not in limiter.failures
+    assert "B" in limiter.failures
+    assert "C" in limiter.failures
+    assert res_a is not None
+    limiter.release(res_a)
+    assert "A" not in limiter.failures
+
+
+def test_rate_limiters_do_not_share_state():
+    first = _limiter()
+    second = _limiter()
+    for _ in range(10):
+        first.record_failure(_IP)
+    assert first.check(_IP)[0] is True
+    assert second.check(_IP) == (False, 0)
+
+
+def test_reserve_and_release_have_no_await_points():
+    import ast
+    import inspect
+    from pathlib import Path
+
+    import triggarr.web.rate_limit as rate_limit_mod
+
+    limiter = _limiter()
+    for name in ("check", "record_failure", "reserve", "release", "reset"):
+        assert not inspect.iscoroutinefunction(getattr(limiter, name))
+    tree = ast.parse(Path(rate_limit_mod.__file__).read_text())
+    banned = (ast.Await, ast.AsyncFunctionDef, ast.AsyncWith, ast.AsyncFor)
+    assert not [n for n in ast.walk(tree) if isinstance(n, banned)]
+
+
+def test_rate_limit_check_and_record_match_existing_rules(monkeypatch):
+    limiter = _limiter()
+    _set_clock(monkeypatch, 1000.0)
+    for _ in range(9):
+        limiter.record_failure(_IP)
+    assert limiter.check(_IP)[0] is False
+    limiter.record_failure(_IP)
+    limited, retry_after = limiter.check(_IP)
+    assert limited is True
+    assert 0 < retry_after <= 301
+    assert limiter.check("9.9.9.9") == (False, 0)
+    _set_clock(monkeypatch, 1301.0)
+    assert limiter.check(_IP) == (False, 0)
+    assert _IP not in limiter.failures
