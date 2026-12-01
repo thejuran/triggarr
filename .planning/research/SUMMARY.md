@@ -1,198 +1,188 @@
 # Project Research Summary
 
-**Project:** Triggarr
-**Domain:** Reliability hardening of an existing, shipped single-process daemon (v2.12.1 → v2.14 Reliability)
-**Researched:** 2026-11-15
-**Confidence:** HIGH
+**Project:** Triggarr v2.15 Authentication Safety & Responsiveness
+**Domain:** Auth hardening and event-loop offloading on an existing, shipped single-process FastAPI + htmx daemon (post v2.14.0)
+**Researched:** 2026-11-30
+**Confidence:** MEDIUM-HIGH
+
+Phases continue from 93. Detail lives in STACK.md, FEATURES.md, ARCHITECTURE.md and PITFALLS.md in this directory.
 
 ## Executive Summary
 
-v2.14 is not a build-something-new milestone — it's a "make six already-identified bugs stop happening" milestone. All four researchers independently read the actual Triggarr source (not just the feature descriptions) and confirmed, with exact file and line numbers, that five of the six target defects are real and present in the code today: removing an instance can corrupt in-memory state if the disk write fails; a crashed startup leaks database and network connections; a crashed shutdown can abandon cleanup partway through; search commands can be silently duplicated after a network timeout; and pre-upgrade database backups accumulate without limit during a crash loop. The sixth item — the telemetry environment variable — was already fixed upstream and verified live before this milestone started; what's left for it is a regression test and a documentation note, not a code fix. None of the six needs a new library: every fix reuses a pattern that already exists elsewhere in this same codebase (the correct "validate, write to disk, then update memory" order used by three of four settings routes; the existing "frozen legacy row" labeling pattern; httpx's own built-in connect-retry transport).
+This is not a new-build. It is a narrow hardening milestone on a working auth system (Forms/Basic/External/Disabled, bcrypt cost 12, in-memory per-IP limiter, Origin/Referer CSRF check, uvicorn proxy-header trust). It has two jobs. First, move every bcrypt call off the event loop so a login, setup, password change, reset or Basic-auth request cannot freeze other requests or scheduled searches. Second, review four auth boundaries (missing Origin/Referer, auth-exempt path matching, trusted proxy and rate-limit key, cookie/CSP), and fix only what reproduces. No new dependencies, no new auth modes, no CSRF tokens, no new settings, no hash-cost or algorithm change.
 
-The recommended approach is: fix the smallest, most isolated bugs first (settings-write ordering, corrupt state-file recovery, bounded backups, the telemetry regression test), prove the "fix the order of operations, don't add new machinery" pattern works cleanly on those, and only then move to the two riskier, higher-blast-radius items — resource cleanup on startup/shutdown (touches one function used by every request) and the search-retry/duplicate-command logic (touches the shared HTTP client used by all three *arr apps and the pass/fail counter that decides when Triggarr reports itself unhealthy). The removed-Sonarr-instance cleanup work depends on the settings-write fix landing first, because both touch the same route.
+The recommended approach is one shared async helper pair in `triggarr/auth.py` that runs the unchanged sync bcrypt functions through `anyio.to_thread.run_sync` with a small dedicated `CapacityLimiter`. The offload carries one hard coupling: today the login limiter is race-free only because bcrypt blocks the loop. Once the hash is awaited, concurrent bad guesses can all pass the check before any failure is recorded. The limiter must therefore reserve the attempt before the await and refund it on success, in the same change as the offload. The boundary review then runs reproduce-first: failing characterization tests before any production edit, a written verdict per item (REPRODUCED / RULED OUT / NEEDS DEPLOYMENT EVIDENCE), and fixes only for reproduced items.
 
-The main risk is not "will the fix work" — the fixes themselves are small and well-precedented. The risk is in three places that need the owner's judgment, not just code: (1) how a search command with no confirmed outcome ("did the *arr receive it or not?") should count toward the health/failure tracking that already exists; (2) whether to spend extra effort actually asking the *arr app to confirm a shaky command landed, versus just flagging it as "unknown" and moving on; and (3) exactly how "this backup is old, delete it" and "this instance's leftover search is from a removed instance" should look to a user browsing history. These are flagged explicitly below as open product decisions, not resolved by research, because they're judgment calls about what's honest and useful to show, not technical unknowns.
+The main risks are (1) shipping the offload without the reserve fix, which silently turns a 10-attempt limit into roughly the concurrency level; (2) false 403s and shared-bucket lockouts behind real reverse proxies, which fail closed and look like app bugs; and (3) a likely but unconfirmed `ROOT_PATH` defect where auth-exempt matching sees the prefixed path. Several of the likeliest defects can only be settled on a real uvicorn server or the deployed topology, not with `TestClient` or `ASGITransport`. The milestone therefore needs a small real-server test fixture early in the boundary phase.
+
+## Reconciled Disagreements
+
+The four research files disagree in places. The calls below are final for roadmap purposes.
+
+| Question | Positions | Decision |
+|----------|-----------|----------|
+| Does bcrypt release the GIL (is thread offload effective)? | STACK measured it on bcrypt 5.0.0: 4 `checkpw` calls took 0.861 s serially and 0.225 s on 4 threads (3.8x). ARCHITECTURE and PITFALLS call it unconfirmed. | STACK's measurement wins. Treat thread offload as effective. Keep a loop-lag/heartbeat test as the permanent regression proof, not as a doubt about the approach. The measurement is hardware-dependent, so the test asserts loop responsiveness, never bcrypt internals or absolute milliseconds. |
+| Offload mechanism | STACK: `anyio.to_thread.run_sync` with a dedicated `CapacityLimiter`. ARCHITECTURE/PITFALLS: dedicated `ThreadPoolExecutor(max_workers=2)`, plus a semaphore. | Use `anyio.to_thread.run_sync(..., limiter=<dedicated CapacityLimiter>)`. It is the primitive Starlette already uses, adds no lifecycle or shutdown code, and does not touch the asyncio default executor, so config writes (`run_in_executor(None, _atomic_toml_write)`) are never queued behind hashes. Do not use `asyncio.to_thread` or `run_in_threadpool` (no cap control, shared pool). Do not add a second semaphore: the limiter already caps concurrency and queueing is async. |
+| Limiter size | STACK: `min(4, cpu_count)`. ARCHITECTURE/PITFALLS: 2. | Use `min(2, cpu_count)`. Single-user app on a NAS: two concurrent hashes leave cores for the scheduler and bound attacker CPU. One constant, easy to change. |
+| Queue vs fail-fast when the limiter is full | PITFALLS: fail fast with 429/503. STACK: queueing is acceptable because the rate limiter sits in front. | Queue. Rate-limit reservation runs before the await, so only requests that passed the limiter can wait. No new 503 behavior (it would be a new client-visible response and a new timing signal). Revisit only if the Basic-path decision below leaves Basic unthrottled. |
+| Lock scope for `change_password` and `reset_confirm` (hashing inside `search_lock`) | ARCHITECTURE: keep the lock scope, do not reopen WR-01/D-08. PITFALLS: hash the new password outside the lock and use compare-and-swap for verify. | Keep lock scope unchanged in Phase 93. Both paths are authenticated (session cookie, or a reset token compared before hashing), so an attacker cannot make them hold the lock. The cost is about 250-500 ms of lock hold with the loop free. Hoisting the new-password hash outside the lock is the only safe optimization; do it only if a test shows scheduler starvation matters. Do not weaken the TOCTOU guard. |
+| Trusting `X-Forwarded-Host` to fix Origin-vs-Host mismatch | FEATURES: honor it only if uvicorn's trusted-proxy path supplies it. PITFALLS: uvicorn handles only `-For` and `-Proto`, not `-Host` (MEDIUM, training knowledge). | Assume uvicorn does not supply it; verify against the installed uvicorn in Phase 94. Do not read `X-Forwarded-*` in app code (existing rule). The fix path is documentation for the proxy `Host` setting plus safe comparison normalization (hostname case-insensitive, default-port equality, compare hostname+port not raw netloc). That changes no trust boundary. |
+| Basic-auth rate limiting: phase 93 or 94 | ARCHITECTURE: boundary finding, not part of the offload. PITFALLS: do it before or with the offload. FEATURES: table stakes if it reproduces. | It reproduces by inspection (no limiter on the Basic path), so it is not a speculative item. But it changes rate-limiting behavior, which Phase 93's goal says stays unchanged. Build the reserve/refund helper in Phase 93 so it is reusable, and apply it to Basic in Phase 94 as the first fix, pending the owner's decision below. Both land before the milestone ships, so there is no released window. |
+| Phase count | FEATURES suggests 4 (offload, review verdict, fixes, compat). ARCHITECTURE suggests 3. | Three phases, as the owner framed it. The review phase is internally split into a reproduce plan and a fix plan, which gives the FEATURES verdict-first discipline without a fourth PR. |
 
 ## Key Findings
 
 ### Recommended Stack
 
-No new dependency, runtime or dev, is needed for any of the six capabilities — confirmed against the actual lockfile and the actual installed library source, not assumed. Every fix is "use a tool that's already in the box, correctly," not "add a tool." That matches the milestone's own "no new dependencies" ground rule exactly.
+No new runtime or dev dependencies. The work changes how existing libraries are called. Versions come from `uv.lock`; behavior claims were checked against installed sources.
 
-**Core technologies already in place, used differently:**
-- `contextlib.AsyncExitStack` (Python stdlib) — for closing whatever a half-finished startup already opened. Not currently used; needs to be added around the startup/shutdown code.
-- httpx's own exception types (already a dependency) — `ConnectError`/`ConnectTimeout` mean "never left the client, safe to retry"; `ReadTimeout`/`WriteTimeout`/etc. mean "might have reached the server, do not resend." The code today treats all of these the same way (always retry), which is the bug.
-- `httpx.AsyncHTTPTransport(retries=N)` — a built-in, already-shipped feature of the HTTP library that retries only the genuinely-safe case, as a drop-in replacement for part of today's hand-rolled retry.
-- Plain `pathlib`/`os` file operations (stdlib) — for pruning old backup files, the same way the database already prunes old history rows.
-- Plain SQL, reusing the existing "frozen legacy row" table-and-flag pattern already shipped in v2.12 for a structurally identical problem (orphaned Sonarr rows from the attribution cutover).
-
-**Explicitly rejected as unneeded** (per STACK.md's "What NOT to Add"): a generic retry library like `tenacity`, a backup-rotation package, `asyncio.TaskGroup` for shutdown cleanup (its all-or-nothing failure behavior is the wrong tool for "best-effort, keep going" cleanup — see Pitfall 8 below), and any OpenTelemetry SDK/exporter.
+**Core technologies (all already present):**
+- bcrypt 5.0.0: keep rounds=12 and the existing hash format, so stored hashes keep verifying. It releases the GIL, which makes thread offload effective.
+- anyio 4.15.1: `to_thread.run_sync` with a dedicated `CapacityLimiter`. Already a transitive dependency via starlette/httpx. Importing it directly from `auth.py` makes it a direct dependency; declare it in `pyproject.toml` (hygiene, no new package, but `uv.lock` project metadata will need a re-lock).
+- starlette 1.10.0 / uvicorn 0.54.0: unchanged. uvicorn's `ProxyHeadersMiddleware` honors forwarded headers only from the trusted peer set and resolves the right-most untrusted `X-Forwarded-For` hop. `request.client.host` is already post-proxy.
+- Integration gotchas: create the `CapacityLimiter` lazily (it needs a running loop in anyio 4.x) and make tests reset or re-key it per event loop under `asyncio_mode=auto`. Keep `abandon_on_cancel=False` (default) so a disconnect lets the running hash finish and never leaks a slot.
 
 ### Expected Features
 
-This milestone has no new user-facing feature — it's entirely "the app should behave correctly when something goes wrong," restated as scope:
+**Must have (table stakes):**
+- bcrypt off the event loop at all 6 call sites (login, setup, change-password verify+hash, reset-confirm hash, Basic-auth verify), with sync `hash_password`/`verify_password` unchanged and the `ValueError` (72-byte) behavior preserved.
+- Bounded hashing concurrency, with the rate-limit check kept before the hash.
+- Reserve-before-await limiter semantics so the offload does not soften the 10-per-300-s limit.
+- A behavioral proof test that other requests progress while a hash runs.
+- A written verdict per boundary item, and a regression test for every reproduced defect only.
+- Compatibility run for every boundary changed: browser login/setup/reset/logout, API-key client, Basic client, proxy recipes (Traefik, nginx, Caddy, SWAG), External mode.
 
-**Must have (table stakes — all eight are "Active" requirements in PROJECT.md):**
-- Removing an instance never leaves settings, the schedule, and the live connection disagreeing with each other if the disk write fails
-- A corrupted-but-still-valid state file (e.g. `[]` or `42` instead of the expected object) recovers to defaults instead of crashing startup
-- A startup that fails partway through closes whatever database connection and HTTP connections it already opened
-- A shutdown where one connection fails to close doesn't stop every other connection — and the database — from closing too
-- A search command that times out waiting for a reply is never blindly resent as a second, possibly-duplicate search
-- There's a distinguishable "we don't know if that landed" result, separate from both "it worked" and "it failed"
-- Backup copies of the database made before an upgrade attempt stop piling up without limit during a crash loop
-- A removed Sonarr instance's leftover, never-resolved pending searches get a defined, visible end state instead of sitting invisibly forever
+**Should have (only if cheap and evidence-backed):**
+- Failed-attempt limiting on the Basic path (parity with Forms); treated as table stakes because the gap reproduces by inspection.
+- Route-enumeration test that pins the set of public routes, plus exact-or-`prefix/` matching for the four exempt prefixes (hardening, no known exploit).
+- Log hint when forwarded headers arrive from an untrusted peer (logs only, never credentials).
+- Per-proxy deployment notes (nginx `proxy_set_header Host`, Docker proxy network for `TRUSTED_PROXY_IPS`). Docs ride with a code PR.
 
-**Should have (useful follow-ons, not required for "done"):**
-- Actually asking Radarr/Sonarr/Lidarr afterward whether an ambiguous command landed, instead of just flagging it unknown and moving on
-- A small defense-in-depth guard making the existing (already-correct) instance-identity isolation explicit at the query level too
-
-**Defer / explicitly do not build:**
-- Claiming the fix guarantees a search is never duplicated ("exactly once") — it can't be guaranteed, only made much less likely, and the research is explicit that this must never be oversold
-- A generic, configurable retry framework
-- Automatically re-sending an "unknown" command later, which would reintroduce the exact duplicate-search risk this milestone exists to close
-- A new user-facing scheduled-backup feature (only the existing upgrade-backup needs a cap)
-- Deleting or quietly reassigning a removed instance's old search history
+**Defer / do not build:**
+- Cookie CSRF tokens, `HX-Request` as CSRF proof, fail-closed on missing Origin for all mutations, new proxy/origin/exempt-path settings, auto-trusting private ranges, `__Host-` cookie rename, per-user lockout/2FA/CAPTCHA, Basic-auth verification caching, hash algorithm or cost change.
+- `Sec-Fetch-Site` rule in `OriginCheckMiddleware`: only if a cross-site Basic/External reproduction lands.
 
 ### Architecture Approach
 
-Triggarr is one Python process: a FastAPI web app plus an APScheduler background scheduler, both sharing one SQLite database connection and one long-lived HTTP client per connected *arr instance. All six bugs live inside that same tight neighborhood of code — a single instance-removal function, a single startup/shutdown function, a single shared HTTP retry helper, a single migration-backup function, and the database queries that track "has this search been checked yet." Nothing in this milestone requires restructuring that shape; every fix is a local correction to one function's order of operations or exception handling, not a new component.
+No new components. A thin async wrapper pair (`hash_password_async`, `verify_password_async`) sits over the unchanged sync bcrypt core and is the sole entry point for request handlers. Keep all logging, `SecretStr` handling and `app.state` access out of the worker thread (bytes/str in, bool/str out). The limiter gains reserve/refund semantics in `routes.py`: check-and-reserve is one synchronous block with no await between check and reserve, success refunds exactly its own reservation by token (not "the last entry", since requests interleave), and the existing helper names (`_check_rate_limit`, `_record_failure`, `_reset_rate_limiter`) stay, with new helpers added rather than renaming, because `tests/conftest.py` imports them. `reset_confirm` already stamps its window inside `search_lock` before hashing, so it needs no limiter change.
 
-**Major components touched:**
-1. `routes.py::remove_instance` — the one settings-change route that doesn't already follow the safe "write to disk, then update memory" order used everywhere else in that file
-2. `scheduler.py::create_lifespan` — owns opening the database and HTTP connections at startup and closing them at shutdown; currently has no safety net if either half fails partway
-3. `clients/base.py` + `search/engine.py` — the shared HTTP retry logic and the code that decides whether a search attempt counts as accepted or failed
-4. `db.py::run_migrations` — makes a backup copy of the database before every upgrade attempt; never deletes old ones
-5. `db.py` / `tracking.py` — tracks which searches are still "pending" per instance; has no process for an instance that no longer exists
+**Major components and changes:**
+1. `triggarr/auth.py`: new async wrappers plus a lazily created dedicated `CapacityLimiter`; sync core untouched.
+2. `triggarr/web/routes.py`: reserve/refund limiter in `login_post`; async-wrapper swaps at `setup_post` (~1928), `change_password` (~2186/2196), `reset_confirm` (~2597), `login_post` (~2103). Lock scopes and `except ValueError` handlers unchanged.
+3. `triggarr/web/middleware.py`: `_handle_basic_auth` awaits `verify_password_async` (~193). The middleware stays `BaseHTTPMiddleware`; do not convert it to pure ASGI.
+4. Review-only: `security.py` (`is_secure_request` reads `request.url.scheme` only), `__main__.py` uvicorn proxy config, `OriginCheckMiddleware`, `EXEMPT_PREFIXES`, cookie/CSP code.
 
 ### Critical Pitfalls
 
-1. **Treating "the response got lost" the same as "the request never went out"** — a search command that times out waiting for a reply may well have already reached Radarr/Sonarr/Lidarr; resending it is what causes the duplicate search. Fix: only treat a connection failure that happened *before* sending as safe to retry.
-2. **Papering over "we don't know" by counting it as a failure** — doing that would make a flaky network connection look like a real problem and could trip the "too many failures, mark unhealthy" alarm for no real reason. Fix: give "unknown" its own bucket that doesn't feed that alarm.
-3. **Fixing the logging code instead of the decision code** — the function that cleans up error messages for safe display already throws away the distinction needed to decide whether to retry; the retry decision has to happen before that cleanup, not after.
-4. **"It still throws an exception" is not proof a leak was fixed** — for the startup/shutdown fixes, a test has to show the database/network connection was actually closed, not just that the original error still surfaces.
-5. **An unclosed database connection doesn't just "leak a little memory"** — it leaves a background thread running that never stops on its own, which can make the whole container hang on restart instead of failing fast, turning a quick recovery into Docker forcibly killing it after a long wait, every single restart, until fixed.
+1. **Reserve-before-await race (introduced by the offload).** Concurrent bad guesses all pass the check before any failure is recorded. Prevent by reserving before the await and refunding by token on success, in the same change as the offload. Guard test: 25-30 concurrent wrong passwords from one fake IP; at most 10 reach bcrypt, the rest get 429. A reservation made before the await also survives client-disconnect cancellation, which closes the free-guess-by-cancelling hole.
+2. **Basic auth is an unthrottled bcrypt oracle.** `_handle_basic_auth` runs bcrypt per cookie-less request with no limiter. After the offload an attacker can fill the shared hash limiter and delay the owner's login. Reuse the reserve/refund helper keyed per client IP, preserve the 401 + `WWW-Authenticate: Basic realm="Triggarr"` response for ordinary failures, and keep the success-sets-cookie behavior.
+3. **`ROOT_PATH` exempt-path mismatch.** uvicorn sets `scope["path"] = root_path + path` and `request.url.path` returns it unchanged, so under `ROOT_PATH=/triggarr` the middleware sees `/triggarr/login` and none of the exempt checks match (redirect loop, unreachable assets, failing health checks). `tests/test_root_path.py` inspects config only. If it reproduces, strip the root path with Starlette's `get_route_path(scope)` for both exempt matching and the `next` value; never add prefixed literals to `EXEMPT_PREFIXES`.
+4. **Shared-bucket lockout behind an untrusted proxy.** In Docker the proxy peer is a bridge IP, not the default `127.0.0.1`, so every user shares one rate-limit key and one attacker can lock the owner out of `/login` and `/reset`. The cookie also loses `Secure` when the scheme is wrong. Fix shape is documentation per proxy topology plus an untrusted-forwarded-header log hint, not parsing `X-Forwarded-For` in app code and not auto-trusting private ranges. `TRUSTED_PROXY_IPS=*` spoofing is already documented and warned about.
+5. **Origin-vs-Host false 403 behind proxies.** The check compares `urlparse(origin).netloc` to the raw `Host` header, so a proxy that rewrites `Host` (nginx default `proxy_pass`) 403s every legitimate POST, and default-port, case or userinfo differences can too. Any "fix" that loosens this is also a security change, so reproduce against real proxy configs first. Never condition the Origin check on `HX-Request`, and do not fail closed for API-key or Basic clients, which send neither header.
 
-## Confirmed Defect Status (read directly from the current code, not assumed)
+Honorable mentions: hold-time of `search_lock` during hash (accepted, documented); GIL assumption (resolved, keep the loop-lag test); wall-clock timing flake (prefer event-ordering and relative assertions); cancellation leaves a running hash (safe, do not set `abandon_on_cancel=True`); never hard-set `Secure` (breaks LAN HTTP); do not tighten CSP without the browser suite.
 
-| # | Item | Status |
-|---|------|--------|
-| 1 | Settings-write ordering on instance removal | **CONFIRMED PRESENT** — `routes.py:937-995`. The in-memory settings dict is mutated *before* the disk write is attempted; three sibling routes in the same file already do this safely (write first, then update memory) and this one is the outlier. |
-| 2 | Non-object state file (`[]`, `42`, `null`) crashes startup | **CONFIRMED PRESENT** — `state.py:210-245`. Already self-documented as a known, accepted gap in the test suite (`test_state_wrong_structure_list_crashes`), whose own comment says to flip the assertion once fixed. |
-| 3 | Failed startup leaks the database/HTTP connections it opened | **CONFIRMED PRESENT** — `scheduler.py:460-667`. No safety net exists before the point where cleanup code lives; an error anywhere in setup skips cleanup entirely. |
-| 4 | One connection's close failure blocks every other connection — and the database — from closing | **CONFIRMED PRESENT** — `scheduler.py:747-753`. A plain loop with no per-item error handling. |
-| 5 | Search commands retried blindly after a timeout | **CONFIRMED PRESENT** — `clients/base.py:64-99`. One retry helper is shared by read requests (safe to retry) and search commands (not safe), with no distinction. |
-| 6 | Pre-upgrade database backups pile up without limit | **CONFIRMED PRESENT** — `db.py:172-236`. Every failed upgrade attempt during a crash loop writes a new backup file; nothing ever deletes an old one. |
-| 7 | Removed instance's leftover pending searches | **CONFIRMED PRESENT, but narrower than it sounds** — the part that matters most (never crediting a search to the wrong instance) *already works correctly today*; what's missing is only that the leftover rows have no defined end state and look, in the history view, indistinguishable from a search that's still genuinely in progress. |
-| 8 | **SA-12 telemetry variable (`FASTAPI_OTEL_AUTO_CONFIGURE`)** | **ALREADY FIXED, verified live.** This was corrected on 2026-11-14, before this milestone started: the installed FastAPI version already catches its own telemetry setup error internally and logs a warning instead of crashing. Confirmed by building and running the actual image with the variable set — the app started and served requests normally. **Nothing to fix in code.** What's left is pinning this down with a permanent automated test (so a future FastAPI upgrade can't silently reintroduce the crash) and one documentation sentence noting Triggarr doesn't actually export any telemetry even if this variable is set. |
-| — | **aiosqlite cursor-lifetime issue** (mentioned in the roadmap wording as something to "correct locally if confirmed") | **NOT FOUND.** The researchers who read this code found no such defect; none was looking for it exhaustively, so re-check at phase planning. This line item should be treated as closed/not-applicable rather than carried forward as outstanding work, unless something surfaces during the phase itself. |
+## Likeliest Real Defects (ranked)
+
+| Rank | Item | Status | Evidence |
+|------|------|--------|----------|
+| 1 | Reserve-before-await limiter race | Certain if the offload ships without the fix | Reading the code: today's check/verify/record sequence has no await only because bcrypt blocks the loop |
+| 2 | Basic auth unthrottled | Reproducible by inspection | `_check_rate_limit` is reached only from `login_post` and the reset path |
+| 3 | `ROOT_PATH` exempt-path mismatch | Likely; unconfirmed end to end | uvicorn 0.54.0 and Starlette 1.10.0 behavior verified in source; no behavioral test exists |
+| 4 | Proxy shared-bucket lockout (default Docker topology) | Likely; documented but unexercised | Default `forwarded_allow_ips=127.0.0.1` vs bridge-network peer |
+| 5 | Origin-vs-Host false 403 | Plausible; proxy-dependent | nginx default `proxy_pass` rewrites `Host`; needs a real proxy run |
+| Latent | Exempt `startswith` over-matching (`/loginx`, `/healthz`, `/setup-x`) | No such routes today; hardening only | Route enumeration shows only `/health`, `/setup`, `/login`, `/static` mount |
+| Likely ruled out | Missing Origin/Referer in browsers; cookie flags; CSP | Probably clean | Browsers send Origin on cross-origin POST; `SameSite=Lax`; cookie sites are consistent. Browser claims are unverified (LOW-MEDIUM), so confirm in a real browser before closing |
+
+## Owner Decisions (product calls)
+
+These are product questions, not implementation choices. Recommendations are stated so the owner can say yes or redirect.
+
+1. **Should failed Basic-auth attempts be rate limited?** Recommend yes. Today the only brake on guessing is the roughly 250 ms hash cost. After the offload, an unthrottled Basic flood can also fill the shared hash capacity and slow the owner's own login. The fix would use the same budget as the form login (10 failures per 5 minutes per IP) with its own counter, so a Basic flood cannot lock the form login and vice versa. Open sub-question: the client-visible response once limited. Recommend 429 with `Retry-After` for the limited case only; ordinary wrong-credential responses stay 401 + `WWW-Authenticate`. Risk: a legitimate script with a wrong saved password can lock itself out for 5 minutes. User impact: only Basic-mode users.
+2. **Should the Basic (and form) username-timing difference be closed?** Today a wrong username skips bcrypt, so it answers in about 1 ms against about 250 ms for a right username. Recommend leaving it, recording it as accepted: single-user app, the username is not a secret the app relies on, and closing it costs a bcrypt hash per wrong-username attempt plus a behavior change the milestone says to avoid ("authentication results unchanged"). Revisit only if the owner wants it.
+3. **How strict should Origin handling be?** Recommend: keep "missing Origin and Referer is allowed" for API-key, Basic and script clients (it is their compatibility contract). Do not add a global fail-closed rule. Add a narrow rule only if a real cross-site reproduction lands in Basic or External mode (reject when both headers are absent and `Sec-Fetch-Site` says cross-site; `Sec-Fetch-Site` is absent for scripts, so they are unaffected). For the proxy false-403 case, fix with comparison normalization plus documentation, and do not widen what counts as same-origin. The owner decides whether to accept "documented, not enforced" for Basic/External if no repro lands.
+4. **Exempt-prefix tightening with no known exploit.** Recommend yes, as hardening: exact-or-`prefix/` matching (the pattern `/reset` already uses) plus a route-enumeration test that pins the public route set. Cost is low and behavior is unchanged. Record it honestly as "hardening, no exploit demonstrated".
+5. **Untrusted-forwarded-header log hint.** Recommend yes if the shared-bucket lockout reproduces: a single log line when `X-Forwarded-*` arrives from an untrusted peer. Logs only, no behavior change.
+6. **`anyio` declared as a direct dependency.** Technical hygiene, owner-visible only because it touches `pyproject.toml` and `uv.lock`. Recommend declaring it.
+
+If review finds an active credential exposure or exploitable bypass, it is fixed promptly in its own early plan, per the milestone rule.
 
 ## Implications for Roadmap
 
-Based on combined research, the suggested build order groups work by blast radius and by genuine dependency, not by which items are individually "bigger":
+### Phase 93: Password hashing off the event loop, with limiter semantics (999.4)
+**Rationale:** Highest user value, certain defect, no boundary decisions. It must come first because the review phases touch the same handlers and need stable async verification. The reserve/refund limiter ships in the same phase, because the offload creates the race.
+**Delivers:** `hash_password_async` and `verify_password_async` with a lazy dedicated limiter (`min(2, cpu_count)`); all 6 call sites switched; check-and-reserve then refund-by-token in `login_post`; the helper built reusable for the Basic path; lock scopes and `ValueError` handling preserved; tests for loop progress, concurrent burst, refund, old-hash compatibility and 72-byte parity.
+**Addresses:** table-stakes offload, bounded concurrency, behavioral proof.
+**Avoids:** Pitfall 1 (race), cancellation free-guesses, pool starvation of config writes, lock-scope regression, `ASGITransport` illusion and timing flake.
+**Plan shape:** Plan A tests first (heartbeat/loop-lag plus a deterministic event-blocked-helper test, concurrent `/health` ordering, 25-30 concurrent bad logins, 9 failures then success then failure not limited, old `$2b$12$` hash verifies, 72-byte behavior); watch the heartbeat and race tests fail before the change. Plan B implementation. Existing 109 auth tests and `_check_rate_limit` unit tests must pass untouched.
+**Risk class:** sensitive auth code; expect a high-risk checkpoint, which per project rules triggers BM review, the paired Codex pass and a required vibe-check on the same commit.
 
-### Phase 1: Settings & state-file safety
-**Rationale:** Smallest, most isolated fixes; both are "correct a backwards order of operations," a pattern already proven correct elsewhere in the same file. Doing this first also means the removed-Sonarr-instance work (Phase 5) builds on the already-fixed version of the removal route, not the buggy one.
-**Delivers:** Removing an instance can no longer corrupt in-memory state on a failed disk write; a corrupted-but-valid state file recovers to defaults instead of crashing.
-**Addresses:** Target capabilities 1 and 2 above.
-**Avoids:** Pitfalls 4 and 5 (write-before-mutate; non-dict state crash).
+### Phase 94: Auth-boundary review, reproduce then fix (999.10 narrowed)
+**Rationale:** The milestone rule is evidence first. Splitting into a no-production-edit reproduce plan and a fix plan enforces it. It follows Phase 93 so Basic limiting builds on the reserve helper and async verify.
+**Delivers:**
+- Plan 1 (reproduce): characterization tests with a verdict table (REPRODUCED / RULED OUT / NEEDS DEPLOYMENT EVIDENCE) for every hypothesis. Includes a small real-uvicorn fixture on an ephemeral port, needed for `ROOT_PATH` prefixing, proxy headers with a trusted peer, and `Secure` behind a trusted `X-Forwarded-Proto`. Try `ROOT_PATH` first, as it is the likeliest defect. Probe-path matrix for exempt matching (`/loginx`, `/login/`, `/login/../settings`, `//login`, `/%6Cogin`, `/static/../settings`, `/healthz`, `/reset`, `/resetx`, `/reset/`). Origin matrix (`Origin: null`, Basic/API-key/cookie with and without Origin, foreign Origin, host with/without port, case). Cookie-attribute assertion across all five `set_cookie` sites including logout expiry under `root_path`. CSP header on 4xx/5xx and middleware-generated responses. Eviction behavior of the capped limiter dict with spoofed IPs.
+- Plan 2 (fix reproduced items only), one focused regression test each. Probable set in confidence order: Basic-path limiting (owner decision 1); `ROOT_PATH`-aware path for exempt matching and `next` (if reproduced); exempt-prefix tightening plus route-enumeration test (owner decision 4); Origin comparison normalization and proxy documentation; untrusted-proxy log hint (owner decision 5); Origin `Sec-Fetch-Site` rule only on a cross-site Basic/External repro.
+**Avoids:** Pitfalls 3-9, naive exempt-prefix fixes (`/login/` vs `/login`, gating `/setup` in middleware), unconditional `X-Forwarded-Host` trust, hard-setting `Secure`, CSP changes without the browser suite.
+**Risk class:** sensitive auth code; high-risk checkpoint expected for the fix plan.
 
-### Phase 2: Bounded upgrade backups + telemetry regression test
-**Rationale:** Both are small, fully independent, and low-risk; natural to batch together as "narrow, no cross-component coordination" work. The telemetry item needs no code fix at all, only a test and a doc note.
-**Delivers:** Pre-upgrade backups stop accumulating without limit; a permanent automated check that the telemetry env var can never again crash startup.
-**Addresses:** Target capabilities 6 and 8 above.
-**Avoids:** Pitfall 9 (backup pruning must never delete the one backup that predates every failed attempt, and must not sort by file-modified-time, which is unreliable here) and Pitfall 11 (don't pin the test to FastAPI's internal wording).
-
-### Phase 3: Startup/shutdown connection cleanup
-**Rationale:** Self-contained to one function (the part of the code that opens the database and network connections at startup and closes them at shutdown), but touches more existing tests than Phases 1-2, so it's sequenced after the simpler pattern is already proven in this codebase.
-**Delivers:** A startup that fails partway closes what it already opened; a shutdown where one connection fails to close doesn't block the rest.
-**Addresses:** Target capabilities 3 and 4 above.
-**Avoids:** Pitfalls 6, 7, and 8 (leaked connections can hang the whole container on restart; don't reach for `asyncio.TaskGroup` for this — its all-or-nothing behavior is the wrong tool for "keep closing the rest even if one fails").
-**Must stay together:** The startup half and shutdown half are two sides of one function and should land in the same phase/commit, even though they're logically separate fixes — splitting them risks leaving one half's tests referencing code the other half hasn't touched yet.
-
-### Phase 4: Removed-instance pending-search lifecycle
-**Rationale:** Depends on Phase 1's fixed removal route — the natural place to decide "what happens to this instance's leftover searches" is inside that same already-corrected function.
-**Delivers:** A removed instance's never-resolved pending searches get a visible, defined end state instead of looking like an in-progress search forever.
-**Addresses:** Target capability 7 above.
-**Avoids:** Pitfall 10 — do not reuse the existing "Legacy" label from the unrelated v2.12 attribution-cutover feature (it means something different); do not select or label these rows by instance *name* instead of the instance's permanent internal ID (that would reopen the exact cross-instance mixup this feature exists to prevent).
-
-### Phase 5: Search-command retry/delivery-confidence
-**Rationale:** The largest blast radius of the six — the retry logic is shared by all three connected apps (Radarr/Sonarr/Lidarr), and the pass/fail tracking it feeds is read by the "mark this instance unhealthy" counter and the dashboard. Sequenced last so the "make a narrow, well-tested behavior change without breaking what already works" pattern has the most practice behind it, and because nothing else in the milestone depends on this landing earlier.
-**Delivers:** A timed-out search command is never blindly resent; there's a third, distinguishable result ("don't know if it landed") separate from success/failure.
-**Addresses:** Target capability 5 above.
-**Avoids:** Pitfalls 1, 2, and 3 (don't treat "lost the reply" the same as "never sent"; don't let "unknown" quietly inflate either the success count or the failure/unhealthy counter; make the retry decision from the real error, before it's cleaned up for logging).
-**Must stay together:** The retry-safety fix and the new "unknown" result bucket are two parts of one change — there's no point separating them, because the retry fix is what first creates a case the "unknown" bucket needs to receive.
-
-### Phase 6 (cross-cutting, do last): Built-image smoke-test extension
-**Rationale:** Best done once the actual fixes exist, so the smoke test demonstrates real behavior rather than being written ahead of it. Reuses the project's existing container-restart-and-recovery test harness; needs no new tooling, just a couple of added scenarios (corrupt the state file before a restart; simulate more than one failed upgrade attempt in a row).
-**Avoids:** Pitfall 12 — this test only proves something if it injects a real failure and uses the harness's existing dynamic-port/unique-name/poll-until-ready conventions; it proves nothing if it just restarts an already-healthy container.
+### Phase 95: Compatibility verification
+**Rationale:** Needs the final code and a built image, so it goes last. It proves that nothing the milestone changed broke supported setups.
+**Delivers:** against the built image, the existing `tests/e2e` (Playwright) and `tests/harness` suites for setup, login, logout, password change, reset, with hashes created before the change; API-key and Basic client checks (401 plus `WWW-Authenticate` preserved); proxy recipes (Traefik, nginx with and without `Host` rewriting, Caddy, SWAG) and subpath `ROOT_PATH` with real POST login; External mode behind a portal; production `triggarr.toml` hash still logs in; scheduled search cycles continue during a login burst; client IP, `Secure` cookie and Origin behavior on the deployed NAS path.
+**Avoids:** proxy matrix gaps, browser-versus-API client regressions, Pitfall 10 (`Secure` on LAN HTTP vs proxied HTTPS).
+**Constraints:** deployed browser checks follow the repo's live-sandbox rules (stop and ask on unlisted settings, allowlist-only reads, no password leakage into transcripts, owner runs sudo gates). Needs owner input on the production proxy topology.
 
 ### Phase Ordering Rationale
 
-- Smallest/most isolated fixes first (Phases 1-2) establish the "reorder, don't rebuild" pattern cleanly before it's applied to busier code.
-- Phase 4 is sequenced after Phase 1 because it's a genuine dependency: both touch the same removal route.
-- Phases 3 and 5 are each self-contained but carry the most risk (shared code, more existing tests to keep passing), so they're sequenced later — not because they're bigger, but because nothing forces them earlier.
-- The smoke-test phase is last by design: it should validate real fixes, not anticipate them.
+- Offload before review: one change at a time keeps blame clear, and limiter conclusions are meaningless until the race is closed.
+- Reproduce before fix inside Phase 94: the milestone requires evidence; the plan split enforces it and records "ruled out" results rather than dropping them.
+- Compatibility last: it depends on final code and a built image.
+- One PR per phase, planning files ride in the phase PR, no docs-only PRs. Docs for proxy recipes ride with the Phase 94 code PR.
+- If any Phase 94 finding is an active exploit, pull its fix forward into its own early plan rather than waiting.
 
 ### Research Flags
 
-Needs a product/requirements decision before (or very early in) planning, not just engineering judgment — see "Open Product Decisions for the Owner" below:
-- **Phase 5 (search-command delivery):** the grading question and whether to add a confirm-afterward step are genuine open decisions, not resolved by research.
-- **Phase 2 (backups):** the exact shape of the cap (how many backups, or how old) is an open decision.
-- **Phase 4 (removed-instance rows):** the exact wording/labeling an owner wants a user to see is an open decision.
+Needs deeper research during planning:
+- **Phase 94:** hands-on reproduction is mandatory, since several items cannot be settled by reading. Before writing proxy tests, confirm against the installed uvicorn that `ProxyHeadersMiddleware` does not handle `X-Forwarded-Host`, and check its IPv6, port and CIDR parsing where a test depends on it. Confirm in real browsers (Chrome, Firefox, Safari) that Origin is always sent on cross-origin POST, including under `Referrer-Policy: no-referrer`. Run `/bm:plan-phase --research-phase` for this phase.
+- **Phase 95:** exact production proxy topology is unknown to this research (LOW confidence on how production is fronted); needs owner input before planning.
 
-Standard patterns, safe to plan without additional research:
-- **Phase 1:** mechanical reordering, already proven correct three other times in the same file.
-- **Phase 3:** stdlib-only cleanup pattern (`AsyncExitStack` or equivalent try/except), well-precedented elsewhere in this codebase.
-- **Phase 6:** extends an existing, already-working test harness.
-
-## Open Product Decisions for the Owner
-
-These are the four points every researcher flagged as needing the owner's judgment, not just an engineering call. None of them blocks starting the earlier phases, but all four should be settled before Phase 5 (and, for the backup/labeling ones, before Phases 2 and 4) is planned in detail:
-
-1. **How should an "unconfirmed delivery" search command be graded, and should it count toward the consecutive-failure counter?** When a search command times out waiting for a reply, Triggarr genuinely cannot tell whether Radarr/Sonarr/Lidarr already started that search. Today that case is counted as a hard failure. The fix needs a third bucket ("unknown"), but then: does an unknown result count toward the counter that currently escalates a dashboard card to "unhealthy" after enough consecutive failures? Counting it risks flagging an instance as broken over what might just be a slow network blip; not counting it risks hiding a real, recurring problem. This also determines what a cycle where *every* command came back "unknown" should be graded as overall.
-
-2. **Should Triggarr go one step further and actually ask the *arr app afterward whether an ambiguous command landed?** Radarr/Sonarr/Lidarr expose a status-check endpoint that could confirm a shaky command without resending it — turning "unknown" into a real confirmed answer. This is real, extra work (a new round-trip, its own timeout handling, remembering the command's ID across a search cycle) and is not required to meet this milestone's stated "done" bar. The research flags it as a clean, worthwhile follow-on rather than something to assume ships now — worth a yes/no/defer decision.
-
-3. **What shape should the backup limit take — keep the last N copies, or keep anything from the last N days?** Either is reasonable and small to build; the one hard constraint (not a choice) is that the very first backup taken before any failed attempt must never be deleted by the cap, because it's the one safe restore point the app's own error message points to during a crash loop.
-
-4. **How should a removed instance's leftover, never-resolved searches look to someone browsing history?** The underlying safety property (never crediting a search to the wrong instance) already works correctly and isn't at risk either way. What's open is presentation: what label/wording should these rows carry so they read as "this will never be checked again" rather than looking like a search still quietly in progress — and whether that's worth a visual distinction at all versus a one-line note.
+Standard patterns (skip research-phase):
+- **Phase 93:** well-understood anyio/asyncio offload, with all call sites mapped. The only research-like task is a short design note on reservation tokens and the lazy-limiter-per-loop test fixture.
 
 ## Confidence Assessment
 
 | Area | Confidence | Notes |
 |------|------------|-------|
-| Stack | HIGH | Every version claim is read directly from the lockfile; every behavioral claim about httpx, the web framework's startup/shutdown handling, and the database library is verified against the exact installed source code, not general knowledge. |
-| Features | HIGH | Every defect claim is grounded in an exact file-and-line read of the current code; the comparison to how Radarr/Sonarr/Lidarr themselves handle duplicate commands and backups is read directly from their own source and official documentation. A few comparable-tool observations (a retired, similar community project) are explicitly marked lower-confidence and don't drive any recommendation on their own. |
-| Architecture | HIGH | Every finding is traced to exact file/line in the current codebase; this research file explicitly supersedes a stale, months-old version that no longer matched the shipped code. |
-| Pitfalls | HIGH | Grounded in the current code, Triggarr's own existing tests (including one prior test that already proves a related real-world failure mode), and the installed libraries' own source. The design-judgment pitfalls (how to grade an "unknown" result) are flagged as open decisions rather than asserted as settled, which is itself the honest position. |
+| Stack | HIGH | Versions from `uv.lock`; Starlette and uvicorn behavior read from installed sources; bcrypt GIL release measured locally (3.8x on 4 threads, hardware dependent). The anyio default of 40 tokens was not re-read from the installed source. |
+| Features | MEDIUM-HIGH | Code claims read directly; peer-app behavior (Servarr, Jellyfin, Home Assistant) from community and wiki sources (MEDIUM); browser behavior claims unverified and flagged for Phase 94. Every "defect" is a hypothesis until reproduced. |
+| Architecture | HIGH | Call sites, lock scopes and ordering read from source; uvicorn forwarded-header semantics MEDIUM, to be verified in Phase 94. |
+| Pitfalls | MEDIUM-HIGH | Code-specific findings verified against installed Starlette, uvicorn and bcrypt; general asyncio, htmx CSP and proxy header claims from training knowledge. |
 
-**Overall confidence:** HIGH
+**Overall confidence:** MEDIUM-HIGH. Phase 93 is HIGH. Phase 94 is MEDIUM until the reproductions run. Phase 95 depends on facts not yet in hand.
 
 ### Gaps to Address
 
-- The aiosqlite "cursor-lifetime" concern named in the roadmap wording was not found by the researchers who read that code; re-check briefly at phase planning before treating it as not applicable.
-- The four open product decisions listed above are not gaps in the research — they're genuine judgment calls — but they do need an owner answer recorded before Phase 5 (and, in smaller ways, Phases 2 and 4) is planned in full detail.
-- One naming/documentation detail — exactly which existing counter or UI field should display the new "unknown delivery" results — is left as a requirements-time decision rather than resolved here, consistent with how the research treats it.
+- Production topology (how the NAS deployment is fronted; actual `request.client.host` and `url.scheme` seen): ask the owner and gather live evidence in Phase 95; do not assume.
+- Browser behavior (Origin on cross-origin POST, `SameSite=Lax` and `Sec-Fetch-Site` semantics): confirm in real browsers in Phase 94 before ruling Origin or cookie items out.
+- uvicorn does not handle `X-Forwarded-Host`: verify in the installed source before designing the Origin fix.
+- `ROOT_PATH` end-to-end behavior and whether subpath deployments ever worked with auth on: reproduce with a real uvicorn server first.
+- anyio `CapacityLimiter` per-loop lifecycle under `asyncio_mode=auto`: design the lazy getter and its test reset in Phase 93 planning.
+- Limiter dict eviction (`_MAX_TRACKED_IPS`) with spoofed IPs: test in Phase 94; fix only if an attacker can flush a victim's record in a supported configuration.
+- Basic-mode response when limited (429 versus 401) and bucket separation: owner decision 1.
+- Reset-confirm uses a separate `last_reset_time` limiter; any limiter change must be consistent across both, or the difference documented.
 
 ## Sources
 
-### Primary (HIGH confidence — read directly from the installed codebase and libraries)
-- `triggarr/web/routes.py`, `triggarr/state.py`, `triggarr/search/scheduler.py`, `triggarr/clients/base.py`, `triggarr/clients/radarr.py`, `triggarr/clients/sonarr.py`, `triggarr/clients/lidarr.py`, `triggarr/search/engine.py`, `triggarr/search/outcome.py`, `triggarr/db.py`, `triggarr/tracking.py`, `triggarr/models/config.py`, `triggarr/config.py`, `triggarr/startup.py` — current behavior and defect confirmation
-- `tests/test_clients.py`, `tests/test_state.py`, `tests/test_web.py`, `tests/test_scheduler.py`, `tests/test_migration_v10_atomic.py`, `tests/harness/image_smoke.py`, `tests/harness/stack.py` — existing coverage gaps and reusable test/harness patterns
-- Installed package source read directly: `httpx` 0.28.1, `starlette` 1.10.0, `fastapi` 0.162.4, `aiosqlite` 0.22.1, `apscheduler` 3.11.3, CPython `contextlib` — exact version-matched behavior, not assumed from general knowledge
-- `uv.lock`, `pyproject.toml` — all pinned dependency versions
-- `.planning/PROJECT.md`, `.planning/backlog/MAINTENANCE.md` — milestone scope, the prior SA-12 correction record, and the bugs-005 removed-instance backlog note
+### Primary (HIGH confidence)
+- Repository source: `triggarr/auth.py`, `triggarr/web/middleware.py`, `triggarr/web/security.py`, `triggarr/__main__.py`, `triggarr/web/routes.py` (login, setup, change-password, reset-confirm, limiter), `tests/conftest.py`, `tests/test_root_path.py`, `tests/test_middleware.py`, `tests/test_auth_routes.py`, `README.md` proxy section, `.planning/PROJECT.md` (v2.15 section)
+- `uv.lock` versions; installed `starlette.concurrency`, `uvicorn.middleware.proxy_headers` and uvicorn `h11_impl.py` (root_path prefixing) sources
 
-### Secondary (HIGH confidence, external official sources fetched directly)
-- Radarr/Sonarr/Lidarr official `CommandQueueManager.cs` source (all three apps, `develop` branch) — confirms how the *arr apps themselves deduplicate a repeated command, and the limits of that protection
-- Servarr Wiki official documentation source — confirms the *arr apps' own backup interval/retention defaults and pruning behavior
-- Official httpx documentation — confirms the exception hierarchy and httpx's own recommendation to use its built-in connect-only retry rather than a general retry framework
-- Official Python `contextlib` documentation — confirms `AsyncExitStack`'s cleanup-on-partial-failure contract
+### Secondary (MEDIUM confidence)
+- Local timing test of bcrypt 5.0.0, 4 serial vs 4 threaded `checkpw`, 2026-11-30 (hardware dependent)
+- Servarr wiki (Radarr settings); Jellyfin networking docs and the 10.10.7 Known Proxies change; Home Assistant core issue #188424
 
-### Tertiary (MEDIUM confidence, used only to corroborate, not as the basis for any recommendation)
-- Community tooling notes on a now-retired project with a similar status-polling design
-- General industry writing on handling a timed-out write request (the three-state confirmed-success/confirmed-failure/unknown framing)
+### Tertiary (LOW confidence, needs validation)
+- Browser claims (Origin on cross-origin POST, `SameSite=Lax`, `Sec-Fetch-Site`), htmx CSP behavior, general asyncio details, third-party Sonarr/Radarr proxy write-ups (SSD Nodes), uvicorn `X-Forwarded-Host` handling
 
 ---
-*Research completed: 2026-11-15*
+*Research completed: 2026-11-30*
 *Ready for roadmap: yes*

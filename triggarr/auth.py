@@ -2,12 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import os
 import secrets
+import weakref
+from collections import deque
+from collections.abc import Callable
+from typing import Any, NamedTuple
 
 import bcrypt
+from anyio import to_thread
 from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
+from loguru import logger
 
 COOKIE_MAX_AGE = 30 * 24 * 60 * 60  # 30 days in seconds
+HASH_CONCURRENCY_MAX = 2  # most bcrypt operations allowed to run at once
 
 
 def hash_password(plaintext: str) -> str:
@@ -47,6 +57,183 @@ def verify_password(plaintext: str, hashed: str) -> bool:
         return bcrypt.checkpw(raw, hashed.encode())
     except (ValueError, TypeError):
         return False
+
+
+def _hash_concurrency() -> int:
+    """Return how many bcrypt operations may run at once on this host.
+
+    Returns:
+        ``HASH_CONCURRENCY_MAX``, or 1 when the host reports a single core or none.
+    """
+    return max(1, min(HASH_CONCURRENCY_MAX, os.cpu_count() or 1))
+
+
+class _HashSlotStatistics(NamedTuple):
+    """Snapshot of a ``_HashSlots`` limiter."""
+
+    borrowed_tokens: int
+    total_tokens: int
+    tasks_waiting: int
+
+
+class _HashSlots:
+    """FIFO slot counter for bcrypt work on one event loop.
+
+    Unlike anyio's ``CapacityLimiter``, a cancellation at any point in
+    ``acquire()`` leaves no slot taken: an uncontended acquire has no await at
+    all, and a queued waiter that is cancelled either leaves the queue or, if a
+    slot had already been handed to it, passes that slot on.
+    """
+
+    def __init__(self, total_tokens: int) -> None:
+        self.total_tokens = total_tokens
+        self.borrowed_tokens = 0
+        self._waiters: deque[asyncio.Future[None]] = deque()
+
+    def statistics(self) -> _HashSlotStatistics:
+        """Return the current borrowed, total and waiting counts."""
+        return _HashSlotStatistics(self.borrowed_tokens, self.total_tokens, len(self._waiters))
+
+    async def acquire(self) -> None:
+        """Take one slot, waiting in FIFO order when none is free."""
+        if not self._waiters and self.borrowed_tokens < self.total_tokens:
+            self.borrowed_tokens += 1
+            return
+        waiter: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        self._waiters.append(waiter)
+        try:
+            await waiter
+        except BaseException:
+            if waiter.done() and not waiter.cancelled():
+                self.release()  # a slot was handed over before the cancel landed; pass it on
+            else:
+                with contextlib.suppress(ValueError):
+                    self._waiters.remove(waiter)
+            raise
+
+    def release(self) -> None:
+        """Give one slot back, handing it straight to the next live waiter.
+
+        Raises:
+            RuntimeError: If no slot is currently taken. Without this check an
+                extra release would silently raise the cap.
+        """
+        if self.borrowed_tokens <= 0:
+            raise RuntimeError("released a hash slot that was not taken")
+        self.borrowed_tokens -= 1
+        while self._waiters:
+            waiter = self._waiters.popleft()
+            if not waiter.done():
+                self.borrowed_tokens += 1
+                waiter.set_result(None)
+                return
+
+
+_hash_limiters: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, _HashSlots] = weakref.WeakKeyDictionary()
+
+
+def _get_hash_limiter() -> _HashSlots:
+    """Return the slot limiter for the running event loop, creating it on first use.
+
+    Returns:
+        The loop's limiter, sized by ``_hash_concurrency()``.
+    """
+    loop = asyncio.get_running_loop()
+    limiter = _hash_limiters.get(loop)
+    if limiter is None:
+        limiter = _HashSlots(_hash_concurrency())
+        _hash_limiters[loop] = limiter
+    return limiter
+
+
+def _reset_hash_limiters() -> None:
+    """Forget all per-loop limiters. Test helper for tests that patch ``os.cpu_count``."""
+    _hash_limiters.clear()
+
+
+def _report_detached_failure(task: asyncio.Future[Any]) -> None:
+    """Log a hashing failure whose request was cancelled before it could receive it.
+
+    Runs on the event loop as a done-callback. Only the exception type name is
+    logged: the message or traceback could carry a password or hash.
+
+    Args:
+        task: The finished inner task.
+    """
+    if task.cancelled():
+        return
+    exc = task.exception()
+    if exc is None:
+        return
+    logger.error("Password hashing worker failed after its request was cancelled: {}", type(exc).__name__)
+
+
+# The slot is released only by the inner task's done-callback, which runs only
+# after the worker thread has returned. Passing ``limiter=`` to ``run_sync`` is
+# avoided because it frees the slot as soon as the calling task is cancelled,
+# while the thread is still hashing.
+async def _run_bounded(fn: Callable[..., Any], *args: Any) -> Any:
+    """Run ``fn(*args)`` in a worker thread while holding one hash slot.
+
+    The slot is taken before the thread starts and given back only when the
+    thread has finished, even if the caller is cancelled in between. A worker
+    error reaches the caller if it is still waiting; if the caller was cancelled
+    the error is logged once by type name only.
+
+    Args:
+        fn: Blocking function to run.
+        *args: Positional arguments for ``fn``.
+
+    Returns:
+        Whatever ``fn`` returns.
+    """
+    limiter = _get_hash_limiter()
+    await limiter.acquire()
+    try:
+        inner = asyncio.ensure_future(to_thread.run_sync(fn, *args))
+    except BaseException:
+        limiter.release()
+        raise
+
+    def _release(done: asyncio.Future[Any]) -> None:
+        limiter.release()
+        if not done.cancelled():
+            done.exception()  # mark retrieved so asyncio does not warn
+
+    inner.add_done_callback(_release)
+    try:
+        return await asyncio.shield(inner)
+    except asyncio.CancelledError:
+        inner.add_done_callback(_report_detached_failure)
+        raise
+
+
+async def hash_password_async(plaintext: str) -> str:
+    """Hash a password with bcrypt off the event loop.
+
+    Args:
+        plaintext: The password to hash.
+
+    Returns:
+        Bcrypt hash string suitable for storage.
+
+    Raises:
+        ValueError: If password exceeds 72 bytes (bcrypt limit).
+    """
+    return await _run_bounded(hash_password, plaintext)
+
+
+async def verify_password_async(plaintext: str, hashed: str) -> bool:
+    """Verify a password against a bcrypt hash off the event loop.
+
+    Args:
+        plaintext: The password to verify.
+        hashed: The stored bcrypt hash.
+
+    Returns:
+        True if the password matches, False for mismatches or invalid inputs.
+    """
+    return await _run_bounded(verify_password, plaintext, hashed)
 
 
 def generate_api_key() -> str:
