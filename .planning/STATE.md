@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
 status: executing
-stopped_at: "Completed 94-08-PLAN.md (Sec-Fetch-Site rejection; normalized Origin comparison; R1b and R7 fixed); next 94-09"
-last_updated: "2026-12-01T23:50:00.000Z"
-last_activity: 2026-12-01 -- Completed 94-08 (cross-site rejection by Sec-Fetch-Site; host and port Origin comparison; rows R1b and R7 fixed)
+stopped_at: "Completed 94-09-PLAN.md (exact exempt-path matching; sub-path sign-in; R2b and R3 fixed); next 94-10"
+last_updated: "2026-12-02T00:30:00.000Z"
+last_activity: 2026-12-02 -- Completed 94-09 (exact exempt-path matching; sub-path sign-in works; rows R2b and R3 fixed)
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 17
-  completed_plans: 13
+  completed_plans: 14
   percent: 0
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 ## Current Position
 
 Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTING
-Plan: 8 of 12 executed (94-01 to 94-08 done)
+Plan: 9 of 12 executed (94-01 to 94-09 done)
 Status: Executing Phase 94
-Last activity: 2026-12-01 -- Completed 94-08 (Sec-Fetch-Site rule; R1b and R7 fixed)
+Last activity: 2026-12-02 -- Completed 94-09 (exact exempt paths; sub-path sign-in; R2b and R3 fixed)
 
 ### v2.15 milestone shape
 
@@ -202,7 +202,7 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 ## Session Continuity
 
 Last session: 2026-12-01T20:07:20.211Z
-Stopped at: Completed 94-07-PLAN.md; next 94-08
+Stopped at: Completed 94-09-PLAN.md; next 94-10
 Resume file: .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-CONTEXT.md
 
 ## Operator Next Steps

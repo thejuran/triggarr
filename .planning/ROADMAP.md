@@ -339,7 +339,7 @@ Plans:
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
-- [ ] 94-09-PLAN.md — exact exempt-path matching; sub-path-aware sign-in, redirects, return address and templates
+- [x] 94-09-PLAN.md — exact exempt-path matching; sub-path-aware sign-in, redirects, return address and templates
 
 **Wave 8** *(blocked on Wave 7 completion)*
 
