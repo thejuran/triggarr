@@ -1,0 +1,174 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "924123aa99378c060ea4cc8d77885742a13b4846",
+  "inspected_base_sha": "f94a3aa8457f99222d9029532b9629d85e33ef4b",
+  "pr_url": "none",
+  "scope": "Full requested phase diff, including tests, dependencies, and all five changed phase plans.",
+  "verdict": "findings",
+  "summary": "One low-severity plan acceptance-check defect reproduced. No runtime defect identified. Independent targeted tests: 61 passed; harness full-suite evidence: 4158 passed, 1 skipped.",
+  "coverage": [
+    "Inspected every in-scope changed file and all five added PLAN.md files.",
+    "Traced all five password paths, settings locks, session rotation, and stale authentication snapshots.",
+    "Reviewed hash concurrency, cancellation, worker errors, slot recovery, and sanitized logging.",
+    "Reviewed reservation accounting, expiry, eviction, refunds, burst rejection, and disconnect handling.",
+    "Inspected all new tests and relevant existing fixtures and rate-limit assertions.",
+    "Checked dependency changes, production middleware ordering, and plan acceptance and merge-hold policy."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed PLAN.md files.",
+    "Raw review transcripts, generated review artifacts under .planning/**/codex/**, and .planning/**/*.jsonl."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e f94a3aa8457f99222d9029532b9629d85e33ef4b",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..924123aa99378c060ea4cc8d77885742a13b4846 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Read requested implementation diff; truncated portions subsequently inspected separately."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..924123aa99378c060ea4cc8d77885742a13b4846 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Read plan diff; subsequently read individual plans to recover truncated output."
+    },
+    {
+      "command": "git diff --stat f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD",
+      "exit_code": 0,
+      "purpose": "Inventory changes."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD -- triggarr pyproject.toml uv.lock",
+      "exit_code": 0,
+      "purpose": "Inspect complete production and dependency diff."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Inspect harness test evidence."
+    },
+    {
+      "command": "sed -n '1800,1985p' triggarr/web/routes.py; sed -n '2140,2270p' triggarr/web/routes.py; sed -n '2520,2680p' triggarr/web/routes.py; sed -n '100,235p' triggarr/web/middleware.py",
+      "exit_code": 0,
+      "purpose": "Trace surrounding authentication and persistence flows."
+    },
+    {
+      "command": "sed -n '1,283p' .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review wrapper implementation plan."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review reservation limiter plan."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review regression-test and red-evidence plan."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review request-path implementation and threat dispositions."
+    },
+    {
+      "command": "sed -n '1,115p' .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md; sed -n '150,165p' .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md; sed -n '163,178p' .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect plan sections separately."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review acceptance evidence and publication hold instructions."
+    },
+    {
+      "command": "sed -n '320,700p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Review limiter tests and request fixtures."
+    },
+    {
+      "command": "sed -n '701,1040p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Review ASGI disconnect harness and responsiveness tests."
+    },
+    {
+      "command": "sed -n '1041,1399p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Review burst, disconnect, and compatibility tests."
+    },
+    {
+      "command": "ls -ld .venv .venv/bin/python; git status --short; sed -n '1,235p' triggarr/web/middleware.py; sed -n '1,115p' tests/test_auth_routes.py; sed -n '1,85p' tests/conftest.py; cat pyproject.toml",
+      "exit_code": 0,
+      "purpose": "Inspect runtime availability, middleware, shared fixtures, and project configuration."
+    },
+    {
+      "command": "sed -n '115,205p' .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md; sed -n '138,150p' .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md; sed -n '150,163p' .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md; sed -n '2640,2710p' triggarr/web/routes.py; sed -n '1,65p' triggarr/auth.py",
+      "exit_code": 0,
+      "purpose": "Complete truncated plan sections and inspect reset completion and synchronous hashing core."
+    },
+    {
+      "command": ".venv/bin/python -B -m pytest -p no:cacheprovider tests/test_auth_hashing_async.py -q -k 'not setup and not change_password and not reset and not wrong_password_rejected and not over_72_bytes_behaves and not concurrent_password_changes'",
+      "exit_code": 1,
+      "purpose": "Attempt targeted tests; pytest capture initialization failed because temporary files are unavailable."
+    },
+    {
+      "command": "grep -v '^\\s*#' triggarr/web/rate_limit.py | grep -c \"self.failures = \"",
+      "exit_code": 1,
+      "purpose": "Reproduce incorrect plan acceptance check: output is 0."
+    },
+    {
+      "command": "nl -ba .planning/phases/93-password-hashing-off-the-event-loop/93-02-PLAN.md | sed -n '168,183p'; git diff --name-status f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'; rg -n 'hash_password\\(|verify_password\\(' triggarr; sed -n '45,95p' triggarr/__main__.py; cat Dockerfile",
+      "exit_code": 0,
+      "purpose": "Locate finding, verify scope inventory, and inspect deployment integration."
+    },
+    {
+      "command": ".venv/bin/python -B -m pytest --capture=sys -p no:cacheprovider tests/test_auth_hashing_async.py -q -k 'not setup and not change_password and not reset and not wrong_password_rejected and not over_72_bytes_behaves and not concurrent_password_changes'",
+      "exit_code": 0,
+      "purpose": "Run targeted tests without disk-backed capture: 61 passed, 8 deselected."
+    },
+    {
+      "command": "sed -n '205,283p' .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md; git diff --check f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD; git diff --name-only f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Complete plan inspection and check whitespace and plan inventory."
+    },
+    {
+      "command": "git rev-parse HEAD; git status --short; rg -n 'name = \"anyio\"|version = \"4.15.1\"' uv.lock; sed -n '1065,1215p' tests/test_auth_routes.py",
+      "exit_code": 0,
+      "purpose": "Reconfirm snapshot, locked dependency, and existing rate-limit regression assertions."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "low",
+      "title": "Acceptance check rejects the typed failures declaration",
+      "file": ".planning/phases/93-password-hashing-off-the-event-loop/93-02-PLAN.md",
+      "line_start": 174,
+      "line_end": 174,
+      "trigger": "An executor runs Task 1's acceptance checks against the implemented AttemptLimiter.",
+      "execution_path": "The command searches for the literal text 'self.failures = ', but the constructor declares 'self.failures: dict[str, list[float]] = {}'.",
+      "consequence": "The acceptance check reports zero assignments and fails despite correct initialization, creating a false blocker for execution or revalidation.",
+      "evidence": "Running the exact documented pipeline on the inspected head printed 0 and exited 1; the plan requires 1. The constructor creates the dictionary once using an annotated assignment.",
+      "suggested_fix": "Recognize annotated assignments, preferably with an AST check covering Assign and AnnAssign and rejecting subsequent rebinding.",
+      "reproduced": true,
+      "reproduction_command": "grep -v '^\\s*#' triggarr/web/rate_limit.py | grep -c \"self.failures = \"",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "The full suite was not independently rerun because the sandbox prohibits temporary-file writes. Full-suite results come from the supplied harness evidence for the exact head.",
+    "The initial targeted pytest invocation failed during disk-backed capture initialization; rerunning with in-memory capture succeeded.",
+    "Independent testing excluded eight tests; their code was inspected and the harness reports the full suite passing.",
+    "No live-server, browser, or built-image verification was performed."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}
