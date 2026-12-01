@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v2.14
 milestone_name: Reliability
-status: "Phase 92 in review — PR #69 open (CI green incl. image-smoke steps F/G; head 7126aba1 BM + Codex reviewed; fix round for Codex F001 in progress), owner acceptance pending. Phase 91 in review — PR #68 open, owner acceptance pending"
-stopped_at: "Phase 92 pushed as PR #69 (base main; carries Phase 91 until PR #68 merges). Head 7126aba1: CI green (image-smoke F/G passed, UAT item 1), BM standard 0 critical/0 warning, Codex complete with 1 low finding (F001, step G partial-start leak, reproduced); owner chose: fix F001/IN-01 now, correct the Phase 89 SA-02 backlog note, reword the step G original-changed message, skip the Recipe 1 repeat. Fix commit then needs its own BM + Codex and checkpoint record. Phase 91 PR #68 open (head 03a0246b), owner acceptance pending"
-last_updated: "2026-12-01T00:25:00.000Z"
-last_activity: 2026-11-30 -- Phase 92 pushed as PR #69; head review; F001 fix round
+status: "Phase 92 in review — PR #69 open at head b8f3655f (CI green incl. image-smoke F/G; BM, Codex and vibe-check run on that head; owner stopping rule), owner acceptance pending. Phase 91 in review — PR #68 open, owner acceptance pending"
+stopped_at: "PR #69 head b8f3655f ready for owner acceptance: fix round 1 (915d395d) fixed Codex F001/BM IN-01; BM after-fixes 0 critical/0 warning; Codex complete 1 medium plan-text item (backlogged); vibe-check 0 new, step G leak resolved, db.py:1610 note dismissed by owner; checkpoint records posted for 7126aba1 and b8f3655f. This commit holds the b8f3655f evidence locally (not pushed, rides with the next phase PR). Phase 91 PR #68 open (head 03a0246b), owner acceptance pending"
+last_updated: "2026-12-01T00:40:00.000Z"
+last_activity: 2026-11-30 -- PR #69 fix round reviewed at b8f3655f; owner stopping rule
 progress:
   total_phases: 6
   completed_phases: 4
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-15)
 
 Phase: 92 (built-image-recovery-demonstration) — IN REVIEW
 Plan: 4 of 4 executed
-Status: Phase 92 in review — pushed as PR #69 (targets main; its diff includes Phase 91 until PR #68 merges). Head `7126aba1`: CI green, with image-smoke steps F and G passing (92-HUMAN-UAT item 1), BM standard review 0 critical / 0 warning (5 info, 2 owner rulings), Codex complete with 1 low finding (F001, reproduced). Owner chose to fix F001/BM IN-01 now, correct the Phase 89 SA-02 backlog note (SA-01), reword step G's original-changed message (SA-02), and skip the Recipe 1 repeat (UAT item 3). The fix commit needs its own BM + Codex pass and checkpoint record before owner acceptance. Phase 91 remains in review — PR #68 open (head `03a0246b`), owner acceptance pending; milestone audit gaps_found until Phase 92 is verified.
+Status: Phase 92 in review — PR #69 open at head `b8f3655f` (targets main; its diff includes Phase 91 until PR #68 merges). Fix round 1 (`915d395d`) fixed the step G / start-helper container leak (Codex F001, BM IN-01). On `b8f3655f`: CI green with image-smoke steps F and G passing, BM after-fixes review 0 critical / 0 warning, Codex complete with one medium plan-text item, vibe-check 0 new findings (leak resolved on recheck; db.py:1610 note dismissed by the owner). Owner stopping rule: remaining items in `.planning/backlog/MAINTENANCE.md`; 92-HUMAN-UAT resolved (CI pass; Recipe 1 skipped by owner). Pending: owner exact-commit acceptance of `b8f3655f`. The b8f3655f evidence commit is held locally and rides with the next phase PR. Phase 91 remains in review — PR #68 open (head `03a0246b`), owner acceptance pending; milestone audit gaps_found until Phase 92 is verified.
 Last activity: 2026-11-30 -- Phase 92 reviewed (4 rounds) and verified (human_needed)
 
 Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82, 83, 84, 85, 85.1, 86; last phase 86 merged as PR #59, `e5e1584`), 65 plans, 31/31 requirements. Milestone audit result `tech_debt` with no blockers; the owner accepted the debt ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Archives: [roadmap](milestones/v2.13-ROADMAP.md), [requirements](milestones/v2.13-REQUIREMENTS.md). No git tag: v2.13 was not cut as a release; its results shipped in v2.12.1, which was deployed to production and walked through with no defects on 2026-11-15.

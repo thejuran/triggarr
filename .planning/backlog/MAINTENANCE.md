@@ -417,3 +417,31 @@ all in the test harness:
   failure is reported as `exit-timeout` instead of a recovery failure naming the value.
 - **IN-05: `test_step_g_never_reruns_a_successful_upgrade` repeats two other tests** and
   checks nothing its name promises.
+
+### Phase 92 PR #69 after-fixes review items (head `b8f3655f`; owner 2026-11-30: stopping rule)
+
+The owner stopped the review loop at `b8f3655f` (fix confirmed by BM, Codex, CI and
+vibe-check). Deferred here, all plan text or test-harness wording:
+
+- **Codex `codex:b8f3655f90a7:a1:F001` (medium, hypothesis): the executed plans
+  92-01/92-02/92-03 still describe registering containers after `docker run`.** Re-running
+  them as written would reintroduce the leak fixed in `915d395d`. Plans already executed;
+  not edited. Candidate fix: a correction note at the top of each plan.
+- **BM IN-01 (`b8f3655f`): the `HarnessSession` docstring** (`tests/harness/stack.py`
+  ~80-85, also ~14-15 and ~505-506) still says a failed create is never recorded; the start
+  helpers now record before `docker run` (also flagged below threshold by impact and
+  language-python in the vibe-check pass).
+- **BM IN-02: the comment at `tests/test_image_smoke_recovery.py` ~300** says exit 125 means
+  no container was created; the new test uses 125 for "created but failed to start".
+- **BM IN-03: step G's per-attempt message** still says the attempt "touched the original
+  backup", and half of its condition (`new_name == _ORIGINAL_BACKUP`) can't be true after
+  attempt 1 (remainder of the SA-02 ruling).
+- **BM IN-04: a `docker run` failure in steps A, B, C or G logs only
+  `unexpected-error CalledProcessError`**, with no step or exit code (step F names it).
+- **Greptile 4747168825 (P2): slow DNS can fail step F on a correct image.** Recovery leaves
+  `state.json` for the next save, which happens after the first search cycle; step F's
+  fixture points at `arr-stub`, unresolvable on the default bridge, and the cycle's two
+  30 s requests plus retry delay can outlast `_STATE_REWRITE_TIMEOUT` (30 s) when DNS is
+  slow. Not reproduced; CI recovered each value in about 10 s on two runs. Candidate fix:
+  a recovery-specific config with a short timeout and a fast local failure, or wait for
+  the full cycle.
