@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import secrets
 import time
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlsplit
 
 from loguru import logger
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -15,7 +15,7 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from triggarr.auth import COOKIE_MAX_AGE, sign_session, validate_session, verify_password_async
 from triggarr.models.config import AuthConfig
 from triggarr.web.disconnect import watch_client_disconnect
-from triggarr.web.rate_limit import basic_auth_limiter, basic_lockout_warnings
+from triggarr.web.rate_limit import basic_auth_limiter, basic_lockout_warnings, cross_site_warnings
 from triggarr.web.security import is_secure_request
 
 # Paths that bypass authentication entirely.
@@ -81,32 +81,83 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _same_origin(source: str, host_header: str) -> bool:
+    """True when an Origin or Referer value names the same host and port as the Host header.
+
+    Hosts are compared case-insensitively and an omitted port means the default for the source's
+    scheme (80 for http, 443 for https). The scheme itself is deliberately not compared: that is an
+    owner-approved deviation from the "scheme, host and port" wording of BNDRY-03 (OD-1 in
+    94-OWNER-DECISIONS.md, recorded in 94-VERDICTS.md). A TLS-terminating proxy that is not in the
+    trusted list makes the app see http, so comparing the scheme would refuse every form post from
+    those deployments. Origin `null`, userinfo, a missing or malformed host and an unparsable port
+    all return False. Only the two arguments are read; no forwarded header is consulted.
+    """
+    try:
+        src = urlsplit(source)
+        scheme = src.scheme
+        if scheme not in _DEFAULT_PORTS or not src.hostname or src.username is not None or src.password is not None:
+            return False
+        src_port = _DEFAULT_PORTS[scheme] if src.port is None else src.port
+
+        if not host_header:
+            return False
+        host = urlsplit("//" + host_header)
+        if not host.hostname or host.username is not None or host.password is not None:
+            return False
+        if host.path or host.query or host.fragment:
+            return False
+        host_port = _DEFAULT_PORTS[scheme] if host.port is None else host.port
+    except ValueError:
+        return False
+    return src.hostname == host.hostname and src_port == host_port
+
+
 class OriginCheckMiddleware(BaseHTTPMiddleware):
-    """Reject cross-origin mutating requests via Origin/Referer header validation.
+    """Reject cross-site state-changing requests by fetch metadata, Origin and Referer.
 
-    For POST/PUT/PATCH/DELETE requests, checks the Origin header (or Referer
-    as fallback) against the Host header. Mismatches return 403 Forbidden.
+    For POST/PUT/PATCH/DELETE requests:
 
-    When neither Origin nor Referer is present, the request is allowed
-    because same-origin browser requests may omit both headers.
-    GET/HEAD/OPTIONS methods always pass through.
+    1. ``Sec-Fetch-Site: cross-site`` is refused with 403 whatever Origin or Referer say, and even
+       when both are absent. Browsers set this header and page script cannot. Any other value,
+       including an unknown one, falls through to step 2.
+    2. The Origin header (or Referer as fallback) must name the same host and port as the Host
+       header, compared after normalizing case and default ports (see ``_same_origin``).
+
+    A request carrying none of Sec-Fetch-Site, Origin and Referer is allowed: API-key, Basic and
+    curl clients send none of them. That is a known limitation, not proof of safety. Browsers send
+    Sec-Fetch-Site only to https and localhost origins, so on a plain-HTTP LAN deployment the
+    Origin check is the only browser defence. GET/HEAD/OPTIONS always pass through.
     """
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        """Check Origin/Referer on mutating requests, pass through otherwise."""
+        """Check fetch metadata and Origin/Referer on mutating requests, pass through otherwise."""
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            if request.headers.get("sec-fetch-site", "").strip().lower() == "cross-site":
+                return self._forbidden(request, "sec_fetch_site")
+
             origin = request.headers.get("origin")
             referer = request.headers.get("referer")
             host = request.headers.get("host", "")
 
             if origin:
-                if urlparse(origin).netloc != host:
-                    return Response("Forbidden", status_code=403)
-            elif referer and urlparse(referer).netloc != host:
-                return Response("Forbidden", status_code=403)
-            # Neither header present: allow (same-origin browser behavior)
+                if not _same_origin(origin, host):
+                    return self._forbidden(request, "origin")
+            elif referer and not _same_origin(referer, host):
+                return self._forbidden(request, "origin")
+            # No Origin or Referer: allowed, so header-less clients keep working
 
         return await call_next(request)
+
+    @staticmethod
+    def _forbidden(request: Request, rule: str) -> Response:
+        """Return the 403, with one rate-limited warning that carries only the rule and peer address."""
+        client_ip = request.client.host if request.client else "unknown"
+        if cross_site_warnings.should_log(client_ip):
+            logger.warning("cross_site_request_blocked rule={rule} client_ip={ip}", rule=rule, ip=client_ip)
+        return Response("Forbidden", status_code=403)
 
 
 class AuthMiddleware(BaseHTTPMiddleware):
