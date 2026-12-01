@@ -288,7 +288,7 @@ async def test_session_cookie_bypasses_the_basic_counter(monkeypatch):
         resp = await client.get("/counted", headers={**_wrong_user(), **_session_header()})
         assert resp.status_code == 200
         assert _entries() == 10
-        assert gate.started == 0
+        assert gate.started == 1  # only the first, cookie-less sign-in ran a password check
 
 
 async def test_correct_credential_while_limited_is_429_without_a_check(monkeypatch):

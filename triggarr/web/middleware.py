@@ -9,11 +9,13 @@ from urllib.parse import quote, urlparse
 
 from loguru import logger
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from triggarr.auth import COOKIE_MAX_AGE, sign_session, validate_session, verify_password_async
 from triggarr.models.config import AuthConfig
+from triggarr.web.disconnect import watch_client_disconnect
+from triggarr.web.rate_limit import basic_auth_limiter, basic_lockout_warnings
 from triggarr.web.security import is_secure_request
 
 # Paths that bypass authentication entirely.
@@ -23,6 +25,24 @@ from triggarr.web.security import is_secure_request
 # also exempt a hypothetical /resetXYZ route (M2 over-exposure). The reset exemption
 # uses an exact-or-/reset/ predicate in the dispatch method below (see _is_reset_path).
 EXEMPT_PREFIXES = ("/health", "/static", "/login", "/setup")
+
+
+# Largest request body buffered before the password is verified so a client disconnect can be observed.
+_BASIC_WATCH_MAX_BODY = 65536
+
+
+def _basic_body_is_bounded(request: Request) -> bool:
+    """True when the body is small and not chunked, so it may be read before the password check."""
+    if "transfer-encoding" in request.headers:
+        return False
+    length = request.headers.get("content-length")
+    if length is None:
+        return True
+    try:
+        value = int(length)
+    except ValueError:
+        return False
+    return 0 <= value <= _BASIC_WATCH_MAX_BODY
 
 
 def _has_control_chars(s: str) -> bool:
@@ -173,46 +193,84 @@ class AuthMiddleware(BaseHTTPMiddleware):
     async def _handle_basic_auth(
         request: Request, auth: AuthConfig, call_next: RequestResponseEndpoint
     ) -> Response:
-        """Decode Basic auth header, verify credentials, set session cookie on success."""
+        """Decode Basic auth header, verify credentials, set session cookie on success.
+
+        Each Basic attempt takes one unit of the failed-attempt allowance on arrival, before the
+        password check, so simultaneous guesses cannot all pass the check first (RLIM-02). Only a
+        verified success whose client is still there gives its own unit back.
+        """
         authorization = request.headers.get("authorization", "")
         client_ip = request.client.host if request.client else "unknown"
-        if authorization.startswith("Basic "):
+        challenge = Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="Triggarr"'})
+        if not authorization.startswith("Basic "):
+            return challenge
+
+        reservation, retry_after = basic_auth_limiter.reserve(client_ip)
+        if reservation is None:
+            if basic_lockout_warnings.should_log(client_ip):
+                logger.warning("basic_auth_locked_out client_ip={ip}", ip=client_ip)
+            return Response(
+                "Too many failed sign-in attempts",
+                status_code=429,
+                headers={"Retry-After": str(retry_after)},
+            )
+
+        try:
+            decoded = base64.b64decode(authorization[6:], validate=True).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            logger.warning(
+                "basic_auth_rejected reason={reason} client_ip={ip}",
+                reason="decode_failure",
+                ip=client_ip,
+            )
+            return challenge
+        username, _, password = decoded.partition(":")
+        if _has_control_chars(username) or _has_control_chars(password):
+            logger.warning(
+                "basic_auth_rejected reason={reason} client_ip={ip}",
+                reason="control_char",
+                ip=client_ip,
+            )
+            return challenge
+
+        # compare_digest raises TypeError for non-ASCII str arguments, so compare bytes (R9). A wrong
+        # username never reads the body or runs a password check, and keeps its unit (D-02).
+        if not secrets.compare_digest(username.encode(), auth.username.encode()):
+            return challenge
+
+        credentials_ok = False
+        client_gone = False
+        if _basic_body_is_bounded(request):
             try:
-                decoded = base64.b64decode(authorization[6:], validate=True).decode("utf-8")
-                username, _, password = decoded.partition(":")
-                if _has_control_chars(username) or _has_control_chars(password):
-                    logger.warning(
-                        "basic_auth_rejected reason={reason} client_ip={ip}",
-                        reason="control_char",
-                        ip=client_ip,
-                    )
-                    return Response(
-                        status_code=401,
-                        headers={"WWW-Authenticate": 'Basic realm="Triggarr"'},
-                    )
-                if secrets.compare_digest(username, auth.username) and await verify_password_async(
-                    password, auth.password_hash.get_secret_value()
-                ):
-                    response = await call_next(request)
-                    session_value = sign_session(
-                        username, auth.session_secret.get_secret_value()
-                    )
-                    response.set_cookie(
-                        "triggarr_session",
-                        session_value,
-                        max_age=COOKIE_MAX_AGE,
-                        httponly=True,
-                        samesite="lax",
-                        secure=is_secure_request(request),
-                    )
-                    return response
-            except (ValueError, UnicodeDecodeError):
-                logger.warning(
-                    "basic_auth_rejected reason={reason} client_ip={ip}",
-                    reason="decode_failure",
-                    ip=client_ip,
-                )
-        return Response(
-            status_code=401,
-            headers={"WWW-Authenticate": 'Basic realm="Triggarr"'},
+                await request.body()
+            except ClientDisconnect:
+                logger.info("Basic sign-in result not delivered: client disconnected; the attempt stays counted")
+                return Response(status_code=400)
+            # The body is now cached and replayed to the handler, so the only message receive() can
+            # still deliver is the disconnect.
+            async with watch_client_disconnect(request.receive) as watch:
+                credentials_ok = await verify_password_async(password, auth.password_hash.get_secret_value())
+                client_gone = watch.client_gone()
+        else:
+            # A large or chunked body is not buffered before the password is verified, so a disconnect
+            # cannot be observed here: the owner-accepted, documented exception (OD-4).
+            credentials_ok = await verify_password_async(password, auth.password_hash.get_secret_value())
+
+        if not credentials_ok:
+            return challenge
+        if client_gone:
+            logger.info("Basic sign-in result not delivered: client disconnected; the attempt stays counted")
+            return Response(status_code=400)
+
+        basic_auth_limiter.release(reservation)
+        response = await call_next(request)
+        session_value = sign_session(username, auth.session_secret.get_secret_value())
+        response.set_cookie(
+            "triggarr_session",
+            session_value,
+            max_age=COOKIE_MAX_AGE,
+            httponly=True,
+            samesite="lax",
+            secure=is_secure_request(request),
         )
+        return response
