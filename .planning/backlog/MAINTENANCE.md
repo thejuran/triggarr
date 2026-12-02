@@ -525,3 +525,14 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   Phase 94 review fix round on both the pre-phase template (081fb8ac) and HEAD. Candidate fix:
   validate instance names when the config file loads, or build those URLs so rendering cannot
   raise. Not scheduled.
+
+### Phase 94 fix-round-1 security advisory (94-REVIEW-FIX1.md SA-01; owner decision 2026-12-01: backlog)
+
+- **Phase 94 fix-round-1 SA-01: session-cookie and API-key requests are authorized once at
+  request start** (`triggarr/web/middleware.py` `AuthMiddleware.dispatch`, cookie and API-key
+  steps; handlers that wait on `search_lock`). A request that is already open when the password
+  is changed or the API key is rotated still completes, for example while it uploads a slow body
+  or queues on `search_lock`; new requests are refused right after the change. Basic requests
+  are covered separately (F001 re-check, CR-01 413 for chunked or >64 KiB bodies). Candidate
+  fix: re-check the credentials before state-changing handlers act. Not the same item as the
+  Phase 94 SA-01 above.
