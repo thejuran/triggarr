@@ -513,3 +513,15 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   current secret leak was found, but an exception message that contained credential material
   would be written unredacted. Candidate fix: an intercept handler that routes `uvicorn.error`
   through the redacting sink.
+
+### Phase 94 review: instance names containing '/' (owner decision 2026-12-01: backlog)
+
+- **Pre-existing: an instance name containing `/` makes the Settings page return 500.** Only a
+  hand-edited `triggarr.toml` can produce such a name (the add-instance form rejects it through
+  `validate_instance_name`); config load does not validate instance names. `settings.html` calls
+  `request.url_for('remove_instance', instance_name=...)` (since f3845455, 2026-03-11) and, since
+  Phase 94, `request.url_for('tag_autocomplete', ...)`; Starlette's path convertor raises
+  `AssertionError: May not contain path separators`, so GET /settings fails. Reproduced in the
+  Phase 94 review fix round on both the pre-phase template (081fb8ac) and HEAD. Candidate fix:
+  validate instance names when the config file loads, or build those URLs so rendering cannot
+  raise. Not scheduled.
