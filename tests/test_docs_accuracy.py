@@ -196,6 +196,14 @@ def test_security_states_username_timing_and_its_revisit_condition() -> None:
     assert "response timing can reveal whether a username is valid" in security
     assert "password being secret" in security
     assert "multi-user" in security
+    assert _paragraph_with(
+        SECURITY,
+        "response timing can reveal whether a username is valid",
+        "expect: 100-continue",
+        "100 continue",
+        "failed-attempt unit",
+        "same owner decision",
+    )
 
 
 def test_security_states_the_basic_limit_and_separate_counting() -> None:
