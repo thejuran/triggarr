@@ -655,7 +655,7 @@ def test_browser_boundary_runs_the_evidence_runner_exactly_once() -> None:
 
 
 def test_browser_boundary_job_cannot_weaken_or_leak_evidence() -> None:
-    """No smoke mode, no subset switch, no outside fallback record, no retry-to-green, no artifact upload."""
+    """No smoke mode, subset switch, outside fallback record or retry-to-green; only the junit result is uploaded."""
     job_text = repr(_browser_boundary_job())
     for forbidden in (
         "--smoke",
@@ -665,9 +665,32 @@ def test_browser_boundary_job_cannot_weaken_or_leak_evidence() -> None:
         "|| true",
     ):
         assert forbidden not in job_text, forbidden
-    assert not [
+    # IN-01: the junit result is the only file uploaded (T-94-25: never traces, screenshots or a directory).
+    uploads = [
         s for s in _browser_boundary_job()["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact")
     ]
+    assert len(uploads) == 1
+    assert uploads[0]["with"]["path"] == "browser-boundary.xml"
+
+
+def test_browser_boundary_uploads_its_junit_result_even_on_failure() -> None:
+    """IN-01: browser-boundary.xml is uploaded with if: always(), using the same pinned action as the other jobs."""
+    steps = _browser_boundary_job()["steps"]
+    uploads = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact")]
+    assert len(uploads) == 1
+    upload = uploads[0]
+    assert upload["if"] == "always()"
+    assert upload["with"]["path"] == "browser-boundary.xml"
+    pinned = {
+        str(s.get("uses"))
+        for job in _ci_workflow()["jobs"].values()
+        for s in job.get("steps", [])
+        if str(s.get("uses", "")).startswith("actions/upload-artifact")
+    }
+    assert pinned == {upload["uses"]}
+    assert re.fullmatch(r"actions/upload-artifact@[0-9a-f]{40}", upload["uses"])
+    runner_index = next(i for i, s in enumerate(steps) if "tests.browser_boundary.run_engines" in str(s.get("run", "")))
+    assert steps.index(upload) > runner_index
 
 
 def test_browser_e2e_install_step_was_not_widened() -> None:

@@ -116,6 +116,7 @@ STEP_IF_ALLOWLIST = frozenset(
     {
         ("test", "Upload test evidence", "always()"),
         ("browser-e2e", "Upload browser failure evidence", BROWSER_EVIDENCE_CONDITION),
+        ("browser-boundary", "Upload boundary evidence", "always()"),
     }
 )
 
@@ -589,6 +590,19 @@ def test_allowlisted_name_with_a_different_condition_is_rejected() -> None:
         "      - name: Upload test evidence\n        if: success()\n",
     )
     assert any("if: not on the reviewed allowlist: 'success()'" in p for p in ci_problems(mutated))
+
+
+def test_boundary_upload_with_a_different_condition_is_rejected() -> None:
+    """IN-01: the browser-boundary upload is allowlisted only with if: always()."""
+    mutated = _mutate(
+        CI_TEXT,
+        "      - name: Upload boundary evidence\n        if: always()\n",
+        "      - name: Upload boundary evidence\n        if: success()\n",
+    )
+    assert any(
+        'required job "browser-boundary"' in p and "if: not on the reviewed allowlist: 'success()'" in p
+        for p in ci_problems(mutated)
+    )
 
 
 # --- CR-01 (iteration 4): shell: and defaults: overrides ---------------------

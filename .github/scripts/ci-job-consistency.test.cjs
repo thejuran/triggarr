@@ -629,6 +629,20 @@ describe('ACCEPT-03 no-skip detector', () => {
     assert.ok(problems.some(p => p.includes('Upload test evidence')));
   });
 
+  test('changing the browser-boundary upload always() condition fails and names the step', () => {
+    const mutated = mutate(
+      ciText,
+      '      - name: Upload boundary evidence\n        if: always()\n',
+      '      - name: Upload boundary evidence\n        if: success()\n'
+    );
+    const problems = findSkipConditions({
+      workflowText: mutated,
+      aggregateJobId: 'ci-ready',
+      triggerContract: TRIGGER_CONTRACTS['ci.yml'],
+    });
+    assert.ok(problems.some(p => p.includes('required job "browser-boundary"') && p.includes('Upload boundary evidence')));
+  });
+
   // CR-02 regressions: `if:` written as the first key of a step sits on the
   // step-start line itself and must be captured like the 8-space form.
   const FIRST_KEY_IF_VARIANTS = [
@@ -892,11 +906,13 @@ describe('ACCEPT-03 no-skip detector', () => {
     assert.deepEqual(ciProblems(withNestedIf), []);
   });
 
-  test('STEP_IF_ALLOWLIST pins exactly the two currently reviewed entries', () => {
+  test('STEP_IF_ALLOWLIST pins exactly the three currently reviewed entries', () => {
     assert.deepEqual(new Set(Object.keys(STEP_IF_ALLOWLIST)), new Set([
       'test::Upload test evidence',
       'browser-e2e::Upload browser failure evidence',
+      'browser-boundary::Upload boundary evidence',
     ]));
+    assert.equal(STEP_IF_ALLOWLIST['browser-boundary::Upload boundary evidence'], 'always()');
   });
 
   // Review iteration 3 WR-01: the allowlist must pin the upload step, not

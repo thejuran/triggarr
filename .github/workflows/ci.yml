@@ -404,6 +404,15 @@ jobs:
       - name: Run the three-engine boundary evidence
         run: uv run --no-sync python -m tests.browser_boundary.run_engines --install-with-deps --junitxml browser-boundary.xml
 
+      - name: Upload boundary evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-boundary-results
+          path: browser-boundary.xml
+          if-no-files-found: warn
+          retention-days: 14
+
   # Policy: docs/os-scan-policy.md. Never replace with aquasecurity/trivy-action or
   # setup-trivy (compromised March 2026, CVE-2026-33634).
   os-scan:
