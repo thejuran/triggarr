@@ -1211,6 +1211,38 @@ def test_capacity_pressure_partly_used_record_outlasts_lighter_records():
     assert limiter.reserve("v")[0] is None
 
 
+def test_capacity_pressure_ranks_records_by_live_attempts_not_expired_ones(monkeypatch):
+    """Records mixing expired and live attempts are ranked by their live attempts only.
+
+    "a" and "b" each hold ten attempts but only one is still inside the window; "v" holds six live
+    attempts. A new address must push out a one-live-attempt record, and "v" keeps its six live
+    attempts, so it cannot get a fresh allowance.
+    """
+    from triggarr.web import rate_limit
+
+    now = [100.0]
+    monkeypatch.setattr(rate_limit.time, "monotonic", lambda: now[0])
+    limiter = _small()
+    for ip in ("a", "b"):
+        for _ in range(9):
+            assert limiter.reserve(ip)[0] is not None
+    now[0] = 300.0
+    for ip in ("a", "b"):
+        assert limiter.reserve(ip)[0] is not None
+    now[0] = 450.0
+    for _ in range(6):
+        assert limiter.reserve("v")[0] is not None
+
+    assert limiter.reserve("new")[0] is not None
+    assert "v" in limiter.failures
+    assert limiter.failures["v"] == [450.0] * 6
+    assert len(limiter.failures) == 3
+    assert "a" not in limiter.failures
+    for _ in range(4):
+        assert limiter.reserve("v")[0] is not None
+    assert limiter.reserve("v")[0] is None
+
+
 def test_capacity_pressure_residual_equally_exhausted_table_still_drops_one():
     """OD-5 residual: when every tracked record is equally exhausted one still gets dropped.
 
