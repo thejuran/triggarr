@@ -37,7 +37,8 @@ from tests.test_auth_hashing_async import (  # noqa: F401  (fixture re-used so t
     _wait_gate,
     _wait_until,
 )
-from tests.test_auth_routes import _TEST_PASSWORD, _configured_auth
+from tests.test_auth_routes import _TEST_PASSWORD, _TEST_PASSWORD_HASH, _configured_auth
+from triggarr.auth import generate_session_secret, hash_password
 from triggarr.web import routes
 from triggarr.web.disconnect import watch_client_disconnect as _real_watch
 
@@ -128,9 +129,12 @@ class _RawRequest:
         headers: dict[str, str] | None = None,
         chunks: list[tuple[bytes, bool]] | None = None,
         content_length: int | None = None,
+        hold_body: asyncio.Event | None = None,
     ) -> None:
         self._chunks = list(chunks) if chunks is not None else [(b"", False)]
         self._disconnect = asyncio.Event()
+        self._hold_body = hold_body
+        self.body_requested = asyncio.Event()
         self.delivered = 0
         self.messages: list[dict] = []
         raw_headers = [(b"host", b"test")]
@@ -156,6 +160,9 @@ class _RawRequest:
 
     async def _receive(self) -> dict:
         if self._chunks:
+            self.body_requested.set()
+            if self._hold_body is not None:
+                await self._hold_body.wait()
             body, more = self._chunks.pop(0)
             return {"type": "http.request", "body": body, "more_body": more}
         await self._disconnect.wait()
@@ -173,6 +180,15 @@ class _RawRequest:
         for message in self.messages:
             if message["type"] == "http.response.start":
                 return message["status"]
+        return None
+
+    @property
+    def challenge(self) -> str | None:
+        for message in self.messages:
+            if message["type"] == "http.response.start":
+                for name, value in message.get("headers", []):
+                    if name.lower() == b"www-authenticate":
+                        return value.decode()
         return None
 
     @property
@@ -515,6 +531,110 @@ async def test_disconnect_before_the_body_is_complete_keeps_the_unit(monkeypatch
         gate.release()
         if raw is not None:
             await raw.finish()
+
+
+# ---------------------------------------------------------------------------
+# Credentials replaced while a Basic request waits (F001)
+# ---------------------------------------------------------------------------
+
+_ROTATED_HASH = hash_password("rotated-pass-1")
+
+
+def _rotate_credentials(app: FastAPI, kind: str) -> None:
+    """Replace the settings object the way the password, reset and settings routes do."""
+    secret = generate_session_secret()
+    if kind == "password":
+        new_auth = _configured_auth(method="Basic", password_hash=_ROTATED_HASH, session_secret=secret)
+    elif kind == "username":
+        new_auth = _configured_auth(method="Basic", username="someone-else", session_secret=secret)
+    else:
+        new_auth = _configured_auth(method="Forms", password_hash=_TEST_PASSWORD_HASH, session_secret=secret)
+    app.state.settings = app.state.settings.model_copy(update={"auth": new_auth})
+
+
+def _assert_refused_without_refund(raw: _RawRequest, calls: _Calls) -> None:
+    assert calls.counted == 0, "protected handler ran after the credentials were replaced"
+    assert calls.echo == [], "protected handler ran after the credentials were replaced"
+    assert raw.status == 401
+    assert raw.challenge == _CHALLENGE
+    assert raw.has_session_cookie is False
+    assert _entries() == 1
+
+
+async def test_credentials_replaced_during_body_read_refuse_the_old_password():
+    """F001: real bcrypt; the one-byte body is held while the owner replaces the password."""
+    app, calls = _app()
+    hold = asyncio.Event()
+    raw = _RawRequest(
+        app,
+        method="POST",
+        path="/echo",
+        headers=_basic_header(),
+        chunks=[(b"x", False)],
+        content_length=1,
+        hold_body=hold,
+    )
+    try:
+        await asyncio.wait_for(raw.body_requested.wait(), timeout=15)
+        _rotate_credentials(app, "password")
+        hold.set()
+        await asyncio.wait_for(raw.task, timeout=15)
+        _assert_refused_without_refund(raw, calls)
+    finally:
+        hold.set()
+        raw.deliver_disconnect()
+        await raw.finish()
+
+
+@pytest.mark.parametrize("kind", ["password", "username", "method"])
+@pytest.mark.parametrize("body", ["none", "chunked"])
+async def test_credentials_replaced_during_password_check_refuse_the_old_password(monkeypatch, kind, body):
+    """F001: the credentials change while the request holds (or waits for) a password-check slot."""
+    app, calls = _app()
+    gate = _gate_checkpw(monkeypatch)
+    raw: _RawRequest | None = None
+    try:
+        if body == "none":
+            raw = _RawRequest(app, headers=_basic_header())
+        else:
+            raw = _RawRequest(
+                app,
+                method="POST",
+                path="/echo",
+                headers={**_basic_header(), "transfer-encoding": "chunked"},
+                chunks=[(b"abc", True), (b"def", False)],
+            )
+        await _wait_gate(lambda: gate.started == 1, gate)
+        _rotate_credentials(app, kind)
+        gate.release()
+        await asyncio.wait_for(raw.task, timeout=15)
+        _assert_refused_without_refund(raw, calls)
+    finally:
+        gate.release()
+        if raw is not None:
+            raw.deliver_disconnect()
+            await raw.finish()
+    _assert_loop_free(gate)
+
+
+async def test_unrelated_settings_save_during_the_wait_still_admits(monkeypatch):
+    """A settings save that keeps the same credentials must not refuse a correct password."""
+    app, calls = _app()
+    gate = _gate_checkpw(monkeypatch)
+    raw = _RawRequest(app, headers=_basic_header())
+    try:
+        await _wait_gate(lambda: gate.started == 1, gate)
+        app.state.settings = app.state.settings.model_copy()
+        gate.release()
+        await asyncio.wait_for(raw.task, timeout=15)
+        assert raw.status == 200
+        assert raw.has_session_cookie is True
+        assert calls.counted == 1
+        assert _entries() == 0
+    finally:
+        gate.release()
+        raw.deliver_disconnect()
+        await raw.finish()
 
 
 # ---------------------------------------------------------------------------
