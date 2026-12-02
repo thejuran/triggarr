@@ -28,9 +28,10 @@ class AttemptReservation(NamedTuple):
 class AttemptLimiter:
     """Sliding-window attempt counter with reserve-before-check semantics.
 
-    When the table of tracked addresses is full, records whose attempts have all
-    expired are dropped first and otherwise the least-loaded record goes (ties:
-    the oldest first attempt), so an address that used up its allowance is the
+    When the table of tracked addresses is full, expired attempts are pruned from
+    every record and records left empty are dropped first; otherwise the record
+    with the fewest live attempts goes (ties: the oldest live attempt), so an
+    address that used up its allowance is the
     last to be dropped. A table in which every address is equally exhausted
     still drops one; that residual is owner-accepted and documented (OD-5).
     """
@@ -68,11 +69,16 @@ class AttemptLimiter:
     def _append(self, ip: str, now: float) -> None:
         if ip not in self.failures:
             # A client that used up its allowance must not get it back because other addresses
-            # filled the table (R4c): drop expired records first, then the least-loaded one.
+            # filled the table (R4c): prune expired attempts from every record and drop records left
+            # empty, then the record with the fewest live attempts (ties: the oldest live attempt).
             if len(self.failures) >= self.max_tracked_ips:
                 window = self.window_seconds
-                for key in [k for k, v in self.failures.items() if not v or now - v[-1] >= window]:
-                    del self.failures[key]
+                for key, entries in list(self.failures.items()):
+                    live = [t for t in entries if now - t < window]
+                    if live:
+                        self.failures[key] = live
+                    else:
+                        del self.failures[key]
                 if len(self.failures) >= self.max_tracked_ips:
                     victim = min(self.failures, key=lambda k: (len(self.failures[k]), self.failures[k][0]))
                     del self.failures[victim]
