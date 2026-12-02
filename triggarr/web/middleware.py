@@ -37,12 +37,16 @@ def is_exempt_path(route_path: str) -> bool:
     return any(route_path == p or route_path.startswith(p + "/") for p in EXEMPT_PREFIXES)
 
 
-# Largest request body buffered before the password is verified so a client disconnect can be observed.
+# Largest request body a Basic request may carry. The whole body is buffered before the password is
+# verified, so a client disconnect can be observed and the credentials re-checked after the body is in.
 _BASIC_WATCH_MAX_BODY = 65536
 
 
 def _basic_body_is_bounded(request: Request) -> bool:
-    """True when the body is small and not chunked, so it may be read before the password check."""
+    """True when the body is absent, or small and not chunked, so it can be read before the password check.
+
+    A Basic request whose body fails this test is refused with 413 (CR-01).
+    """
     if "transfer-encoding" in request.headers:
         return False
     length = request.headers.get("content-length")
@@ -339,6 +343,14 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if not authorization.startswith("Basic "):
             return challenge
 
+        # CR-01 (owner decision 2026-12-01, supersedes the OD-4 pass-through for Basic): a chunked body,
+        # or one over the cap, could only be read by the handler after the credentials were re-checked,
+        # so a client could hold it open across a password change. Refuse it here, before the attempt
+        # limiter and the password check: the answer does not depend on the credentials, so it reveals
+        # nothing and costs no unit, runs no password check, refunds nothing and sets no cookie.
+        if not _basic_body_is_bounded(request):
+            return PlainTextResponse("Request body too large or chunked for Basic authentication", status_code=413)
+
         reservation, retry_after = basic_auth_limiter.reserve(client_ip)
         if reservation is None:
             if basic_lockout_warnings.should_log(client_ip):
@@ -372,23 +384,17 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if not secrets.compare_digest(username.encode(), auth.username.encode()):
             return challenge
 
-        credentials_ok = False
-        client_gone = False
-        if _basic_body_is_bounded(request):
-            try:
-                await request.body()
-            except ClientDisconnect:
-                logger.info("Basic sign-in result not delivered: client disconnected; the attempt stays counted")
-                return Response(status_code=400)
-            # The body is now cached and replayed to the handler, so the only message receive() can
-            # still deliver is the disconnect.
-            async with watch_client_disconnect(request.receive) as watch:
-                credentials_ok = await verify_password_async(password, auth.password_hash.get_secret_value())
-                client_gone = watch.client_gone()
-        else:
-            # A large or chunked body is not buffered before the password is verified, so a disconnect
-            # cannot be observed here: the owner-accepted, documented exception (OD-4).
+        # The body is bounded (checked above), so it is read in full before the password check.
+        try:
+            await request.body()
+        except ClientDisconnect:
+            logger.info("Basic sign-in result not delivered: client disconnected; the attempt stays counted")
+            return Response(status_code=400)
+        # The body is now cached and replayed to the handler, so the only message receive() can
+        # still deliver is the disconnect.
+        async with watch_client_disconnect(request.receive) as watch:
             credentials_ok = await verify_password_async(password, auth.password_hash.get_secret_value())
+            client_gone = watch.client_gone()
 
         if not credentials_ok:
             return challenge
