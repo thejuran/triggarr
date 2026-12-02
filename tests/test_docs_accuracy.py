@@ -244,3 +244,17 @@ def test_security_header_claim_follows_the_verdict_table() -> None:
         assert both_fixed, "SECURITY.md claims headers on every response but R6b or R6c is not fixed"
     if both_fixed:
         assert "every response" in security, "rows R6b and R6c are fixed, so the docs should say so"
+
+
+def test_security_lockout_warning_states_both_throttle_limits() -> None:
+    """IN-02: SECURITY.md states the per-address interval and the overall cap that WarningThrottle enforces."""
+    from triggarr.web.rate_limit import basic_lockout_warnings
+
+    assert basic_lockout_warnings.interval_seconds == 300.0
+    assert basic_lockout_warnings.max_per_interval == 20
+    assert _paragraph_with(
+        SECURITY,
+        "basic_auth_locked_out",
+        "at most once per address every five minutes",
+        "at most 20 of these warnings in any five minutes across all addresses",
+    )
