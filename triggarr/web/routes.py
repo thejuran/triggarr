@@ -271,7 +271,8 @@ def _safe_next_url(next_param: str | None, root_path: str = "") -> str:
         if next_param != root_path and not next_param.startswith(root_path + "/"):
             return fallback
         for value in (next_param, decoded, fully_decoded):
-            if ".." in value.split("?")[0].split("/"):
+            # Judge only the path: drop any query or fragment first, or "..#x" hides a ".." segment.
+            if ".." in re.split(r"[?#]", value, maxsplit=1)[0].split("/"):
                 return fallback
     return next_param
 
