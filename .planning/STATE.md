@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: executing
-stopped_at: "Phase 94 reviewed (BM, paired Codex and vibe-check through fix round 3) and verified (human_needed: CI evidence pending); phase PR being opened; merge held behind PR #72"
-last_updated: "2026-12-02T04:41:42.000Z"
-last_activity: 2026-12-02 -- Phase 94 review rounds closed (stopping rule), verification human_needed (browser-boundary and browser-e2e CI runs pending); opening the phase PR
+status: "Phase 94 executed — PR #75 open, in review (merge held behind #72; not merged or deployed)"
+stopped_at: "Phase 94 reviewed (BM, paired Codex and vibe-check through fix round 3); verification run, human_needed (first browser-boundary and browser-e2e CI runs on PR #75); PR #75 open, in review; merge held behind PR #72"
+last_updated: "2026-12-02T20:55:21.000Z"
+last_activity: 2026-12-02 -- Phase 94 PR #75 opened (in review); verification human_needed pending its first browser-boundary and browser-e2e CI runs
 progress:
   total_phases: 3
   completed_phases: 0
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 94 (auth-boundary-review-reproduce-then-fix) — IN REVIEW
+Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTED, IN REVIEW
 Plan: 12 of 12 executed (94-01 to 94-12)
-Status: Plans executed; review rounds closed under the owner stopping rule; verification human_needed (first browser-boundary and browser-e2e CI runs on the PR); owner acceptance pending; merge held behind PR #72 (Phase 93 D-01..D-03)
-Last activity: 2026-12-02 -- Review fix rounds 1-3 and verification; phase PR being opened
+Status: Plans executed; review rounds closed under the owner stopping rule; verification human_needed (first browser-boundary and browser-e2e CI runs on the PR); PR #75 open, in review; owner acceptance pending; merge held behind PR #72 (Phase 93 D-01..D-03)
+Last activity: 2026-12-02 -- Review fix rounds 1-3, verification, PR #75 opened
 
 ### v2.15 milestone shape
 

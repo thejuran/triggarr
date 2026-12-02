@@ -23,7 +23,7 @@ human_verification:
     why_human: "BNDRY-02's acceptance says 'existing browser end-to-end tests pass'. That suite needs the built image (TRIGGARR_E2E_IMAGE) and runs only in CI; it has not run on this branch."
   - test: "Decide what to do with a finding made during this verification: a request with a non-ASCII `X-Api-Key` header value gets a 500 instead of a normal 401/redirect (Forms and Basic modes)."
     expected: "Owner chooses fix now or backlog. It fails closed (no access is granted), the 500 body is the generic message and carries the security headers. It existed before this phase and is the same kind of defect as R9 (non-ASCII username), which this phase fixed for usernames only."
-    why_human: "Scope decision. The phase's review items do not name the API-key header, so it is not a failed must-have, and it is not recorded in the backlog."
+    why_human: "Scope decision. The phase's review items do not name the API-key header, so it is not a failed must-have, and it is not recorded in the backlog. [Resolved after verification, 2026-12-01: the owner backlogged it; see 94-HUMAN-UAT.md item 3 and .planning/backlog/MAINTENANCE.md.]"
   - test: "Optional: re-run the fail-before evidence on the unfixed tree (`2e70ea54`): the nine boundary test files with `--runxfail`."
     expected: "`45 failed, 154 passed`, as recorded in 94-VERDICTS.md."
     why_human: "The verifier's attempt to extract that commit into the scratchpad and run it was blocked by the holdout guard hook ('reaches the sealed holdout folder'), and was not retried another way. Fail-before is confirmed here from the committed history and by reading the unfixed code, not by re-execution."
@@ -70,8 +70,8 @@ All twelve plans' must-have truths were checked against the code. They hold, wit
 
 | Plan truth | Current state | Basis |
 | --- | --- | --- |
-| 94-06 / 94-12: a chunked or over-64-KiB Basic body is passed through without a disconnect check (OD-4 exception) | Superseded. Such Basic requests are refused with 413 before the limiter and the password check, cost no unit and set no cookie (probe: 413 for 70,000 bytes and for a chunked body, limiter table empty) | Review round 1, CR-01, owner decision 2026-12-01 |
-| 94-06: eviction drops the least-loaded record | Now prunes expired attempts from every record first, then ranks by live attempts | Fix round 2 (`604d19b7`); the plan text is kept as the historical record |
+| 94-06 / 94-12: a chunked or over-64-KiB Basic body is passed through without a disconnect check (OD-4 exception) | Superseded. Such Basic requests are refused with 413 before the limiter and the password check, cost no unit and set no cookie (probe: 413 for 70,000 bytes and for a chunked body, limiter table empty) | CR-01, found in the fix-round-1 review (94-REVIEW-FIX1.md), fixed in fix round 2 (`138c8717`); owner decision 2026-12-01 |
+| 94-06: eviction drops the least-loaded record | Now prunes expired attempts from every record first, then ranks by live attempts | Fix round 3 (`604d19b7`, reviewed in 94-REVIEW-FIX3.md); the plan text is kept as the historical record |
 | 94-08: scheme not compared | In place and documented | OD-1, an owner-approved deviation from BNDRY-03's "scheme, host and port" wording |
 | 94-04: `browser-e2e` job unchanged, `browser-boundary` required | `browser-boundary` is in `ci-ready` needs, the Python required set and `REQUIRED_JOBS` in `release-policy.cjs`; the `browser-e2e` job text is not in the phase diff | OD-3 |
 
@@ -158,9 +158,9 @@ No `TBD`, `FIXME`, `XXX`, `TODO`, `HACK` or placeholder markers in the files thi
 
 | File | Line | Pattern | Severity | Impact |
 | --- | --- | --- | --- | --- |
-| `triggarr/web/middleware.py` | step 5 of `AuthMiddleware.dispatch` | `secrets.compare_digest(api_key, stored_key)` on `str` raises `TypeError` for a non-ASCII header value | Warning | Any unauthenticated client can get a 500 by sending a non-ASCII `X-Api-Key`. No access is granted. Existed before the phase; same class as R9. Not in the backlog. Owner decision requested. |
-| `94-VERDICTS.md` | "State at phase end" | States commit `c2b8ceb1` and `4625 passed`; the current head gives `4658 passed` | Info | Stale record after the review rounds |
-| `94-VERDICTS.md` | note (g), row R8 | Calls the 413 change "review fix round 2"; `94-OWNER-DECISIONS.md` records CR-01 under fix round 1 | Info | Wording mismatch between two planning files |
+| `triggarr/web/middleware.py` | step 5 of `AuthMiddleware.dispatch` | `secrets.compare_digest(api_key, stored_key)` on `str` raises `TypeError` for a non-ASCII header value | Warning | Any unauthenticated client can get a 500 by sending a non-ASCII `X-Api-Key`. No access is granted. Existed before the phase; same class as R9. [Resolved after verification: owner backlogged it 2026-12-01.] |
+| `94-VERDICTS.md` | "State at phase end" | States commit `c2b8ceb1` and `4625 passed`; the current head gives `4658 passed` | Info | Stale record after the review rounds [Resolved after verification in `c3f7f476`.] |
+| `94-VERDICTS.md` | note (g), row R8 | Calls the 413 change "review fix round 2"; `94-OWNER-DECISIONS.md` records CR-01 under fix round 1 | Info | Wording mismatch between two planning files [Resolved after verification: round numbers now follow the fix-batch naming below.] |
 | `triggarr/web/middleware.py` | `_handle_basic_auth` | In Basic mode a cross-site request still runs a password check and gets a cookie before the 403 | Info | Already backlogged by the owner (Phase 94 SA-01) |
 
 ### Human Verification Required
@@ -178,3 +178,12 @@ No must-have failed, so there are no gaps to plan. What stands between this stat
 
 _Verified: 2026-12-02T04:30:00Z_
 _Verifier: Claude (bm-verifier)_
+
+## Post-verification resolutions (2026-12-02)
+
+This report is a snapshot of head `61968a2d`. After it was written:
+
+- The non-ASCII `X-Api-Key` 500 was backlogged by owner decision (2026-12-01): 94-HUMAN-UAT.md item 3, `.planning/backlog/MAINTENANCE.md`, 94-OWNER-DECISIONS.md.
+- The 94-VERDICTS.md "State at phase end" section was refreshed (`c3f7f476`).
+- Round naming used in all phase records: **fix round N** is the Nth batch of review fixes, reviewed in `94-REVIEW-FIX<N>.md`. Fix round 1 = `c3d617ed`..`ec2c0290` (F001, WR-02, IN-01, IN-02); fix round 2 = `5961e3b7`, `945f9708`..`8afa57eb` (encoded-fragment redirect, CR-01 413, IN-01, IN-02); fix round 3 = `83abdbcb`..`5b6ff41d` (eviction ranking). A finding "from the fix-round-N review" is fixed in round N+1.
+- The phase PR is #75 (head `aa47940f`), opened after this report.

@@ -139,7 +139,7 @@ SCHEME_COMPARISON: agnostic
 
 ## State at phase end
 
-Commit: 604d19b7 (last change to code under `triggarr/`, review fix round 3; later commits change only documentation, planning files and one docs test). Plan execution ended at c2b8ceb1; the review rounds after it are recorded in 94-REVIEW-FIX1.md, 94-REVIEW-FIX2.md, 94-REVIEW-FIX3.md and 94-OWNER-DECISIONS.md.
+Commit: 604d19b7 (last change to code under `triggarr/`, review fix round 3; later commits change only documentation, planning files and one docs test). Plan execution ended at 3f13f3f3 (last code and documentation change c2b8ceb1; verdict-table commit cb52b373); the review rounds after it are recorded in 94-REVIEW-FIX1.md, 94-REVIEW-FIX2.md, 94-REVIEW-FIX3.md and 94-OWNER-DECISIONS.md.
 
 - Full suite (`uv run pytest tests/ -x -q`) at the verification head: 4658 passed, 1 skipped (94-VERIFICATION.md).
 - `uv run ruff check triggarr/ tests/`: All checks passed!
