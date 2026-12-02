@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
 status: executing
-stopped_at: "Executed 94-12-PLAN.md (documentation and verdict resolutions); all 12 Phase 94 plans executed; phase review, verification and acceptance still to run"
-last_updated: "2026-12-02T03:00:00.000Z"
-last_activity: 2026-12-02 -- Executed 94-12 (documentation, verdict table resolutions); all 12 plans executed, phase not yet reviewed
+stopped_at: "Phase 94 reviewed (BM, paired Codex and vibe-check through fix round 3) and verified (human_needed: CI evidence pending); phase PR being opened; merge held behind PR #72"
+last_updated: "2026-12-02T04:41:42.000Z"
+last_activity: 2026-12-02 -- Phase 94 review rounds closed (stopping rule), verification human_needed (browser-boundary and browser-e2e CI runs pending); opening the phase PR
 progress:
   total_phases: 3
   completed_phases: 0
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTING
+Phase: 94 (auth-boundary-review-reproduce-then-fix) — IN REVIEW
 Plan: 12 of 12 executed (94-01 to 94-12)
-Status: All plans executed; phase review (BM, paired Codex, high-risk vibe-check), verification and owner acceptance still to run
-Last activity: 2026-12-02 -- Executed 94-12 (documentation, verdict table resolutions)
+Status: Plans executed; review rounds closed under the owner stopping rule; verification human_needed (first browser-boundary and browser-e2e CI runs on the PR); owner acceptance pending; merge held behind PR #72 (Phase 93 D-01..D-03)
+Last activity: 2026-12-02 -- Review fix rounds 1-3 and verification; phase PR being opened
 
 ### v2.15 milestone shape
 
