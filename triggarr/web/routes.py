@@ -270,9 +270,13 @@ def _safe_next_url(next_param: str | None, root_path: str = "") -> str:
     if root_path:
         if next_param != root_path and not next_param.startswith(root_path + "/"):
             return fallback
-        for value in (next_param, decoded, fully_decoded):
-            # Judge only the path: drop any query or fragment first, or "..#x" hides a ".." segment.
-            if ".." in re.split(r"[?#]", value, maxsplit=1)[0].split("/"):
+        # Judge only the path: split off the query/fragment at the RAW '?'/'#' only -- an encoded
+        # %23/%3F is still a path character in the real URL, so splitting a decoded value there
+        # would hide the ".." segments after it. In the decoded forms, '?' and '#' also end a
+        # segment, so "..#x" and "..?x" are still treated as a ".." segment.
+        path = re.split(r"[?#]", next_param, maxsplit=1)[0]
+        for value in (path, unquote(path), unquote(unquote(path))):
+            if ".." in re.split(r"[/?#]", value):
                 return fallback
     return next_param
 
