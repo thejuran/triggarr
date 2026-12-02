@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
 status: "Phase 94 executed — PR #75 open, in review (merge held behind #72; not merged or deployed)"
-stopped_at: "Phase 94 reviewed (BM, paired Codex and vibe-check through fix round 3); verification run, human_needed (first browser-boundary and browser-e2e CI runs on PR #75); PR #75 open, in review; merge held behind PR #72"
-last_updated: "2026-12-02T20:55:21.000Z"
-last_activity: 2026-12-02 -- Phase 94 PR #75 opened (in review); verification human_needed pending its first browser-boundary and browser-e2e CI runs
+stopped_at: "Phase 94 PR #75 head 5da2afc0: CI green (incl. browser-boundary, browser-e2e), BM/Codex/vibe-check checkpoint posted; owner acceptance pending; merge held behind PR #72"
+last_updated: "2026-12-02T22:20:00.000Z"
+last_activity: 2026-12-02 -- PR #75 head 5da2afc0 checkpoint record posted; CI green; owner acceptance pending (merge held behind #72)
 progress:
   total_phases: 3
   completed_phases: 0

@@ -573,3 +573,15 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   500 page with the security headers. Same class as R9 (non-ASCII username), which Phase 94 fixed
   for usernames only. Found by the Phase 94 verifier. Candidate fix: compare the API key as UTF-8
   bytes, plus a regression test. Not scheduled.
+
+### Phase 94 final-head review leftovers (94-REVIEW-FIX4.md, vibe-check pass 6; Info, stopping rule)
+
+- **94-REVIEW-FIX4 IN-01: the production parser (httptools) no longer gets an end-to-end test
+  with an `X-Forwarded-For` header over 16 KiB** (`tests/test_boundary_proxy.py`
+  `test_hostile_header_does_not_change_response`, shrunk to 900 entries for h11 in `5da2afc0`).
+  Candidate fix: parametrize the size per parser (900 for h11, 3000 for httptools). Not scheduled.
+- **94-REVIEW-FIX4 IN-02 (pre-existing): that test compares only status and body**; it does not
+  capture logs to show the detection ran, nor compare non-date headers. Not scheduled.
+- **vibe-check pass 6: the fix-round commit lists in 94-VERIFICATION.md's post-verification note
+  are not exhaustive** (round 1 omits `90eac15b` and `a63fcab3`; round 2 omits `22e9f0ca`). Wording
+  only; the review reports name their exact ranges. Not scheduled.

@@ -1,0 +1,241 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "5da2afc04a582257ed4d115259c83e07c9d83888",
+  "inspected_base_sha": "f94a3aa8457f99222d9029532b9629d85e33ef4b",
+  "pr_url": "https://github.com/thejuran/triggarr/pull/75",
+  "scope": "Full requested merge-base-to-head diff, including tests, relevant surrounding code, and all 17 changed Phase 93/94 PLAN.md files.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. Harness evidence for the exact head reports 4658 passed and 1 skipped. Independently executed CI policy tests: 88 passed. No files changed.",
+  "coverage": [
+    "Bounded asynchronous bcrypt execution: slot ownership, cancellation, queued aborts, detached failures, and event-loop responsiveness.",
+    "Login, Basic authentication, setup, password change, and reset callers; concurrency, stale credentials, session rotation, disconnects, and request-body replay.",
+    "Attempt reservation, refunds, expiration, eviction, lockout responses, and warning throttles.",
+    "Cross-site checks across authentication modes, normalized origins, proxy trust boundaries, cookie flags, and security headers.",
+    "Exact exempt-path matching, deployment subpaths, redirect containment, and template URLs.",
+    "All changed regression tests, real-server infrastructure, browser tests, engine runner, and evidence validation.",
+    "CI mandatory jobs, no-skip policy, evidence-upload exception, and release requirements.",
+    "README, SECURITY.md, dependency declarations and lockfile changes, and empty planning-placeholder deletions.",
+    "All changed Phase 93 plans 01–05 and Phase 94 plans 01–12, including executor gates, owner decisions, escalation rules, and publication constraints."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    "Planning markdown other than the explicitly included *-PLAN.md files.",
+    "Files outside the working copy."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Identify the inspected checkout before review."
+    },
+    {
+      "command": "git cat-file -e f94a3aa8457f99222d9029532b9629d85e33ef4b",
+      "exit_code": 0,
+      "purpose": "Confirm the requested base exists."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..5da2afc04a582257ed4d115259c83e07c9d83888 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inspect the requested diff; truncated portions were subsequently read separately."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..5da2afc04a582257ed4d115259c83e07c9d83888 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect the plan diff; plans were subsequently read individually."
+    },
+    {
+      "command": "git diff --stat f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory the in-scope changes."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt; git diff --name-only f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Read harness evidence and enumerate changed plans."
+    },
+    {
+      "command": "git diff f94a3aa..HEAD -- triggarr/auth.py triggarr/web/disconnect.py triggarr/web/rate_limit.py triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Review hashing, disconnect, limiter, and route changes."
+    },
+    {
+      "command": "git diff f94a3aa..HEAD -- triggarr/web/middleware.py triggarr/__main__.py triggarr/templates pyproject.toml uv.lock; sed -n '1840,2000p' triggarr/web/routes.py; sed -n '2200,2295p' triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Review middleware, wiring, templates, dependencies, and surrounding routes."
+    },
+    {
+      "command": "sed -n '270,345p' triggarr/web/middleware.py; cat tests/browser_boundary/run_engines.py tests/browser_boundary/engines.py tests/browser_boundary/conftest.py tests/browser_boundary/test_browser_boundary.py tests/realserver.py",
+      "exit_code": 0,
+      "purpose": "Complete middleware inspection and review browser/server infrastructure."
+    },
+    {
+      "command": "git diff f94a3aa..HEAD -- README.md SECURITY.md tests/conftest.py tests/test_ci_gate.py tests/test_docs_accuracy.py tests/test_github_workflows.py tests/test_required_jobs_no_skip.py tests/test_root_path.py tests/browser_boundary/__init__.py",
+      "exit_code": 0,
+      "purpose": "Review documentation, test collection, and policy assertions."
+    },
+    {
+      "command": "ls -ld .venv .venv/bin/python; git diff --numstat f94a3aa..HEAD -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Check local runtime availability and plan sizes."
+    },
+    {
+      "command": "cat tests/test_boundary_basic.py tests/test_boundary_cookies.py tests/test_boundary_eviction.py tests/test_boundary_headers.py tests/test_boundary_login.py tests/test_boundary_origin.py",
+      "exit_code": 0,
+      "purpose": "Review authentication and browser-boundary regression assertions."
+    },
+    {
+      "command": "cat tests/test_boundary_paths.py tests/test_boundary_proxy.py tests/test_boundary_sec_fetch.py",
+      "exit_code": 0,
+      "purpose": "Review path, proxy, and cross-site regression assertions."
+    },
+    {
+      "command": "cat tests/test_boundary_realserver.py tests/test_boundary_verdicts.py tests/test_browser_boundary_runner.py",
+      "exit_code": 0,
+      "purpose": "Review real-server tests and evidence-policy tests."
+    },
+    {
+      "command": "sed -n '485,620p' tests/test_boundary_realserver.py; sed -n '1,520p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Complete real-server inspection and begin async hashing tests."
+    },
+    {
+      "command": "sed -n '520,1050p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Review async hashing concurrency and request-path tests."
+    },
+    {
+      "command": "sed -n '1051,1600p' tests/test_auth_hashing_async.py; sed -n '450,485p' tests/test_boundary_realserver.py",
+      "exit_code": 0,
+      "purpose": "Complete async hashing tests and recover truncated real-server content."
+    },
+    {
+      "command": "sed -n '1,630p' tests/test_basic_rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Review Basic rate-limit tests."
+    },
+    {
+      "command": "sed -n '631,1300p' tests/test_basic_rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Complete Basic body, disconnect, and stale-state tests."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md .planning/phases/93-password-hashing-off-the-event-loop/93-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 93 hashing and limiter plans."
+    },
+    {
+      "command": "sed -n '190,283p' .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md; sed -n '1,80p' .planning/phases/93-password-hashing-off-the-event-loop/93-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Recover truncated plan content."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Phase 93 regression-test plan."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md .planning/phases/93-password-hashing-off-the-event-loop/93-05-PLAN.md; sed -n '155,175p' .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review route integration and final verification plans."
+    },
+    {
+      "command": "sed -n '175,320p' .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md; sed -n '1,100p' .planning/phases/93-password-hashing-off-the-event-loop/93-05-PLAN.md; sed -n '139,153p' .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Recover truncated Phase 93 plan content."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review real-server characterization plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review boundary characterization plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review authentication and cross-site test plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review browser evidence and CI plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review verdict and owner-decision gates."
+    },
+    {
+      "command": "sed -n '1,180p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Basic limiter implementation plan."
+    },
+    {
+      "command": "sed -n '181,390p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Complete Basic limiter and disconnect plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review queued-login abort plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-08-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review cross-site enforcement and origin normalization plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-09-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review exempt-path and subpath plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-10-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review security-header and proxy-warning plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-11-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review owner escalation and acceptance instructions."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-12-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review documentation and final evidence gates."
+    },
+    {
+      "command": "sed -n '155,175p' .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md; sed -n '75,100p' .planning/phases/93-password-hashing-off-the-event-loop/93-02-PLAN.md; sed -n '155,195p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-04-PLAN.md; git diff f94a3aa..HEAD -- .github",
+      "exit_code": 0,
+      "purpose": "Finish truncated plan sections and inspect complete CI/release-policy diff."
+    },
+    {
+      "command": "sed -n '2290,2500p' triggarr/web/routes.py; cat triggarr/web/security.py; git status --short; git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Trace surrounding configuration/reset paths and confirm unchanged checkout."
+    },
+    {
+      "command": "node --test .github/scripts/ci-job-consistency.test.cjs",
+      "exit_code": 0,
+      "purpose": "Independently verify CI policy consistency and negative controls: 88 passed."
+    },
+    {
+      "command": "sed -n '2560,2750p' triggarr/web/routes.py; sed -n '1,250p' triggarr/auth.py; sed -n '1,200p' triggarr/web/disconnect.py",
+      "exit_code": 0,
+      "purpose": "Finish reset caller tracing and cancellation/slot-lifetime inspection."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Pytest was not independently rerun under the read-only sandbox and working-copy-only restriction. The harness evidence identifies the exact inspected head and reports 4658 passed, 1 skipped, and 43 warnings.",
+    "The default pytest evidence excludes browser suites. Browser execution and live GitHub CI results were not independently verified.",
+    "No deployment or reverse-proxy compatibility environment was exercised; those paths were assessed through source and regression-test inspection."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

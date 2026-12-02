@@ -145,9 +145,9 @@ Commit: 604d19b7 (last change to code under `triggarr/`, review fix round 3; lat
 - `uv run ruff check triggarr/ tests/`: All checks passed!
 - Local three-engine run at the verification head (`uv run python -m tests.browser_boundary.run_engines`): 21 passed (chromium 7, firefox 7, webkit 7).
 
-Not yet observed (only CI or Phase 95 can give these):
+Evidence only CI or Phase 95 can give (status as of PR #75 head `5da2afc0`):
 
-- The `browser-e2e` CI job on the phase PR (BNDRY-02 "existing browser end-to-end tests pass"): not yet run on GitHub.
-- The `browser-boundary` CI job on the phase PR: not yet run on GitHub. `ENGINES_WITHOUT_CI_EVIDENCE` is empty today. If an engine cannot run in CI on the phase PR, it is recorded there with its Phase 95 check and rows R1, R5 and R6a go to `needs deployment evidence` (D-06).
+- The `browser-e2e` CI job on the phase PR (BNDRY-02 "existing browser end-to-end tests pass"): observed — passed in CI run 46968974892 on PR #75 head `5da2afc0`.
+- The `browser-boundary` CI job on the phase PR: observed — passed with Chromium, Firefox and WebKit in CI runs 46811740892 (`aa47940f`) and 46968974892 (`5da2afc0`); `ENGINES_WITHOUT_CI_EVIDENCE` stays empty, so R1, R5 and R6a stay `ruled out`.
 - COMPAT-03 (sub-path deployment; nginx with and without Host rewriting) confirms R3, R7 and R11 behind a real proxy: Phase 95, not yet observed.
 - COMPAT-01 (browser flows on the built image) is only needed if the D-06 fallback applies: Phase 95, not yet observed.
