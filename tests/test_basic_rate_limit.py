@@ -20,6 +20,7 @@ import httpx
 import pytest
 from fastapi import FastAPI, Request
 from loguru import logger
+from pydantic import SecretStr
 
 import triggarr.auth as auth_mod
 import triggarr.web.middleware as middleware_mod
@@ -29,6 +30,9 @@ from tests.test_auth_hashing_async import (  # noqa: F401  (fixture re-used so t
     _assert_loop_free,
     _basic_app,
     _basic_header,
+    _change_form,
+    _client,
+    _config_file,
     _gate_checkpw,
     _reset_request_path_state,
     _scenario,
@@ -37,7 +41,7 @@ from tests.test_auth_hashing_async import (  # noqa: F401  (fixture re-used so t
     _wait_gate,
     _wait_until,
 )
-from tests.test_auth_routes import _TEST_PASSWORD, _TEST_PASSWORD_HASH, _configured_auth
+from tests.test_auth_routes import _TEST_PASSWORD, _TEST_PASSWORD_HASH, _configured_auth, _make_route_app
 from triggarr.auth import generate_session_secret, hash_password
 from triggarr.web import routes
 from triggarr.web.disconnect import watch_client_disconnect as _real_watch
@@ -640,6 +644,58 @@ async def test_unrelated_settings_save_during_the_wait_still_admits(monkeypatch)
         gate.release()
         raw.deliver_disconnect()
         await raw.finish()
+
+
+# ---------------------------------------------------------------------------
+# Session cookie after a handler that changes the credentials (IN-01)
+# ---------------------------------------------------------------------------
+
+
+def _session_cookies(resp: httpx.Response) -> list[str]:
+    values = []
+    for header in resp.headers.get_list("set-cookie"):
+        name, _, rest = header.partition("=")
+        if name.strip() == "triggarr_session":
+            values.append(rest.split(";", 1)[0])
+    return values
+
+
+async def test_basic_password_change_keeps_the_handlers_fresh_cookie(tmp_path):
+    """IN-01: a Basic client that changes its own password must get a cookie signed with the new secret."""
+    app = _make_route_app(_configured_auth(method="Basic"), _config_file(tmp_path))
+    old_secret = app.state.settings.auth.session_secret.get_secret_value()
+    async with _client(app) as client:
+        resp = await client.post(
+            "/settings/password", data=_change_form(_TEST_PASSWORD, "newpass456"), headers=_basic_header()
+        )
+    assert resp.status_code == 200
+    assert "Password updated" in resp.text
+    new_secret = app.state.settings.auth.session_secret.get_secret_value()
+    assert new_secret != old_secret
+    cookies = _session_cookies(resp)
+    assert len(cookies) == 1, "the middleware added a second session cookie on top of the handler's"
+    assert auth_mod.validate_session(cookies[0], new_secret) == "admin"
+    assert auth_mod.validate_session(cookies[0], old_secret) is None
+    assert _entries() == 0
+
+
+async def test_basic_cookie_is_not_signed_with_a_secret_rotated_by_the_handler():
+    """IN-01: a handler that rotates only the session secret (and sets no cookie) gets no stale cookie."""
+    app, _calls = _app()
+
+    @app.get("/rotate-secret")
+    async def rotate_secret() -> dict[str, bool]:
+        current = app.state.settings.auth
+        rotated = current.model_copy(update={"session_secret": SecretStr(generate_session_secret())})
+        app.state.settings = app.state.settings.model_copy(update={"auth": rotated})
+        return {"ok": True}
+
+    async with _client(app) as client:
+        resp = await client.get("/rotate-secret", headers=_basic_header())
+    assert resp.status_code == 200
+    latest = app.state.settings.auth.session_secret.get_secret_value()
+    for value in _session_cookies(resp):
+        assert auth_mod.validate_session(value, latest) == "admin", "cookie signed with a stale session secret"
 
 
 # ---------------------------------------------------------------------------
