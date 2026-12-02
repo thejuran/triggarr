@@ -241,7 +241,7 @@ Triggarr includes application authentication by default. A fresh config starts i
 Configured in `[auth]` as `method`:
 
 - `Forms` (default) — browser login page, bcrypt password hash, signed 30-day session cookie, logout, password change, and login rate limiting. Changing your password rotates the session secret, which signs you out of every other browser/device while keeping the current session active.
-- `Basic` — HTTP Basic credentials are accepted and can establish the same signed session cookie.
+- `Basic` — HTTP Basic credentials are accepted and can establish the same signed session cookie. A Basic request may carry a body of at most 64 KiB and must not be chunked; a larger or chunked body gets 413 (use the returned session cookie or the API key for large uploads; see [SECURITY.md](SECURITY.md)).
 - `External` — Triggarr bypasses local authentication because an upstream reverse proxy or SSO layer has already authenticated and authorized the user; enable it only after direct access to port 8484 is blocked and the proxy is the sole path to Triggarr. Upstream authentication and authorization must both be enforced by the proxy — do not enable External mode unless direct access to port 8484 is also blocked.
 - `Disabled` — all routes are accessible without Triggarr auth and a warning is logged periodically. Prefer `External` for reverse-proxy deployments.
 

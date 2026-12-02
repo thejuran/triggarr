@@ -209,8 +209,16 @@ def test_security_describes_the_reset_confirmation_limit_as_separate() -> None:
 
 
 def test_security_states_the_basic_disconnect_exception() -> None:
-    """Owner decision OD-4: no disconnect check for a chunked body or a body over 64 KiB."""
-    assert _paragraph_with(SECURITY, "64 kib", "chunked", "accepted exception")
+    """CR-01 (2026-12-01) supersedes OD-4 for Basic: a chunked body or a body over 64 KiB is refused with 413."""
+    assert _paragraph_with(SECURITY, "64 kib", "chunked", "413", "not counted", "od-4")
+    assert not _paragraph_with(SECURITY, "64 kib", "chunked", "accepted exception", "not checked")
+
+
+def test_readme_states_the_basic_body_limit() -> None:
+    """CR-01: README tells Basic users about the 64 KiB / chunked refusal."""
+    readme = _normalized(_read(README))
+    assert "64 kib" in readme
+    assert "chunked body gets 413" in readme
 
 
 def test_security_states_the_limiter_table_residual() -> None:

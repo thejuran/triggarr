@@ -267,7 +267,9 @@ def test_basic_disconnect_exception_is_recorded_and_documented_as_the_owner_deci
         return
     if rows["R8"]["resolution"].startswith("fixed"):
         assert "OD-4" in rows["R8"]["resolution"]
-        assert any("64 kib" in b and "chunked" in b and "accepted exception" in b for b in security)
+        # CR-01 (owner decision 2026-12-01) supersedes the OD-4 pass-through for Basic: SECURITY.md states
+        # that a chunked or over-64 KiB Basic body is refused with 413 and names OD-4 as replaced.
+        assert any("64 kib" in b and "chunked" in b and "413" in b and "od-4" in b for b in security)
 
 
 def test_verdict_file_has_the_phase_end_sections():
