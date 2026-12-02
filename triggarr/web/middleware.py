@@ -55,6 +55,18 @@ def _basic_body_is_bounded(request: Request) -> bool:
     return 0 <= value <= _BASIC_WATCH_MAX_BODY
 
 
+def _same_basic_credentials(verified: AuthConfig, current: AuthConfig) -> bool:
+    """True when the live config still uses Basic with the username and password hash that were verified."""
+    if current.method != "Basic":
+        return False
+    if not secrets.compare_digest(verified.username.encode(), current.username.encode()):
+        return False
+    return secrets.compare_digest(
+        verified.password_hash.get_secret_value().encode(),
+        current.password_hash.get_secret_value().encode(),
+    )
+
+
 def _has_control_chars(s: str) -> bool:
     """SEC-03 D-09: Return True if string contains any C0 control char (0x00..0x1F) or DEL (0x7F)."""
     return any(ord(c) < 0x20 or ord(c) == 0x7F for c in s)
@@ -382,9 +394,16 @@ class AuthMiddleware(BaseHTTPMiddleware):
             logger.info("Basic sign-in result not delivered: client disconnected; the attempt stays counted")
             return Response(status_code=400)
 
+        # The owner may have replaced the credentials while this request waited for its body or the
+        # password check. Re-read the live config: a password that is no longer current is a failed
+        # attempt (no handler, no cookie, unit kept), answered exactly like a wrong password (F001).
+        current = request.app.state.settings.auth
+        if not _same_basic_credentials(auth, current):
+            return challenge
+
         basic_auth_limiter.release(reservation)
         response = await call_next(request)
-        session_value = sign_session(username, auth.session_secret.get_secret_value())
+        session_value = sign_session(username, current.session_secret.get_secret_value())
         response.set_cookie(
             "triggarr_session",
             session_value,
