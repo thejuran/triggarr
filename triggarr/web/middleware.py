@@ -71,6 +71,15 @@ def _same_basic_credentials(verified: AuthConfig, current: AuthConfig) -> bool:
     )
 
 
+def _response_sets_session_cookie(response: Response) -> bool:
+    """True when the response already carries a Set-Cookie for ``triggarr_session``."""
+    return any(
+        value.split(b"=", 1)[0].strip() == b"triggarr_session"
+        for name, value in response.raw_headers
+        if name.lower() == b"set-cookie"
+    )
+
+
 def _has_control_chars(s: str) -> bool:
     """SEC-03 D-09: Return True if string contains any C0 control char (0x00..0x1F) or DEL (0x7F)."""
     return any(ord(c) < 0x20 or ord(c) == 0x7F for c in s)
@@ -411,7 +420,17 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
         basic_auth_limiter.release(reservation)
         response = await call_next(request)
-        session_value = sign_session(username, current.session_secret.get_secret_value())
+        # The handler may itself have changed the credentials or rotated the session secret (a password
+        # change, say) and set its own cookie. Re-read the live config: never overwrite a session cookie
+        # the handler set, and never sign one with a secret that is no longer current (IN-01).
+        latest = request.app.state.settings.auth
+        if _response_sets_session_cookie(response) or not _same_basic_credentials(auth, latest):
+            return response
+        if not secrets.compare_digest(
+            latest.session_secret.get_secret_value().encode(), current.session_secret.get_secret_value().encode()
+        ):
+            return response
+        session_value = sign_session(username, latest.session_secret.get_secret_value())
         response.set_cookie(
             "triggarr_session",
             session_value,
