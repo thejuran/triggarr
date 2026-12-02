@@ -587,9 +587,13 @@ async def test_credentials_replaced_during_body_read_refuse_the_old_password():
 
 
 @pytest.mark.parametrize("kind", ["password", "username", "method"])
-@pytest.mark.parametrize("body", ["none", "chunked"])
+@pytest.mark.parametrize("body", ["none", "bounded"])
 async def test_credentials_replaced_during_password_check_refuse_the_old_password(monkeypatch, kind, body):
-    """F001: the credentials change while the request holds (or waits for) a password-check slot."""
+    """F001: the credentials change while the request holds (or waits for) a password-check slot.
+
+    The body case used to be chunked; since CR-01 a chunked Basic body is refused with 413 before the
+    password check, so the body case here is a bounded body sent in two messages.
+    """
     app, calls = _app()
     gate = _gate_checkpw(monkeypatch)
     raw: _RawRequest | None = None
@@ -601,8 +605,9 @@ async def test_credentials_replaced_during_password_check_refuse_the_old_passwor
                 app,
                 method="POST",
                 path="/echo",
-                headers={**_basic_header(), "transfer-encoding": "chunked"},
+                headers=_basic_header(),
                 chunks=[(b"abc", True), (b"def", False)],
+                content_length=6,
             )
         await _wait_gate(lambda: gate.started == 1, gate)
         _rotate_credentials(app, kind)
@@ -682,26 +687,113 @@ async def test_body_in_three_messages_reaches_the_handler(monkeypatch):
     assert spy == [1]
 
 
-async def test_body_over_the_cap_reaches_the_handler_without_a_watch(monkeypatch):
+def _assert_refused_413(raw: _RawRequest, calls: _Calls, gate, spy: list[int]) -> None:
+    """CR-01: refused before the attempt limiter, the password check and the handler."""
+    assert raw.status == 413
+    assert calls.echo == [], "the handler ran for a Basic request with an unbounded body"
+    assert raw.has_session_cookie is False
+    assert gate.started == 0, "a password check ran for a request that is refused anyway"
+    assert spy == []
+    assert _entries() == 0, "a refused unbounded body must neither take nor refund an attempt unit"
+
+
+async def test_body_over_the_cap_is_refused_with_413_without_the_handler(monkeypatch):
+    """CR-01 (owner decision 2026-12-01): a Basic body over 64 KiB never reaches the handler."""
     app, calls = _app()
-    _open_gate(monkeypatch)
+    gate = _open_gate(monkeypatch)
     spy = _spy_watch(monkeypatch)
     body = _body(70_000)
     raw = await _post_raw(app, body, messages=4, content_length=len(body))
-    assert raw.status == 200
-    assert calls.echo == [(70_000, hashlib.sha256(body).hexdigest())]
-    assert spy == []
+    _assert_refused_413(raw, calls, gate, spy)
 
 
-async def test_chunked_body_reaches_the_handler_without_a_watch(monkeypatch):
+async def test_chunked_body_is_refused_with_413_without_the_handler(monkeypatch):
+    """CR-01 (owner decision 2026-12-01): a chunked Basic body never reaches the handler."""
     app, calls = _app()
-    _open_gate(monkeypatch)
+    gate = _open_gate(monkeypatch)
     spy = _spy_watch(monkeypatch)
     body = _body(3000)
     raw = await _post_raw(app, body, messages=3, headers={"transfer-encoding": "chunked"})
+    _assert_refused_413(raw, calls, gate, spy)
+
+
+@pytest.mark.parametrize("kind", ["chunked", "over-cap"])
+async def test_unbounded_body_with_a_wrong_password_is_the_same_413(monkeypatch, kind):
+    """The 413 does not depend on the credentials, so it reveals nothing about a guessed password."""
+    app, calls = _app()
+    gate = _open_gate(monkeypatch)
+    spy = _spy_watch(monkeypatch)
+    body = _body(70_000)
+    headers = {"transfer-encoding": "chunked"} if kind == "chunked" else {}
+    for header in (_basic_header("wrong-password"), _wrong_user(), _basic_header()):
+        raw = await _post_raw(
+            app,
+            body,
+            messages=2,
+            headers={**header, **headers},
+            content_length=None if kind == "chunked" else len(body),
+        )
+        _assert_refused_413(raw, calls, gate, spy)
+        assert raw.challenge is None
+
+
+async def test_unbounded_body_held_open_across_a_password_change_never_runs_the_handler(monkeypatch):
+    """CR-01 regression: a chunked body trickled past a password change must not run the handler."""
+    app, calls = _app()
+    gate = _open_gate(monkeypatch)
+    spy = _spy_watch(monkeypatch)
+    hold = asyncio.Event()
+    raw = _RawRequest(
+        app,
+        method="POST",
+        path="/echo",
+        headers={**_basic_header(), "transfer-encoding": "chunked"},
+        chunks=[(b"abc", True), (b"def", False)],
+        hold_body=hold,
+    )
+    requested = asyncio.ensure_future(raw.body_requested.wait())
+    try:
+        # Before the fix the handler asks for the body; with it the request ends without reading any.
+        done, _pending = await asyncio.wait([raw.task, requested], timeout=15, return_when=asyncio.FIRST_COMPLETED)
+        assert done
+        _rotate_credentials(app, "password")
+        hold.set()
+        await asyncio.wait_for(raw.task, timeout=15)
+        _assert_refused_413(raw, calls, gate, spy)
+    finally:
+        requested.cancel()
+        hold.set()
+        raw.deliver_disconnect()
+        await raw.finish()
+
+
+@pytest.mark.parametrize("credential", ["cookie", "api-key"])
+@pytest.mark.parametrize("kind", ["chunked", "over-cap"])
+async def test_unbounded_body_rule_is_basic_only(monkeypatch, credential, kind):
+    """A session-cookie or API-key request with a large or chunked body still reaches the handler."""
+    app, calls = _app()
+    gate = _open_gate(monkeypatch)
+    body = _body(70_000)
+    auth = _session_header() if credential == "cookie" else {"x-api-key": "a" * 32}
+    headers = {**auth, "transfer-encoding": "chunked"} if kind == "chunked" else auth
+    pieces = _split(body, 20_000)
+    raw = _RawRequest(
+        app,
+        method="POST",
+        path="/echo",
+        headers=headers,
+        chunks=[(piece, i < len(pieces) - 1) for i, piece in enumerate(pieces)],
+        content_length=None if kind == "chunked" else len(body),
+    )
+    try:
+        await asyncio.wait_for(raw.task, timeout=15)
+    finally:
+        raw.deliver_disconnect()
+        await raw.finish()
     assert raw.status == 200
-    assert calls.echo == [(3000, hashlib.sha256(body).hexdigest())]
-    assert spy == []
+    assert calls.echo == [(70_000, hashlib.sha256(body).hexdigest())]
+    assert gate.started == 0
+    assert _entries() == 0
 
 
 async def test_bodyless_get_starts_the_watch_once(monkeypatch):
@@ -730,9 +822,16 @@ async def test_body_cap_boundary(monkeypatch):
     assert spy == [1]
     over_cap = _body(65_537)
     raw = await _post_raw(app, over_cap, content_length=len(over_cap))
-    assert raw.status == 200
-    assert calls.echo[-1] == (65_537, hashlib.sha256(over_cap).hexdigest())
+    assert raw.status == 413
+    assert len(calls.echo) == 1
     assert spy == [1]
+    small = _body(10)
+    raw = await _post_raw(app, small, content_length=len(small))
+    assert raw.status == 200
+    assert calls.echo[-1] == (10, hashlib.sha256(small).hexdigest())
+    empty = await _post_raw(app, b"", content_length=0)
+    assert empty.status == 200
+    assert calls.echo[-1] == (0, hashlib.sha256(b"").hexdigest())
 
 
 async def _od4_run(monkeypatch, body: bytes, extra_headers: dict[str, str], content_length: int | None) -> tuple:
@@ -751,7 +850,8 @@ async def _od4_run(monkeypatch, body: bytes, extra_headers: dict[str, str], cont
             chunks=chunks,
             content_length=content_length,
         )
-        await _wait_gate(lambda: gate.started == 1, gate)
+        # A request refused before the password check finishes without ever reaching the gate.
+        await _wait_gate(lambda: gate.started == 1 or raw.task.done(), gate)
         raw.deliver_disconnect()
         await asyncio.sleep(0.05)
         gate.release()
@@ -763,31 +863,27 @@ async def _od4_run(monkeypatch, body: bytes, extra_headers: dict[str, str], cont
     return spy, calls, raw
 
 
-async def test_od4_large_body_is_accepted_exception_to_the_disconnect_rule(monkeypatch):
-    """OD-4 (94-OWNER-DECISIONS.md): a body over 64 KiB is not watched for a disconnect.
+async def test_od4_large_body_is_refused_so_no_disconnect_exception_remains(monkeypatch):
+    """CR-01 supersedes the OD-4 pass-through for Basic: a body over 64 KiB is refused with 413.
 
-    This is the owner-accepted, documented exception to RLIM-02's disconnect rule, not an oversight.
-    The watch never starts (so it cannot take a body message), the handler receives the whole body
-    byte for byte, and, since no disconnect is observed, the verified success gives its unit back.
+    With the disconnect delivered, nothing is watched (the request never reaches the password check),
+    the handler never runs, and no attempt unit is taken or given back.
     """
     body = _body(70_000)
-    spy, calls, _raw = await _od4_run(monkeypatch, body, {}, len(body))
+    spy, calls, raw = await _od4_run(monkeypatch, body, {}, len(body))
+    assert raw is not None and raw.status == 413
     assert spy == []
-    assert calls.echo == [(70_000, hashlib.sha256(body).hexdigest())]
+    assert calls.echo == []
     assert _entries() == 0
 
 
-async def test_od4_chunked_body_is_accepted_exception_to_the_disconnect_rule(monkeypatch):
-    """OD-4 (94-OWNER-DECISIONS.md): a chunked body is not watched for a disconnect.
-
-    This is the owner-accepted, documented exception to RLIM-02's disconnect rule, not an oversight.
-    The watch never starts, the handler receives the whole body byte for byte, and the verified success
-    gives its unit back because no disconnect is observed.
-    """
+async def test_od4_chunked_body_is_refused_so_no_disconnect_exception_remains(monkeypatch):
+    """CR-01 supersedes the OD-4 pass-through for Basic: a chunked body is refused with 413."""
     body = _body(20_000)
-    spy, calls, _raw = await _od4_run(monkeypatch, body, {"transfer-encoding": "chunked"}, None)
+    spy, calls, raw = await _od4_run(monkeypatch, body, {"transfer-encoding": "chunked"}, None)
+    assert raw is not None and raw.status == 413
     assert spy == []
-    assert calls.echo == [(20_000, hashlib.sha256(body).hexdigest())]
+    assert calls.echo == []
     assert _entries() == 0
 
 
@@ -796,7 +892,7 @@ def test_real_server_bodies_reach_the_handler(http):
     app = build_production_app(_configured_auth(method="Basic"))
     _add_routes(app, _Calls())
     auth = _basic_header()
-    sizes = (2048, 70_000)
+    sizes = (2048, 65_536)
 
     def generated(data: bytes):
         yield data[:1000]
@@ -809,11 +905,14 @@ def test_real_server_bodies_reach_the_handler(http):
             client.cookies.clear()
             assert resp.status_code == 200
             assert resp.json() == {"len": size, "sha": hashlib.sha256(data).hexdigest()}
-        data = _body(5000)
-        resp = client.post("/echo", content=generated(data))
-        client.cookies.clear()
-        assert resp.status_code == 200
-        assert resp.json() == {"len": 5000, "sha": hashlib.sha256(data).hexdigest()}
+        # CR-01: a Basic body over 64 KiB, or a chunked one, is refused with 413 through the full stack.
+        for content in (_body(70_000), generated(_body(5000))):
+            resp = client.post("/echo", content=content)
+            assert resp.status_code == 413
+            assert resp.headers["x-frame-options"] == "DENY"
+            assert "content-security-policy" in resp.headers
+            assert "triggarr_session" not in resp.headers.get("set-cookie", "")
+            assert "triggarr_session" not in client.cookies
         resp = client.post("/echo-form", data={"field": "value"})
         client.cookies.clear()
         assert resp.status_code == 200
