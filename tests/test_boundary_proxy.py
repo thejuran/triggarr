@@ -182,7 +182,9 @@ def test_warning_function_never_raises_and_returns_nothing(value):
 def test_hostile_header_does_not_change_response(http):
     with _server(http, _UNTRUSTED) as srv, httpx.Client(base_url=srv.base_url) as client:
         plain = client.get("/health")
-        hostile = client.get("/health", headers={"X-Forwarded-For": ", ".join(["198.51.100.1"] * 3000)})
+        # Large but under h11's 16 KiB incomplete-request limit: a bigger header is refused by the server
+        # itself (400, before the app runs) whenever the request arrives in more than one TCP read.
+        hostile = client.get("/health", headers={"X-Forwarded-For": ", ".join(["198.51.100.1"] * 900)})
         assert (plain.status_code, plain.text) == (hostile.status_code, hostile.text)
 
 
