@@ -626,6 +626,44 @@ async def test_credentials_replaced_during_password_check_refuse_the_old_passwor
     _assert_loop_free(gate)
 
 
+async def _refused_after_rotation(app: FastAPI, monkeypatch, *, host: str = _ADDR) -> _RawRequest:
+    """One correct-password Basic GET whose credentials are replaced while it holds the password check."""
+    gate = _gate_checkpw(monkeypatch)
+    raw = _RawRequest(app, headers=_basic_header(), host=host)
+    try:
+        await _wait_gate(lambda: gate.started == 1, gate)
+        _rotate_credentials(app, "password")
+        gate.release()
+        await asyncio.wait_for(raw.task, timeout=15)
+    finally:
+        gate.release()
+        raw.deliver_disconnect()
+        await raw.finish()
+    return raw
+
+
+async def test_refusal_after_credentials_changed_logs_one_throttled_warning(monkeypatch):
+    """IN-02: the F001 refusal logs fixed text and the peer address, at most once per address per interval."""
+    records: list[str] = []
+    sink = logger.add(lambda m: records.append(str(m)), level="WARNING")
+    try:
+        for host in (_ADDR, _ADDR, _OTHER_ADDR):
+            app, calls = _app()
+            raw = await _refused_after_rotation(app, monkeypatch, host=host)
+            assert raw.status == 401
+            assert calls.counted == 0
+    finally:
+        logger.remove(sink)
+    changed = [r for r in records if "credentials_changed" in r]
+    assert len(changed) == 2, "expected one warning per address (the throttle drops the repeat)"
+    assert "basic_auth_rejected reason=credentials_changed client_ip=9.9.9.9" in changed[0]
+    assert "basic_auth_rejected reason=credentials_changed client_ip=8.8.8.8" in changed[1]
+    joined = "\n".join(records)
+    encoded = _basic_header()["Authorization"].split(" ", 1)[1]
+    for sensitive in (_TEST_PASSWORD, encoded, _TEST_PASSWORD_HASH, _ROTATED_HASH, "admin", "Authorization"):
+        assert sensitive not in joined
+
+
 async def test_unrelated_settings_save_during_the_wait_still_admits(monkeypatch):
     """A settings save that keeps the same credentials must not refuse a correct password."""
     app, calls = _app()
@@ -1073,20 +1111,18 @@ def test_warning_throttle_reset_clears_state(monkeypatch):
 def test_reset_boundary_state_clears_the_limiter_and_throttles():
     from triggarr.web import rate_limit
 
-    rate_limit.basic_auth_limiter.reserve("1.1.1.1")
-    for throttle in (
+    throttles = (
         rate_limit.basic_lockout_warnings,
         rate_limit.cross_site_warnings,
         rate_limit.untrusted_proxy_warnings,
-    ):
+        rate_limit.credentials_changed_warnings,
+    )
+    rate_limit.basic_auth_limiter.reserve("1.1.1.1")
+    for throttle in throttles:
         assert throttle.should_log("k") is True
     rate_limit.reset_boundary_state()
     assert rate_limit.basic_auth_limiter.failures == {}
-    for throttle in (
-        rate_limit.basic_lockout_warnings,
-        rate_limit.cross_site_warnings,
-        rate_limit.untrusted_proxy_warnings,
-    ):
+    for throttle in throttles:
         assert throttle.should_log("k") is True
 
 
