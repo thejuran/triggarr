@@ -175,6 +175,7 @@ basic_auth_limiter = AttemptLimiter(max_attempts=10, window_seconds=300, max_tra
 basic_lockout_warnings = WarningThrottle()
 cross_site_warnings = WarningThrottle()
 untrusted_proxy_warnings = WarningThrottle()
+credentials_changed_warnings = WarningThrottle()
 
 
 def reset_boundary_state() -> None:
@@ -183,3 +184,4 @@ def reset_boundary_state() -> None:
     basic_lockout_warnings.reset()
     cross_site_warnings.reset()
     untrusted_proxy_warnings.reset()
+    credentials_changed_warnings.reset()

@@ -20,6 +20,7 @@ from triggarr.web.disconnect import watch_client_disconnect
 from triggarr.web.rate_limit import (
     basic_auth_limiter,
     basic_lockout_warnings,
+    credentials_changed_warnings,
     cross_site_warnings,
     untrusted_proxy_warnings,
 )
@@ -416,6 +417,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
         # attempt (no handler, no cookie, unit kept), answered exactly like a wrong password (F001).
         current = request.app.state.settings.auth
         if not _same_basic_credentials(auth, current):
+            # Fixed text and the peer address only: never the username, header value or hashes (IN-02).
+            if credentials_changed_warnings.should_log(client_ip):
+                logger.warning(
+                    "basic_auth_rejected reason={reason} client_ip={ip}", reason="credentials_changed", ip=client_ip
+                )
             return challenge
 
         basic_auth_limiter.release(reservation)
