@@ -556,3 +556,11 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   `content-length: abc` or `-1` (nor `int()` leniency such as `+5` or `1_000`). The production
   server (uvicorn) rejects those headers before the app runs, so this is a coverage gap, not a
   reachable defect. Candidate fix: one parametrized in-process refusal case. Not scheduled.
+
+### Phase 94 fix-round-3 review leftover (94-REVIEW-FIX3.md, Info; stopping rule)
+
+- **Phase 94 fix-round-3 IN-01: no test pins the `Expect: 100-continue` username signal that
+  SECURITY.md documents** (`triggarr/web/middleware.py` Basic path; `tests/test_docs_accuracy.py`
+  only checks the wording). If the middleware order changes, SECURITY.md could silently become
+  wrong. Candidate fix: one real-server test that sends a raw request with
+  `Expect: 100-continue` for a correct and a wrong username. Not scheduled.
