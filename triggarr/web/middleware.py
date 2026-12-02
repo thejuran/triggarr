@@ -233,7 +233,9 @@ def _warn_untrusted_forwarder(request: Request) -> None:
         if untrusted_proxy_warnings.should_log(client_ip):
             logger.warning(
                 "untrusted_proxy_forwarded_headers peer={ip} -- forwarded headers from this address are "
-                "ignored because it is not in TRUSTED_PROXY_IPS; all clients behind it share one sign-in limit",
+                "ignored because it is not in TRUSTED_PROXY_IPS. Add it to TRUSTED_PROXY_IPS only if it is your "
+                "own reverse proxy (until then all clients behind it share one sign-in limit). If it is not, a "
+                "client is sending forwarded headers directly and nothing should change",
                 ip=client_ip,
             )
     except Exception:  # noqa: BLE001 - detection must never affect a request

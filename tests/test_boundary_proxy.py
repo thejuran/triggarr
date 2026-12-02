@@ -62,6 +62,9 @@ def test_untrusted_peer_gets_one_warning(http):
         records = cap.warnings()
         assert len(records) == 1, cap.messages
         assert records[0].startswith("untrusted_proxy_forwarded_headers peer=127.0.0.1")
+        # WR-02: any direct client can trigger this, so it must not invite trusting the address unconditionally.
+        assert "only if it is your own reverse proxy" in records[0]
+        assert "a client is sending forwarded headers directly and nothing should change" in records[0]
         assert not any(_FORGED in m for m in cap.messages)
 
 

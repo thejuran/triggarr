@@ -148,6 +148,18 @@ def test_readme_explains_trusting_a_proxy_in_another_docker_container() -> None:
     assert "share one sign-in limit" in readme
 
 
+def test_readme_untrusted_proxy_warning_does_not_invite_trusting_an_unknown_address() -> None:
+    """WR-02: any direct client can trigger the warning, so the README must not tell operators to trust its address."""
+    assert _paragraph_with(
+        README,
+        "untrusted_proxy_forwarded_headers",
+        "only if it is your own reverse proxy",
+        "a client is sending forwarded headers directly",
+        "nothing should change",
+    )
+    assert "consider adding" not in _normalized(_read(README))
+
+
 def test_trusting_every_address_is_warned_against_in_both_docs() -> None:
     """A paragraph that mentions `*` must say clients can fake their address and evade the sign-in limit."""
     for path in (README, SECURITY):
