@@ -536,3 +536,23 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   are covered separately (F001 re-check, CR-01 413 for chunked or >64 KiB bodies). Candidate
   fix: re-check the credentials before state-changing handlers act. Not the same item as the
   Phase 94 SA-01 above.
+
+### Phase 94 fix-round-2 review leftovers (94-REVIEW-FIX2.md, Info; owner decision 2026-12-01: backlog under the stopping rule)
+
+- **Phase 94 fix-round-2 IN-01: a cookie-less Basic request that switches the sign-in method
+  away from Basic gets no session cookie** (`triggarr/web/middleware.py`, post-handler cookie
+  logic after `call_next`; `triggarr/web/routes.py` `save_security`). `_same_basic_credentials`
+  returns False once the saved method is no longer `Basic`, so a cookie-less Basic
+  `POST /settings/security` that switches to `Forms` is not given a cookie even though the
+  username, password hash and session secret are unchanged; the user has to sign in again with
+  the same password. Browsers normally already hold a cookie from `GET /settings`, so only
+  cookie-less Basic clients (cookies blocked, or a script) are affected. Candidate fix: base the
+  withhold decision on the username and password hash (plus the session-secret comparison), not
+  on the method; or record "changing the method signs the Basic client out" as intended. Not
+  scheduled.
+- **Phase 94 fix-round-2 IN-02: no test covers an unparsable or negative `Content-Length` on the
+  Basic path** (`triggarr/web/middleware.py` 413 rule; `tests/test_basic_rate_limit.py`). The 413
+  tests cover chunked bodies, bodies over the cap and the 65,536/65,537 boundary, but not
+  `content-length: abc` or `-1` (nor `int()` leniency such as `+5` or `1_000`). The production
+  server (uvicorn) rejects those headers before the app runs, so this is a coverage gap, not a
+  reachable defect. Candidate fix: one parametrized in-process refusal case. Not scheduled.
