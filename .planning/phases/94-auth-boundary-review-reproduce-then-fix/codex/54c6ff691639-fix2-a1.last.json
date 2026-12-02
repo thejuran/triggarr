@@ -1,0 +1,241 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "54c6ff691639ba842c53b049bcf9de8930bb9cff",
+  "inspected_base_sha": "f94a3aa8457f99222d9029532b9629d85e33ef4b",
+  "pr_url": "none",
+  "scope": "Phase 94 auth-boundary review fix round 2, stacked on Phase 93; requested base-to-head implementation, tests, CI, documentation and changed phase plans.",
+  "verdict": "findings",
+  "summary": "Reproduced one rate-limit eviction defect. Targeted cancellation tests passed (16), and CI consistency tests passed (88). Review is incomplete: the changed phase-plan files were not all fully inspected.",
+  "coverage": [
+    "All changed runtime code: bounded hashing, cancellation, disconnect monitoring, login reservations, Basic authentication, credential rotation, cookie handling, CSRF, proxy diagnostics, security headers and root paths.",
+    "Changed authentication and boundary tests, real-server helpers, browser suite and evidence runner.",
+    "Changed CI workflow, required-job and release-policy lists, consistency tests, dependency declarations and documentation.",
+    "Changed plans 94-01, 94-02 and 94-03 fully inspected; other changed plans only partially inspected or not inspected.",
+    "Harness evidence identifies the requested head and reports 4657 passed, 1 skipped.",
+    "Reproduced mixed-expiry eviction using the actual AttemptLimiter with a scaled three-address capacity."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed *-PLAN.md files.",
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    "Generated review artifacts and raw review transcripts."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected checkout."
+    },
+    {
+      "command": "git cat-file -e f94a3aa8457f99222d9029532b9629d85e33ef4b",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff --stat f94a3aa8457f99222d9029532b9629d85e33ef4b..54c6ff691639ba842c53b049bcf9de8930bb9cff -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory scoped changes."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness evidence."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..54c6ff691639ba842c53b049bcf9de8930bb9cff -- triggarr",
+      "exit_code": 0,
+      "purpose": "Inspect runtime changes; output was truncated and supplemented by subsequent reads."
+    },
+    {
+      "command": "cat triggarr/web/middleware.py",
+      "exit_code": 0,
+      "purpose": "Trace auth and browser boundaries."
+    },
+    {
+      "command": "cat triggarr/web/rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Inspect reservation and eviction implementation."
+    },
+    {
+      "command": "git diff f94a3aa..54c6ff6 -- .github README.md SECURITY.md pyproject.toml uv.lock tests/conftest.py tests/test_ci_gate.py tests/test_docs_accuracy.py tests/test_github_workflows.py tests/test_required_jobs_no_skip.py tests/test_root_path.py",
+      "exit_code": 0,
+      "purpose": "Inspect CI, dependencies, documentation and supporting tests; supplemented after truncation."
+    },
+    {
+      "command": "git diff f94a3aa..54c6ff6 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect changed plans; output was truncated."
+    },
+    {
+      "command": "git diff --numstat f94a3aa..54c6ff6 -- ':(glob).planning/**/*-PLAN.md'; git status --short; ls -d .venv",
+      "exit_code": 0,
+      "purpose": "Inventory plans, working-tree state and available environment."
+    },
+    {
+      "command": "cat tests/browser_boundary/{conftest.py,engines.py,run_engines.py,test_browser_boundary.py} tests/test_browser_boundary_runner.py tests/realserver.py",
+      "exit_code": 0,
+      "purpose": "Inspect browser evidence collection, gating and real-server helpers."
+    },
+    {
+      "command": "sed -n '1850,2010p' triggarr/web/routes.py; sed -n '2180,2295p' triggarr/web/routes.py; sed -n '2560,2710p' triggarr/web/routes.py; cat triggarr/web/security.py; sed -n '1,90p' triggarr/auth.py",
+      "exit_code": 0,
+      "purpose": "Trace setup, password changes, reset locking and cookie security."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-0{1,2}-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect hashing and reservation plans; output was truncated."
+    },
+    {
+      "command": "sed -n '1,420p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Inspect hashing and cancellation regression tests."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-0{1,2,3}-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect Phase 93 plans; output was truncated."
+    },
+    {
+      "command": "cat tests/test_boundary_eviction.py; sed -n '1,380p' tests/test_basic_rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Inspect eviction and Basic limiter tests."
+    },
+    {
+      "command": "sed -n '381,820p' tests/test_basic_rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Inspect Basic disconnect, credential-change and cookie regressions."
+    },
+    {
+      "command": "sed -n '821,1235p' tests/test_basic_rate_limit.py; cat tests/test_boundary_basic.py tests/test_boundary_login.py",
+      "exit_code": 0,
+      "purpose": "Inspect body limits, warning throttles, eviction and login regressions."
+    },
+    {
+      "command": "sed -n '421,850p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Inspect reservation tests and request helpers."
+    },
+    {
+      "command": "sed -n '851,1250p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Inspect responsiveness, concurrency and disconnect tests."
+    },
+    {
+      "command": "sed -n '1251,1600p' tests/test_auth_hashing_async.py; cat tests/test_boundary_headers.py",
+      "exit_code": 0,
+      "purpose": "Inspect compatibility, cleanup and security-header regressions."
+    },
+    {
+      "command": ".venv/bin/python -B -m pytest tests/test_auth_hashing_async.py -q -p no:cacheprovider -k 'cancel or abort_if or release_without'",
+      "exit_code": 1,
+      "purpose": "Attempt targeted verification; default capture required an unavailable writable temporary directory."
+    },
+    {
+      "command": "cat tests/test_boundary_origin.py tests/test_boundary_sec_fetch.py tests/test_boundary_cookies.py",
+      "exit_code": 0,
+      "purpose": "Inspect CSRF and cookie matrices."
+    },
+    {
+      "command": ".venv/bin/python -B -m pytest tests/test_auth_hashing_async.py -q --capture=sys -p no:cacheprovider -k 'cancel or abort_if or release_without'",
+      "exit_code": 0,
+      "purpose": "Verify cancellation and abort behavior without temporary-file capture: 16 passed."
+    },
+    {
+      "command": "cat tests/test_boundary_paths.py tests/test_boundary_proxy.py",
+      "exit_code": 0,
+      "purpose": "Inspect route inventory, root paths and proxy trust tests."
+    },
+    {
+      "command": "sed -n '2290,2385p' triggarr/web/routes.py; cat tests/test_boundary_verdicts.py",
+      "exit_code": 0,
+      "purpose": "Trace configuration changes and inspect evidence-policy assertions."
+    },
+    {
+      "command": ".venv/bin/python -B - <<'PY'\nfrom unittest.mock import patch\nfrom triggarr.web.rate_limit import AttemptLimiter\nlim = AttemptLimiter(max_tracked_ips=3)\nwith patch('triggarr.web.rate_limit.time.monotonic', return_value=100.0):\n    for ip in ('a', 'b'):\n        for _ in range(9):\n            assert lim.reserve(ip)[0] is not None\nwith patch('triggarr.web.rate_limit.time.monotonic', return_value=300.0):\n    for ip in ('a', 'b'):\n        assert lim.reserve(ip)[0] is not None\nwith patch('triggarr.web.rate_limit.time.monotonic', return_value=450.0):\n    for _ in range(6):\n        assert lim.reserve('v')[0] is not None\n    print('live counts before eviction:', {ip: sum(450-t < 300 for t in ts) for ip, ts in lim.failures.items()})\n    assert lim.reserve('new')[0] is not None\n    print('retained:', list(lim.failures))\n    assert 'v' not in lim.failures\n    for _ in range(10):\n        assert lim.reserve('v')[0] is not None\n    print('victim accepted 16 attempts at t=450, despite two lighter records')\nPY",
+      "exit_code": 1,
+      "purpose": "Attempt eviction reproduction; shell heredoc temporary-file creation was blocked."
+    },
+    {
+      "command": "nl -ba triggarr/web/rate_limit.py | sed -n '65,90p'; git diff f94a3aa..54c6ff6 -- SECURITY.md pyproject.toml uv.lock tests/conftest.py tests/test_root_path.py tests/test_docs_accuracy.py",
+      "exit_code": 0,
+      "purpose": "Locate eviction defect and complete supporting diff inspection."
+    },
+    {
+      "command": ".venv/bin/python -B -c 'from unittest.mock import patch\nfrom triggarr.web.rate_limit import AttemptLimiter\nlim = AttemptLimiter(max_tracked_ips=3)\nwith patch(\"triggarr.web.rate_limit.time.monotonic\", return_value=100.0):\n    for ip in (\"a\", \"b\"):\n        for _ in range(9):\n            assert lim.reserve(ip)[0] is not None\nwith patch(\"triggarr.web.rate_limit.time.monotonic\", return_value=300.0):\n    for ip in (\"a\", \"b\"):\n        assert lim.reserve(ip)[0] is not None\nwith patch(\"triggarr.web.rate_limit.time.monotonic\", return_value=450.0):\n    for _ in range(6):\n        assert lim.reserve(\"v\")[0] is not None\n    print(\"live counts:\", {ip: sum(450-t < 300 for t in ts) for ip, ts in lim.failures.items()})\n    assert lim.reserve(\"new\")[0] is not None\n    print(\"retained:\", list(lim.failures))\n    assert \"v\" not in lim.failures\n    for _ in range(10):\n        assert lim.reserve(\"v\")[0] is not None\n    print(\"victim accepted 16 attempts at t=450 despite two lighter records\")'",
+      "exit_code": 0,
+      "purpose": "Reproduce F001 without filesystem writes."
+    },
+    {
+      "command": "sed -n '1,310p' tests/test_boundary_realserver.py",
+      "exit_code": 0,
+      "purpose": "Inspect server lifecycle and subpath flow tests."
+    },
+    {
+      "command": "sed -n '311,610p' tests/test_boundary_realserver.py; git diff f94a3aa..54c6ff6 -- tests/test_github_workflows.py tests/test_ci_gate.py tests/test_required_jobs_no_skip.py README.md; cat tests/browser_boundary/__init__.py",
+      "exit_code": 0,
+      "purpose": "Complete real-server and CI test inspection; a small repeated README portion was truncated."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect request-path implementation plan; output was truncated."
+    },
+    {
+      "command": "git diff f94a3aa..54c6ff6 -- triggarr/web/middleware.py",
+      "exit_code": 0,
+      "purpose": "Complete middleware diff inspection."
+    },
+    {
+      "command": "node --test .github/scripts/ci-job-consistency.test.cjs",
+      "exit_code": 0,
+      "purpose": "Verify required-job and no-skip consistency: 88 passed."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Fully inspect real-server characterization plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-0{2,3}-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Fully inspect route, origin, cookie and authentication characterization plans."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-0{4,5}-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect browser CI and verdict plans; output was truncated."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "medium",
+      "title": "Prune expired attempts before choosing the least-loaded eviction victim",
+      "file": "triggarr/web/rate_limit.py",
+      "line_start": 74,
+      "line_end": 78,
+      "trigger": "The address table is full and some records contain both expired and live attempts.",
+      "execution_path": "login_post → _reserve_attempt → AttemptLimiter.reserve → _append, or AuthMiddleware._handle_basic_auth → basic_auth_limiter.reserve → _append. Only the arriving address is individually pruned. Capacity cleanup removes wholly expired records, then ranks surviving records by their unpruned list lengths.",
+      "consequence": "Expired attempts artificially protect lightly loaded addresses. A client with more live failures can be evicted and regain its allowance before the five-minute window expires. This affects both Forms and Basic and extends beyond the documented equally-exhausted-table residual. Exploitation requires table pressure across many addresses.",
+      "evidence": "Reproduced through reserve() calls with capacity 3: addresses a and b each receive nine attempts at t=100 and one at t=300; v receives six at t=450. Live counts are a=1, b=1, v=6. A new address nevertheless evicts v because stored lengths are 10, 10, 6. Returning v then receives ten more reservations at t=450, totaling sixteen in the same window. Existing tests cover fully expired records and entirely live partial records, but not mixed-expiry records.",
+      "suggested_fix": "During capacity cleanup, prune expired timestamps from every candidate record before ranking by live count and oldest live timestamp. Add a mixed-expiry regression asserting that a one-live-attempt record is evicted before v and that v retains its six attempts.",
+      "reproduced": true,
+      "reproduction_command": ".venv/bin/python -B -c 'from unittest.mock import patch\nfrom triggarr.web.rate_limit import AttemptLimiter\nlim = AttemptLimiter(max_tracked_ips=3)\nwith patch(\"triggarr.web.rate_limit.time.monotonic\", return_value=100.0):\n    for ip in (\"a\", \"b\"):\n        for _ in range(9):\n            assert lim.reserve(ip)[0] is not None\nwith patch(\"triggarr.web.rate_limit.time.monotonic\", return_value=300.0):\n    for ip in (\"a\", \"b\"):\n        assert lim.reserve(ip)[0] is not None\nwith patch(\"triggarr.web.rate_limit.time.monotonic\", return_value=450.0):\n    for _ in range(6):\n        assert lim.reserve(\"v\")[0] is not None\n    print(\"live counts:\", {ip: sum(450-t < 300 for t in ts) for ip, ts in lim.failures.items()})\n    assert lim.reserve(\"new\")[0] is not None\n    print(\"retained:\", list(lim.failures))\n    assert \"v\" not in lim.failures\n    for _ in range(10):\n        assert lim.reserve(\"v\")[0] is not None\n    print(\"victim accepted 16 attempts at t=450 despite two lighter records\")'",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "Did not independently rerun the full pytest suite; used the supplied exact-head harness evidence alongside targeted tests.",
+    "The first targeted pytest attempt failed because default capture needed writable temporary storage; retrying with --capture=sys passed.",
+    "The first reproduction attempt failed because zsh could not create a heredoc temporary file; the equivalent python -c reproduction succeeded.",
+    "Did not execute real-browser, Docker or deployed-proxy checks.",
+    "F001 was reproduced at the limiter level with scaled capacity, not through an HTTP deployment at the production 10,000-address capacity."
+  ],
+  "review_complete": false,
+  "incomplete_reasons": [
+    "The review ended before complete inspection of all changed phase plans. Large reads were truncated and were not fully recovered.",
+    "Not fully inspected: .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md through 93-05-PLAN.md.",
+    "Not fully inspected: .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-04-PLAN.md through 94-12-PLAN.md."
+  ]
+}

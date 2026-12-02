@@ -27,7 +27,7 @@ import httpx
 import jinja2
 import pydantic
 from fastapi import APIRouter, FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from loguru import logger
 from pydantic import SecretStr
@@ -35,13 +35,14 @@ from pydantic import SecretStr
 from triggarr.attribution import get_attribution_disclosure
 from triggarr.auth import (
     COOKIE_MAX_AGE,
+    PasswordCheckAborted,
     generate_api_key,
     generate_reset_token,
     generate_session_secret,
-    hash_password,
+    hash_password_async,
     sign_session,
     validate_session,
-    verify_password,
+    verify_password_async,
 )
 from triggarr.changelog import read_changelog
 from triggarr.clients.base import ArrClient, Tag
@@ -78,6 +79,8 @@ from triggarr.search.scheduler import (
 from triggarr.startup import collect_secrets
 from triggarr.state import _default_instance_state, save_state
 from triggarr.version import get_display_version
+from triggarr.web.disconnect import watch_client_disconnect
+from triggarr.web.rate_limit import AttemptLimiter, AttemptReservation
 from triggarr.web.security import is_secure_request
 from triggarr.web.validation import safe_float, safe_int, safe_log_level, validate_arr_url, validate_instance_name
 
@@ -234,29 +237,47 @@ def _format_duration(seconds: float | None) -> str:
     return f"{hours}h {remaining_minutes}m"
 
 
-def _safe_next_url(next_param: str | None) -> str:
-    """Validate ?next= param, rejecting open redirects. Returns safe URL or '/'.
+def _safe_next_url(next_param: str | None, root_path: str = "") -> str:
+    """Validate ?next= param, rejecting open redirects. Returns safe URL or the app root.
 
     Rejects absolute URLs (http/https), protocol-relative URLs (//),
     backslash URLs, and paths not starting with '/'. Checks both raw and
     percent-decoded forms to prevent bypass via URL encoding.
+
+    When the app is served under a sub-path (``root_path``), the value must also equal the
+    sub-path or continue with ``/`` after it, and must not contain a ``..`` path segment in its
+    raw, once-decoded or twice-decoded form; otherwise the fallback is ``<root_path>/``. With an
+    empty ``root_path`` the fallback is ``/`` and no extra rule applies.
     """
-    if not next_param:
-        return "/"
-    # Check both raw and decoded forms to prevent percent-encoding bypass
     from urllib.parse import unquote
 
+    root_path = root_path.rstrip("/")
+    fallback = f"{root_path}/"
+    if not next_param:
+        return fallback
+    # Check both raw and decoded forms to prevent percent-encoding bypass
     decoded = unquote(next_param)
     fully_decoded = unquote(decoded)
     for value in (next_param, decoded, fully_decoded):
         if value.startswith(("http://", "https://", "//")):
-            return "/"
+            return fallback
         if "\\" in value:
-            return "/"
+            return fallback
         if "\x00" in value:
-            return "/"
+            return fallback
     if not next_param.startswith("/"):
-        return "/"
+        return fallback
+    if root_path:
+        if next_param != root_path and not next_param.startswith(root_path + "/"):
+            return fallback
+        # Judge only the path: split off the query/fragment at the RAW '?'/'#' only -- an encoded
+        # %23/%3F is still a path character in the real URL, so splitting a decoded value there
+        # would hide the ".." segments after it. In the decoded forms, '?' and '#' also end a
+        # segment, so "..#x" and "..?x" are still treated as a ".." segment.
+        path = re.split(r"[?#]", next_param, maxsplit=1)[0]
+        for value in (path, unquote(path), unquote(unquote(path))):
+            if ".." in re.split(r"[/?#]", value):
+                return fallback
     return next_param
 
 
@@ -1925,7 +1946,7 @@ async def setup_post(request: Request) -> HTMLResponse | RedirectResponse:
         )
 
     # Create credentials
-    password_hash = hash_password(password)
+    password_hash = await hash_password_async(password)
     api_key = generate_api_key()
     session_secret = generate_session_secret()
 
@@ -1995,7 +2016,7 @@ async def login_page(request: Request) -> HTMLResponse | RedirectResponse:
         return RedirectResponse(url=request.url_for("dashboard"), status_code=302)
 
     raw_next = request.query_params.get("next", "")
-    next_url = _safe_next_url(raw_next) if raw_next else ""
+    next_url = _safe_next_url(raw_next, request.scope.get("root_path", "")) if raw_next else ""
 
     # Show info message when redirected from /setup (setup already completed)
     info = None
@@ -2015,10 +2036,17 @@ async def login_page(request: Request) -> HTMLResponse | RedirectResponse:
 
 # Thread safety: safe under single-worker asyncio (GIL + cooperative scheduling).
 # If multiple workers are used, rate limiting should move to shared storage (e.g., Redis).
-_login_failures: dict[str, list[float]] = {}
+# The logic lives in triggarr/web/rate_limit.py; these helpers delegate to one instance.
 _MAX_TRACKED_IPS = 10_000
 _MAX_ATTEMPTS = 10
 _WINDOW_SECONDS = 300
+_login_limiter = AttemptLimiter(
+    max_attempts=_MAX_ATTEMPTS,
+    window_seconds=_WINDOW_SECONDS,
+    max_tracked_ips=_MAX_TRACKED_IPS,
+)
+# Same dict object as the limiter's state, kept under its old name.
+_login_failures = _login_limiter.failures
 
 
 def _check_rate_limit(ip: str) -> tuple[bool, int]:
@@ -2026,45 +2054,34 @@ def _check_rate_limit(ip: str) -> tuple[bool, int]:
 
     Returns (is_limited, retry_after_seconds).
     """
-    now = time.monotonic()
-    raw = _login_failures.get(ip)
-    if raw is None:
-        return (False, 0)
-    timestamps = [t for t in raw if now - t < _WINDOW_SECONDS]
-    if timestamps:
-        _login_failures[ip] = timestamps
-    else:
-        del _login_failures[ip]
-        return (False, 0)
-    if len(timestamps) >= _MAX_ATTEMPTS:
-        oldest = min(timestamps)
-        retry_after = int(_WINDOW_SECONDS - (now - oldest)) + 1
-        return (True, retry_after)
-    return (False, 0)
+    return _login_limiter.check(ip)
 
 
 def _record_failure(ip: str) -> None:
     """Record a failed login attempt for rate limiting."""
-    now = time.monotonic()
-    if ip not in _login_failures:
-        # Evict oldest entry if at capacity
-        if len(_login_failures) >= _MAX_TRACKED_IPS:
-            oldest_ip = min(
-                _login_failures,
-                key=lambda k: _login_failures[k][0] if _login_failures[k] else float("inf"),
-            )
-            del _login_failures[oldest_ip]
-        _login_failures[ip] = []
-    _login_failures[ip].append(now)
+    _login_limiter.record_failure(ip)
+
+
+def _reserve_attempt(ip: str) -> tuple[AttemptReservation | None, int]:
+    """Take one unit of allowance atomically before the password check starts (RLIM-01).
+
+    Returns (reservation, 0), or (None, retry_after_seconds) when refused.
+    """
+    return _login_limiter.reserve(ip)
+
+
+def _release_attempt(reservation: AttemptReservation) -> None:
+    """Give back a reserved unit. Call only after a successful sign-in, at most once."""
+    _login_limiter.release(reservation)
 
 
 def _reset_rate_limiter() -> None:
     """Clear all rate limit state. Used by test fixtures."""
-    _login_failures.clear()
+    _login_limiter.reset()
 
 
 @router.post("/login", response_model=None)
-async def login_post(request: Request) -> HTMLResponse | RedirectResponse:
+async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Response:
     """Authenticate credentials, set session cookie, redirect to ?next= or dashboard."""
     auth = request.app.state.settings.auth
     form = await request.form()
@@ -2072,13 +2089,15 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse:
     password = form.get("password", "")
     next_url = form.get("next", "")
 
-    # Rate limit check (D-01, D-02) -- before credential verification
+    # Each attempt takes one unit of the allowance on arrival, before its password check starts,
+    # so simultaneous guesses cannot all pass the check first (RLIM-01). The unit counts from
+    # arrival and is only given back by a successful sign-in (D-04).
     # NOTE: client.host is resolved from X-Forwarded-For by uvicorn when proxy_headers=True.
     # If TRUSTED_PROXY_IPS=*, rate limiting can be bypassed by spoofing X-Forwarded-For.
     # In that configuration, rate limiting should be applied at the reverse proxy layer.
     client_ip = request.client.host if request.client else "unknown"
-    is_limited, retry_after = _check_rate_limit(client_ip)
-    if is_limited:
+    reservation, retry_after = _reserve_attempt(client_ip)
+    if reservation is None:
         minutes = (retry_after + 59) // 60  # round up to nearest minute
         resp = templates.TemplateResponse(
             request=request,
@@ -2087,7 +2106,7 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse:
                 "error": f"Too many login attempts, try again in {minutes} minute{'s' if minutes != 1 else ''}",
                 "info": None,
                 "username": username,
-                "next_url": _safe_next_url(next_url) if next_url else "",
+                "next_url": _safe_next_url(next_url, request.scope.get("root_path", "")) if next_url else "",
                 "needs_setup": auth.needs_setup,
             },
             status_code=429,
@@ -2095,16 +2114,44 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse:
         resp.headers["Retry-After"] = str(retry_after)
         return resp
 
-    # Verify credentials
-    if (
-        username
-        and password
-        and secrets.compare_digest(username, auth.username)
-        and verify_password(password, auth.password_hash.get_secret_value())
-    ):
+    # Verify credentials. Empty fields and a wrong username never reach bcrypt or start a watch.
+    credentials_ok = False
+    client_gone = False
+    check_aborted = False
+    # compare_digest raises TypeError for non-ASCII str arguments, so compare bytes.
+    if username and password and secrets.compare_digest(username.encode(), auth.username.encode()):
+        async with watch_client_disconnect(request.receive) as watch:
+            try:
+                credentials_ok = await verify_password_async(
+                    password, auth.password_hash.get_secret_value(), abort_if=watch.client_gone
+                )
+            except PasswordCheckAborted:
+                check_aborted = True
+            client_gone = watch.client_gone()
+
+    if check_aborted:
+        # The client left while this login waited for a hash slot: no password check was run. The
+        # attempt stays counted and nothing is given back.
+        logger.info("Login check skipped: client disconnected while waiting for a hash slot; attempt stays counted")
+        return Response(status_code=400)
+
+    if credentials_ok and client_gone:
+        # The client disconnected before the check finished: nobody receives this response. The
+        # attempt stays counted, no unit is given back and no session is issued. 400 keeps an
+        # access log from showing a redirect for an attempt that is counted as failed.
+        logger.info("Login result not delivered: client disconnected before the check finished; attempt stays counted")
+        return Response(status_code=400)
+
+    if credentials_ok:
+        # Gives back only this attempt's own unit, and only when the result is being delivered
+        # to a client that is still connected; other failures and reservations are untouched.
+        _release_attempt(reservation)
         # Success: set session cookie and redirect
         session_value = sign_session(username, auth.session_secret.get_secret_value())
-        redirect_url = _safe_next_url(next_url) if next_url else str(request.url_for("dashboard"))
+        if next_url:
+            redirect_url = _safe_next_url(next_url, request.scope.get("root_path", ""))
+        else:
+            redirect_url = str(request.url_for("dashboard"))
         response = RedirectResponse(url=redirect_url, status_code=303)
         response.set_cookie(
             "triggarr_session",
@@ -2117,8 +2164,7 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse:
         logger.info("Login successful")
         return response
 
-    # Failure: record for rate limiting, then re-render with error (D-04)
-    _record_failure(client_ip)
+    # Failure: the unit reserved on arrival stays in the window as this attempt's recorded failure
     logger.warning("Login failed: invalid credentials")
     return templates.TemplateResponse(
         request=request,
@@ -2127,7 +2173,7 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse:
             "error": "Invalid username or password",
             "info": None,
             "username": username,
-            "next_url": _safe_next_url(next_url) if next_url else "",
+            "next_url": _safe_next_url(next_url, request.scope.get("root_path", "")) if next_url else "",
             "needs_setup": auth.needs_setup,
         },
     )
@@ -2183,7 +2229,7 @@ async def change_password(request: Request) -> HTMLResponse:
     async with request.app.state.search_lock:
         # Verify current password inside lock to prevent TOCTOU race (WR-01)
         current_settings = request.app.state.settings
-        if not verify_password(current_password, current_settings.auth.password_hash.get_secret_value()):
+        if not await verify_password_async(current_password, current_settings.auth.password_hash.get_secret_value()):
             logger.warning("Password change failed: incorrect current password")
             return templates.TemplateResponse(
                 request=request,
@@ -2193,7 +2239,7 @@ async def change_password(request: Request) -> HTMLResponse:
 
         # Hash and persist -- catch bcrypt 72-byte limit
         try:
-            new_hash = hash_password(new_password)
+            new_hash = await hash_password_async(new_password)
         except ValueError:
             return templates.TemplateResponse(
                 request=request,
@@ -2594,7 +2640,7 @@ async def reset_confirm_post(request: Request) -> HTMLResponse:
         # Valid token — proceed with apply in change_password's exact order (D-10).
         # Hash new password; catch bcrypt 72-byte limit (D-09).
         try:
-            new_hash = hash_password(new_password)
+            new_hash = await hash_password_async(new_password)
         except ValueError:
             return templates.TemplateResponse(
                 request=request,

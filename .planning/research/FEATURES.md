@@ -1,290 +1,153 @@
-# Feature Research: v2.14 Reliability
+# Feature Landscape: v2.15 Authentication Safety & Responsiveness
 
-**Domain:** Failure-mode correctness for a self-hosted *arr automation daemon (Triggarr) — no new user-facing features, only defined behavior under failed writes, ambiguous network responses, and partial startup/shutdown.
-**Researched:** 2026-11-15
-**Confidence:** HIGH overall (every behavioral claim below is grounded either in a direct read of `triggarr/` source at the cited line, or in a fetch of the official Radarr/Sonarr/Lidarr source/docs; a few comparable-tool and industry-pattern claims are MEDIUM and flagged individually)
+**Domain:** Auth-boundary hardening for a single-user, self-hosted *arr-style daemon (FastAPI + htmx), no redesign
+**Researched:** 2026-11-30
+**Overall confidence:** MEDIUM-HIGH. Code claims are read directly from `triggarr/web/middleware.py`, `triggarr/web/security.py`, `triggarr/__main__.py`, `triggarr/auth.py` and `routes.py`. Peer-app claims are from web search of community and wiki sources (MEDIUM). Nothing below has been reproduced yet; every "defect" is a hypothesis that Phase 1 must confirm or rule out.
 
-This research reads as a gap analysis against the *current* Triggarr codebase, not a greenfield survey — this is a hardening milestone on a shipped app. Each category below states what Triggarr does **today** (with file:line evidence), what the Servarr apps and comparable tools do, and classifies the fix as table stakes / differentiator / anti-feature.
+## Comparable-app baseline (what the ecosystem does)
 
----
+| App | Behavior relevant here | Confidence |
+|-----|------------------------|------------|
+| Sonarr/Radarr/Prowlarr | Forms/Basic/External/Disabled-for-Local modes, `X-Api-Key` header, no CSRF tokens. The local-address bypass is the known spoofing risk: Radarr only trusts `X-Forwarded-For` from listed trusted networks. External mode is the supported Authelia/Authentik pattern, with `/api` left to API-key traffic. Radarr v6 dropped Basic and converts it to Forms. | MEDIUM ([Servarr wiki](https://wiki.servarr.com/radarr/settings), [SSD Nodes](https://www.ssdnodes.com/learn/sonarr-radarr-behind-a-reverse-proxy)) |
+| Jellyfin | Since 10.10.7, `X-Forwarded-For` is trusted only from configured Known Proxies. Before that it was read from any source, which enabled IP spoofing and auth-bypass. Unset proxies means all traffic appears to come from the proxy IP. | MEDIUM ([Jellyfin networking docs](http://next.jellyfin.org/docs/general/networking/), community) |
+| Home Assistant | Rejects forwarded headers from untrusted proxies with a bare 400. Open issue [#188424](https://github.com/home-assistant/core/issues/188424) asks for an actionable message. The most common support burden is the Docker proxy IP not being trusted. | MEDIUM-HIGH |
+| Triggarr today | Uvicorn `proxy_headers=True` with `forwarded_allow_ips` from `TRUSTED_PROXY_IPS`, default `127.0.0.1`. Rate limiter and cookie `Secure` both depend on this being right. | HIGH (code) |
 
-## Category: State & Config Consistency
+Lesson from peers: the shared failure is not "attacker spoofs header". It is "proxy IP isn't trusted, so every user shares one rate-limit bucket, `Secure` is missing, and Origin checks 403 legit posts". Spoofing is the secondary case, reachable only when the operator sets `TRUSTED_PROXY_IPS=*`. Triggarr already documents that case in `routes.py` near line 2076.
 
-### Current behavior (confirmed by reading the code)
+## Table Stakes (must be in the milestone)
 
-- **Instance removal writes in the wrong order.** `remove_instance` (`triggarr/web/routes.py:937-991`) does `del instances[instance_name]` — which mutates the **live** `settings` object in place, since `instances = getattr(settings, app_name)` returns the real dict reference — and only *afterward* calls `_atomic_toml_write`. If that write raises (disk full, permission error, `OSError` from `os.replace`), the exception propagates out of the `async with search_lock` block with the instance already gone from live `settings`, while the scheduler job and the HTTP client for that instance are *still present* (their cleanup lines run after the write, in the same block). Today a failed write produces a worse partial state than doing nothing: settings says the instance is gone, but the job keeps firing against clients that still exist. `add_instance` (routes.py:899-934), by contrast, already does this correctly — it builds a candidate `config_dict`, validates it via `SettingsModel(**config_dict)`, and only mutates live state (`request.app.state.settings = new_settings`) after the write succeeds. The target behavior is simply applying `add_instance`'s validate-then-write-then-mutate ordering to removal.
-- **Non-object state JSON crashes instead of recovering.** `load_state` (`triggarr/state.py:210-245`) catches `json.JSONDecodeError`/`OSError` from `json.load`, but a syntactically valid JSON document that isn't an object (`[]`, `42`, `null`) parses fine and is then handed to `_is_v22_state_format(data)` and `_merge_defaults(data)`, both of which call `data.get(section, {})` — `list`, `int`, and `NoneType` have no `.get`, so this raises `AttributeError` uncaught. This is a documented, named gap already: `.planning/PROJECT.md`'s tech-debt note cites `test_state_wrong_structure_list_crashes` as "a limitation in `_merge_defaults`."
+| Feature | Why expected | Complexity | Dependencies on existing code |
+|---------|--------------|------------|-------------------------------|
+| bcrypt off the event loop (`asyncio.to_thread` or a bounded executor) for login, setup, password change, reset confirm, and Basic-auth verification | Cost-12 bcrypt is about 200-300 ms of CPU per call. Run inline, it freezes every request and APScheduler jobs sharing the loop. | Low-Med | `auth.hash_password` / `verify_password` (sync) called from `routes.py` (~1928, 2103, 2186, 2196, 2597) and `middleware.py:193`. Rate-limit check must stay before hashing, and its lock semantics must not change. |
+| Proof test that unrelated work progresses during hashing (e.g. concurrent `/health` latency under N parallel logins) | The "Done when" criterion is behavioral, not structural. | Low-Med | Existing pytest-asyncio setup |
+| Bound the concurrency of hashing | Unbounded threads let a login flood saturate the threadpool and still starve other work. | Low | Interacts with the login rate limiter and the Basic path (see Basic gap below) |
+| Written verdict per boundary: reproduced / ruled out / needs deployment evidence | Roadmap says "reproduce, or rule out"; PROJECT.md wants undemonstrated items recorded as ruled out. | Low | None |
+| Regression tests only for reproduced defects | Roadmap rule | Low per fix | `tests/` auth suite (109 tests) |
+| Compatibility matrix run for every boundary changed: browser login/setup/reset/logout, API-key client, Basic client, Traefik/nginx/Caddy/SWAG, External behind Authelia | Roadmap compatibility item | Med (mostly manual or deployed) | Production NAS deployment, existing walkthrough process |
 
-### Classification
+## Per-area review: reproducible defect vs. evidence that rules it out
 
-| Behavior | Class | Complexity | Notes |
-|---|---|---|---|
-| Validate-then-write-then-mutate ordering for instance removal | Table stakes | LOW | Mechanical reordering mirroring `add_instance`'s already-correct pattern in the same file; no new write primitive needed. |
-| Non-object state JSON (`[]`, `42`, `null`) treated as corrupt → reset to defaults (same as JSON-decode-error path) | Table stakes | LOW | One `isinstance(data, dict)` guard before `_is_v22_state_format`/`_merge_defaults`, reusing the existing "corrupt state file -- resetting to defaults" warning log and `_default_state()` fallback at `state.py:239`. |
-| A config migration/validation framework that handles arbitrary malformed shapes generically | Anti-feature | — | Out of scope per ROADMAP ("No blanket I/O or offloading rewrite"); the two gaps above are narrow and don't need generic infrastructure. |
+### 1. Missing Origin/Referer on mutations (`OriginCheckMiddleware`)
 
-**Dependency:** both fixes are independent of each other and of every other category; neither touches search delivery, backups, or the Sonarr lifecycle question. Low risk to parallelize in the same phase.
+What peers do: *arr apps and Jellyfin use no CSRF tokens. They rely on SameSite cookies plus API-key headers.
 
----
+Analysis:
+- A browser with a `SameSite=Lax` cookie does not attach it on cross-site POST. That already blocks classic CSRF against Forms-mode sessions.
+- The residual exposure is modes where the credential is attached by the browser regardless of site: **Basic** (cached Authorization header is sent cross-site) and **External** (proxy session cookie, which is the proxy's own SameSite policy). In both, a browser POST without Origin/Referer is unusual. Modern browsers send Origin on all cross-origin POSTs, so the "both absent" case is non-browser clients plus legacy edge cases (`Referrer-Policy: no-referrer` form posts still send Origin).
+- Failing closed would break API-key clients (curl, scripts, other *arr apps), which legitimately send neither header.
 
-## Category: Resource Lifecycle (narrowed)
+| Concrete defect that justifies a fix | Evidence that rules it out |
+|--------------------------------------|----------------------------|
+| In Basic or External mode, a cross-site auto-submitting form to a state-changing route (e.g. `/settings/...`, `/logout`, password change, key regeneration) succeeds with no Origin and no Referer. Reproduce with a test client, then with a real browser using `Referrer-Policy: no-referrer` and a cross-origin form POST. | Browser matrix shows Chrome, Firefox and Safari always send `Origin` on cross-origin POST (including under `no-referrer`), so the "both absent" state is unreachable cross-site. In Forms mode, show SameSite=Lax withholds the cookie. |
+| A mutation route reachable with only a browser-attached credential and no Origin, where a state change has real impact (password change needs the current password, so it is likely safe). Make a list of mutating routes by credential type. | Every browser-reachable mutating route either needs a secret the attacker lacks (current password, reset token) or only the Lax cookie. |
 
-### Current behavior (confirmed by reading the code)
+Likely outcome: low severity in Forms mode, plausible in Basic/External. Candidate fix: reject when both are absent **only if** the request carries no `X-Api-Key` and no `Authorization` bearer-style API client signal, or only when `Sec-Fetch-Site` is present and not `same-origin`/`none`. `Sec-Fetch-Site` is more precise than Origin for browsers and is absent for non-browser clients, so it avoids breaking scripts. Treat it as a differentiator, not table stakes. HX-Request alone is not accepted as a signal.
 
-- **Failed startup leaks what it opened.** `create_lifespan`'s inner `lifespan()` (`triggarr/search/scheduler.py:480-651`) opens the shared `aiosqlite` connection (`db = await aiosqlite.connect(db_path)`, line 496) and creates every enabled instance's long-lived `httpx.AsyncClient` (lines 534-544) *before* reaching `try: yield` (line 669). The `finally:` block that closes clients and the database (lines 747-753) is physically part of that `try/finally`, which only starts executing once `yield` is reached. Anything that raises between `db = await aiosqlite.connect(...)` and `try: yield` — `init_db` failing, `ensure_cutover_recorded` raising (explicitly documented as deliberately uncaught at line 522-526), a client constructor failing — skips the `finally` entirely. The db connection and any already-constructed httpx clients leak (open file descriptors / sockets) and the process typically exits via the uncaught exception, but under a supervisor that catches and retries without a fresh process (or in a test harness that reuses an event loop), those handles are never released.
-- **One client's close failure stops every other close, including the database's.** The shutdown closing loop (`scheduler.py:747-750`) is:
-  ```python
-  for app_type in APP_TYPES:
-      for client in getattr(app.state, f"{app_type}_clients", {}).values():
-          await client.close()
-  await app.state.db.close()
-  ```
-  `ArrClient.close()` (`triggarr/clients/base.py:306-308`) is just `await self._client.aclose()` with no internal try/except. If any one client's `aclose()` raises, the exception propagates out of the nested loop immediately — every other instance's client (including other apps) and the database connection are never closed. This is the literal opposite of the target behavior ("one client's close failure... does not stop other clients or the database from closing").
+**Compat hazard in the same code (higher likelihood than the above):** the check compares `Origin` netloc to the `Host` header. Behind nginx with `proxy_pass` and no `proxy_set_header Host $host`, Host is the upstream `host:port`, so every legit POST 403s. A proxy mounted under a path or non-default port can also differ. This is a reproducible false-positive class (a defect of over-blocking). Evidence to rule out: a matrix run through Traefik, nginx (default config), Caddy, SWAG with real POST login. If it reproduces, the fix is documentation first and `X-Forwarded-Host` honoring only if uvicorn's trusted-proxy path supplies it. Do not read forwarded headers directly in app code.
 
-### Classification
+### 2. Auth-exempt prefix matching (`EXEMPT_PREFIXES`)
 
-| Behavior | Class | Complexity | Notes |
-|---|---|---|---|
-| Startup wraps resource acquisition (db connect, client construction) so a later startup failure closes what was already opened | Table stakes | MEDIUM | Needs either an explicit cleanup list threaded through the startup sequence or restructuring so `db`/clients are opened inside their own `try`/`except`-and-close-then-reraise, or an `AsyncExitStack`. Must not change the happy-path behavior (clients still end up on `app.state` for the lifetime of the app). |
-| Shutdown closes every client independently (each wrapped so one failure is logged, not raised) and always attempts the database close afterward | Table stakes | LOW-MEDIUM | A `try/except` (or `asyncio.gather(..., return_exceptions=True)`) per client close, logging the sanitized exception via the existing `_sanitize_exc` helper, then unconditionally closing `db` in a `finally`. |
-| "No blanket I/O or offloading rewrite" / generic resource-pool abstraction | Anti-feature | — | Explicit ROADMAP scope fence; the fix is narrow exception handling around existing acquire/release points, not a new resource-management layer. |
-| "Correct cursor lifetime issues locally if confirmed" (ROADMAP wording) | Unclear — needs phase-time verification | — | No cursor-lifetime defect was found while reading `scheduler.py`/`state.py` for this research; this line item should be re-verified against the current code at phase-planning time rather than assumed. |
+Current state: `/reset` already uses exact-or-`/reset/`. `/health`, `/static`, `/login`, `/setup` use bare `startswith`.
 
-**Dependency:** the startup fix and the shutdown fix touch the same function (`create_lifespan`) but are otherwise independent of each other and of every other category. The shutdown fix has no dependency on the backup or search-delivery work.
+| Concrete defect | Evidence that rules it out |
+|-----------------|----------------------------|
+| A real registered route whose path begins with one of the four prefixes but is not intended to be public, e.g. `/health/...` returning detail, `/static...`, `/login...`, `/setup...` sub-routes. Reproduce by enumerating `app.routes` and flagging any path where `startswith(prefix)` is true but the path is not on an intended-public list. | The route enumeration shows exactly the intended routes under each prefix. Add a test asserting the full set, so a future `/loginXYZ`, `/setup-foo` or `/healthz-debug` route fails the test. |
+| `/setup` reachable after setup completes and able to overwrite credentials. | Handler guards on `needs_setup`; test posts to `/setup` after configuration and gets a rejection. |
+| Path normalization: `//login`, `/login/../settings`, percent-encoded variants, trailing-slash behavior and `root_path` handling bypass or mis-match. | Starlette normalizes `request.url.path` before middleware. Prove with test-client cases. |
 
----
+Likely outcome: hypothetical today (no such routes exist), so the proportionate fix is to tighten to exact-or-`prefix/` (same pattern already used for `/reset`) plus the route-enumeration guard test. Low complexity, no behavior change. Note `/static` and `/health` need the `/`-boundary form too. Ruling out an actual exploit and landing the tightening can both be true. The tightening is cheap hardening and the roadmap says fix only what reproduces, so record it as "hardening, no exploit" and let the owner decide.
 
-## Category: Search-Command Delivery
+### 3. Trusted proxy, X-Forwarded-For, rate limiter, `is_secure_request`
 
-### What Triggarr does today (confirmed by reading the code)
+What peers do: Jellyfin and Home Assistant both moved to "trust forwarded headers only from configured proxies", with a clear log when they are rejected. Home Assistant's bare 400 is the cited anti-example.
 
-`ArrClient._request_with_retry` (`triggarr/clients/base.py:64-99`) is shared by **both** `get()` and `post()`:
+| Concrete defect | Evidence that rules it out |
+|-----------------|----------------------------|
+| **Shared-bucket lockout (most likely real).** In Docker, the proxy connects from a bridge IP, which is not in the default `127.0.0.1`. `request.client.host` is then the proxy for all users, so one attacker's failed logins lock the legitimate owner out of `/login` and `/reset` (DoS), and the limiter gives no per-attacker protection. Reproduce: Traefik container plus Triggarr container with defaults, 5+ failed logins from one client, then log in from another client. | Standard compose docs set `TRUSTED_PROXY_IPS` to the proxy network, or the deployment matrix shows real client IPs in logs. If defaults already work in supported topologies, rule out and document. |
+| **Missing `Secure` on cookie** behind TLS-terminating proxy with untrusted proxy IP: scheme is `http`, so the session cookie is issued without `Secure`. Reproduce: HTTPS proxy to Triggarr over HTTP, inspect `Set-Cookie`. | Cookie shows `Secure` through each supported proxy with documented config. |
+| **Spoofable limiter** with `TRUSTED_PROXY_IPS=*`: attacker rotates `X-Forwarded-For` to dodge limits. Already documented in code. | Startup warning exists for `*` (`__main__.py` ~61-64). Ruled out as accepted, documented operator choice. Reproduction only confirms the documented trade-off. |
+| **Basic path has no rate limiting at all.** `_handle_basic_auth` runs bcrypt per attempt with no limiter, so Basic mode allows unthrottled password guessing (bounded only by CPU), and each attempt costs 200-300 ms of work. After the bcrypt change this is also a threadpool-saturation vector. Reproduce: N rapid wrong Basic credentials, observe no 429. | Confirm `_check_rate_limit` is reached on Basic failures. From the grep it is called only from the login route (routes.py ~2080) and the reset path (~2539). Likely a real gap. This is the highest-value finding in this area: it is a demonstrated absence, and it ties directly to the bcrypt work. |
+| X-Forwarded-For multi-hop handling (Cloudflare to Traefik to app): uvicorn takes the right-most untrusted entry; check that it yields the real client rather than an intermediate hop. | Test with a two-proxy chain and confirm the logged IP. If wrong, document rather than parse headers in app code. |
 
-```python
-try:
-    response = await self._client.request(method, path, **kwargs)
-    response.raise_for_status()
-    return response
-except (httpx.HTTPStatusError, httpx.TransportError):
-    await asyncio.sleep(2)
-    try:
-        response = await self._client.request(method, path, **kwargs)
-        ...
-```
+Table-stakes fix shape: apply the existing limiter to failed Basic attempts (keyed by `request.client.host`); document `TRUSTED_PROXY_IPS` per proxy; consider a **startup/log hint** when a request arrives with `X-Forwarded-For` or `X-Forwarded-Proto` from an untrusted peer (Home Assistant's open issue shows the cost of silence). The hint is a differentiator, not required.
 
-`httpx.TimeoutException` is a direct subclass of `httpx.TransportError` (confirmed from httpx's own exceptions documentation — `HTTPError → RequestError → TransportError → TimeoutException → {ConnectTimeout, ReadTimeout, WriteTimeout, PoolTimeout}`). So a POST to `/api/v3/command` (Radarr/Sonarr) or `/api/v1/command` (Lidarr) whose **response** times out is unconditionally retried after a 2-second sleep — identical body, identical endpoint, no idempotency key, no status check in between. `search_movies`, `search_season`, and `search_albums` (`triggarr/clients/radarr.py:61-66`, `sonarr.py:172-181`, `lidarr.py:93-98`) all call `post()` and inherit this behavior. `_search_and_record` (`triggarr/search/engine.py:510-599`) then treats the eventual outcome as a strict binary: any exception ⇒ `tally.record_failed()`; no exception ⇒ `tally.record_accepted()` (comment at line 568: "Command accepted -- the *arr committed to the search regardless of what happens next"). There is currently no third state.
+### 4. Cookie flags and CSP
 
-### How Radarr/Sonarr/Lidarr actually handle a duplicate command — HIGH confidence, read directly from source
+| Concrete defect | Evidence that rules it out |
+|-----------------|----------------------------|
+| `SameSite=Lax` blocks login or logout in a supported deployment. Authelia/portal redirects land as top-level GET navigations, which Lax permits; embedded or iframe dashboards would break but `frame-ancestors 'none'` and `X-Frame-Options: DENY` already forbid framing by design. | Browser walkthrough through the proxy matrix passes login, logout and redirect-with-`next`. Not a defect. |
+| `Secure` omitted over HTTPS (see area 3) or set over plain HTTP, so the cookie is never stored (LAN `http://nas:port`). `secure=is_secure_request()` handles this correctly if the scheme is right. | Both LAN-HTTP and proxied-HTTPS walkthroughs set and return the cookie. |
+| `delete_cookie` on logout mismatching the set attributes (path, domain, secure), leaving the cookie alive in some browsers. Logout sets `path="/"`; confirm set-cookie paths are also `/`. Under `ROOT_PATH` a non-root path may differ. | Test: set cookie then logout, assert expiry with identical attributes, including under `root_path`. |
+| CSP blocks a legitimate asset in a proxy deployment (inline style needs `'unsafe-inline'`, already allowed; htmx inline handlers; nonce missing from an error page or a 4xx/5xx response generated outside the template path). Reproduce: browser console CSP violations on login, setup, reset, error pages, 429 page. | Zero console CSP violations across those pages. A nonce is generated per request in `SecurityHeadersMiddleware`, so check responses built by other middleware (403 and 401 plain responses carry the header but have no scripts, so no issue). |
+| Cookie lacks `__Host-` prefix. | Not a defect; a differentiator at most, and a cookie rename invalidates every session. Anti-feature for this milestone. |
 
-All three apps share the same `CommandQueueManager.Push<TCommand>` implementation (`src/NzbDrone.Core/Messaging/Commands/CommandQueueManager.cs` — fetched and confirmed byte-for-byte equivalent in `Radarr/Radarr`, `Sonarr/Sonarr`, and `Lidarr/Lidarr` `develop` branches):
+Likely outcome: cookie flags and CSP are probably clean. Expected deliverable is "ruled out with evidence", not code.
 
-1. Inside a `lock (_commandQueue)`, it looks up `QueuedOrStarted(command.Name)` — commands with the same `Name` that are still in status `Queued` or `Started` (i.e., not yet `Completed`/`Failed`/`Aborted`).
-2. It compares bodies with `CommandEqualityComparer.Instance.Equals(c.Body, command)` (field-level equality — for `MoviesSearch` that's the `movieIds` list; for `SeasonSearch`, `seriesId`+`seasonNumber`; for `AlbumSearch`, `albumIds`).
-3. **If a match is found, it returns the existing command object instead of inserting a new one**, logging `"Command is already in progress: {0}"` at Trace level. Only on no match does it `_repo.Insert(commandModel)` with `Status = Queued`.
+### 5. Event loop and hashing
 
-**What this means for Triggarr's retry risk:** server-side dedup only protects a retry that arrives *while the original command is still `Queued` or `Started`*. Once a command transitions to `Completed` (the search ran, indexers were hit, it's removed from the active in-memory queue), that window closes — a later POST with an identical body is treated as a brand-new command and dispatched again, hitting indexers a second time. Triggarr's current 2-second retry sits squarely inside the risk window for any search that completes in under ~2 seconds (plausible for a fast indexer set) and is *not* protected for any search slower than that. The *arr apps cannot protect Triggarr from duplicating a command whose first attempt already finished before the retry fires — this is a real, bounded limitation, not a client bug to "fix away."
+| Concrete defect | Evidence that rules it out |
+|-----------------|----------------------------|
+| Demonstrated stall: a measured delay on `/health` or scheduler tick while a login hashes. This is nearly certain given synchronous bcrypt in `async def` handlers and an `async dispatch`. | A timing test shows loop lag below a threshold after the change. Use loop-lag measurement (scheduled `asyncio.sleep(0)` ticks) rather than wall-clock `/health` timing, to avoid flaky CI. |
+| Process-wide effect: bcrypt releases the GIL for hashing, so a thread offload is effective. Verify empirically rather than assuming. | Concurrent-request test passes. |
 
-**Status/polling surface (HIGH confidence, GET endpoints exist; MEDIUM confidence on the full status enum):** `GET /api/v3/command` lists all tracked commands; `GET /api/v3/command/{id}` returns one by id. The response carries `status` (`queued`/`started`/`completed`, confirmed from a real Sonarr API payload in [Sonarr#4759](https://github.com/Sonarr/Sonarr/issues/4759); `failed`/`aborted`/`cancelled` also appear in community client libraries but were not independently confirmed from Sonarr's current source in this research — treat as MEDIUM confidence) plus `queued`/`started`/`ended` timestamps. Triggarr does not currently capture the command id from the POST response, so polling `GET /command/{id}` to confirm an ambiguous POST is new work, not a trivial addition — but it is read-only and idempotent, fitting squarely in "safe read retries stay."
+## Differentiators (worth doing only if cheap and evidence-backed)
 
-### What comparable tools do for an ambiguous/unconfirmed outcome — MEDIUM confidence (community tools, not official docs)
-
-- **Huntarr-Sonarr** (the now-retired community automation daemon closest in shape to Triggarr) exposed `API_TIMEOUT` (60s), `COMMAND_WAIT_DELAY`, and `COMMAND_WAIT_ATTEMPTS` as separate knobs — i.e., it polls the command's status after submitting it rather than resubmitting the command itself. This is the same "status lookup instead of blind replay" pattern GET `/command/{id}` would enable in Triggarr. Source: Unraid Community Apps template description for `Huntarr-Sonarr`; not verified against that project's own source (the upstream `plexguide/Huntarr.io` repository was taken down in 2026 after a credential-leak disclosure, so its current/successor code could not be checked directly).
-- **General distributed-systems guidance** (several independent blog/engineering sources, converging but non-primary) frames a timed-out write as one of three states — confirmed success, confirmed failure, or **unknown** — and is explicit that collapsing "unknown" into "failed" (triggering a retry) is the mistake that causes duplicate side effects; the recommended remedy for a non-idempotent call without a server-side idempotency key is a status lookup by id, not blind replay.
-
-### How this should interact with Triggarr's existing cycle grading (read from `triggarr/search/outcome.py` and `triggarr/search/scheduler.py`)
-
-`CycleTally`/`grade_cycle` (`outcome.py:30-204`) already has a precedent for a third bucket that is neither "accepted" nor "failed": `mark_unevaluated()` (Phase 79, unresolved tags) and `record_malformed()` (Phase 80, bad records) both feed an `incomplete` flag that can turn an otherwise-Success cycle into Partial without touching `failed` or `accepted`. An "unconfirmed delivery" command fits the same shape: it is not a confirmed accept (don't call `record_accepted()` — that would overstate what happened and inflate "last successful search"), and it is not a confirmed failure either (don't call `record_failed()` — that's what the SAFETY-03 consecutive-failure counter reads: `if grade == GRADE_FAILED:` at `scheduler.py:326`). Routing it through a new additive tally field analogous to `unevaluated`/`malformed_by_queue` keeps it out of SAFETY-03 while still surfacing on the dashboard and the "Show N reasons" expander (`cycle_view`, `outcome.py:219+`), exactly like today's unresolved-tag and malformed-record rows.
-
-One edge case the existing `grade_cycle` table does not cleanly resolve and should be settled at requirements/planning time, not assumed here: a cycle where **every** dispatched command is unconfirmed (zero accepted, zero definite-failed). Under the current formula (`incomplete` feeding the `failed > 0 or incomplete or eligible_active > 0 → Failed` branch), an all-unconfirmed cycle would grade Failed and *would* trip SAFETY-03 — which may be too aggressive for a single transient timeout on an otherwise-healthy instance. This is a genuine design choice, not a research gap.
-
-### Classification
-
-| Behavior | Class | Complexity | Notes |
-|---|---|---|---|
-| POST to `/command` (Radarr/Sonarr) or `/api/v1/command` (Lidarr) never blindly retries on a timed-out response | Table stakes | LOW-MEDIUM | Split retry behavior by HTTP method/idempotency instead of catching `TransportError` uniformly — e.g. GET keeps the existing retry, POST on `httpx.TimeoutException` (or all of `TransportError`) returns/raises a distinguishable "delivery unknown" result instead of resubmitting. |
-| GET reads (wanted/missing, cutoff, tags, system status, grab history) keep their existing single-retry-on-failure behavior | Table stakes (already shipped, do not regress) | — | These are naturally idempotent; the milestone explicitly preserves this ("safe read retries stay"). |
-| A distinguishable "unconfirmed/unknown delivery" outcome, fed into cycle grading via the existing additive-tally pattern (not folded into accepted or failed) | Table stakes | MEDIUM | Reuses `CycleTally`'s established extension point; needs a decision on whether an all-unconfirmed cycle should grade Partial or Failed, and whether it should count toward SAFETY-03 (see edge case above). |
-| Capturing the *arr command id from the POST response and polling `GET /command/{id}` to resolve "unconfirmed" into a definite outcome after the fact | Differentiator | MEDIUM-HIGH | Genuinely useful (turns "unknown" into "confirmed" without ever re-POSTing), but it's new surface area: a response model, a follow-up poll with its own timeout/retry semantics, and a place to store the pending command id across a cycle boundary. Not required to meet the milestone's stated "Done when" (distinguish confirmed from unknown + stop blind retries); worth flagging as a clean follow-on, not assuming it ships in this milestone. |
-| Claiming exactly-once delivery | Anti-feature | — | The server-side dedup window (queued/started only) cannot cover a retry arriving after the original command completed; Triggarr cannot observe the *arr's internal queue state without polling, and even polling has its own race window. Any "Done when" wording must say "distinguish confirmed vs. unknown," never "guarantee exactly-once." |
-| A generic retry framework (configurable backoff/retry policies per endpoint, pluggable retry strategies) | Anti-feature | — | Explicit ROADMAP scope fence; the actual fix is a narrow behavior split on one function (`_request_with_retry`) for one specific call shape (POST to `/command`). |
-| Auto-resending an unconfirmed command on the *next* scheduled cycle, treating "unknown" as "needs re-search" | Anti-feature | — | This reintroduces the exact duplicate-search risk the milestone exists to close, just moved from "immediate retry" to "next cycle retry." The round-robin queue already naturally revisits items that were never marked searched; auto-resending unconfirmed ones specifically would double-dip them ahead of schedule for no confirmed benefit. |
-
-**Dependency:** the "unconfirmed" tally bucket depends on nothing else in this milestone but does touch the same code path (`_search_and_record`, `CycleTally`) across all three apps (Radarr/Sonarr/Lidarr cycle functions each call it), so it's one conceptual change applied in 3 call sites, not 3 independent changes. The GET/POST retry split is a prerequisite for the tally bucket to ever receive an unconfirmed signal (today, every POST either fully succeeds after retry or raises — there's no code path that currently distinguishes "the retry itself also timed out" from "the retry got a definite error").
-
----
-
-## Category: Pre-Upgrade Database Backups
-
-### Current behavior (confirmed by reading the code)
-
-`run_migrations` (`triggarr/db.py:172-236`) backs up the database before the *first* pending migration:
-
-```python
-backup_path = db_path.with_suffix(f".v{current}-backup")
-if backup_path.exists():
-    stamp = ...
-    timestamped_path = db_path.with_suffix(f".v{current}-backup-{stamp}")
-    shutil.copy2(db_path, timestamped_path)
-    ...
-else:
-    shutil.copy2(db_path, backup_path)
-```
-
-The canonical name is never overwritten — once it exists, every subsequent migration attempt at the same source version writes a *new*, uniquely timestamped file. A container that crash-loops partway through a migration (e.g. OOM-killed mid-transaction, repeatedly restarted by Docker's restart policy before the fix is deployed) will accumulate one new multi-megabyte-to-gigabyte backup file per restart, unbounded. There is no pruning, count cap, or age cap anywhere in this function or elsewhere in `db.py`.
-
-### What the *arr apps themselves do — HIGH confidence, from the official Servarr documentation source
-
-Fetched directly from `Servarr/Wiki`'s `sonarr/settings.md` (the documentation source repository backing wiki.servarr.com), General → Backups:
-
-- **Interval:** "How often would you like Sonarr to make a backup (default: every 7 days)."
-- **Retention:** "How long would you like Sonarr to hold on to each backup... After a new backup is made the oldest backup will be removed (default: 28 days)."
-
-Radarr and Lidarr expose the identical three settings (Folder/Interval/Retention) under the same General section (cross-referenced via Buildarr's Radarr/Sonarr config schemas, which encode the same 7-day/28-day defaults and a 1–90-day allowed range for retention — MEDIUM confidence, third-party tool docs rather than the wiki source itself, but consistent with the Sonarr wiki source). The operative pattern worth borrowing is **time-boxed retention with pruning triggered on each new backup**, not an unbounded accumulation — the *arr apps' own scheduled backups and Triggarr's crash-loop backups aren't the same trigger (time vs. failure), but the bound should look the same: a small number of recent backups, oldest pruned automatically.
-
-### Classification
-
-| Behavior | Class | Complexity | Notes |
-|---|---|---|---|
-| A fixed cap (count-based, e.g. keep the N most recent pre-migration backups at a given source version, or a simple age cap) with oldest-first pruning when a new backup is about to be written | Table stakes | LOW | Mirrors the *arr apps' own "new backup triggers pruning of the oldest" behavior; implementable as a small addition to the existing `backup_path.exists()` branch in `run_migrations`, no new subsystem. |
-| Keeping the *first* backup of a crash-loop (the one taken before any failed attempt) rather than always keeping only the *most recent* | Differentiator | LOW | Triggarr's comment already states the design intent ("earliest backup taken before any failed attempt") — the cap should be designed so pruning never discards that earliest-good backup, since it's the one actually safe to restore from if the current on-disk DB is now mid-migration-corrupt. A naive "keep last N by mtime" cap could accidentally prune the one backup that matters. |
-| A general-purpose scheduled/periodic backup feature (unrelated to migrations) exposed in the UI, matching *arr's user-facing Backup settings page | Anti-feature (for this milestone) | — | Out of scope — ROADMAP's target is specifically pre-upgrade migration backups being *bounded*, not a new user-facing backup/restore feature. Don't let "the *arr apps have a Backups settings page" pull in UI scope that wasn't asked for. |
-
-**Dependency:** none — purely additive to `run_migrations`, independent of every other category in this milestone.
-
----
-
-## Category: Removed-Instance Sonarr Pending Searches (bugs-005)
-
-### Current behavior (confirmed by reading the code, and by the project's own prior deep-review finding)
-
-Sonarr tracking already scopes correctly by stable ID — this part is *not* broken. `get_trackable_entries(db, instance_stable_id=...)` (`triggarr/db.py:991-1060`) and the pending-row cap check (`db.py:744-759`) both filter `WHERE ... instance_stable_id = ?`. The per-cycle tracking call for Sonarr (`triggarr/tracking.py:554`) always passes the *current* instance's own stable ID. So when an instance is removed and a different instance is later added under the same display name, it gets a fresh stable ID (confirmed by `.planning/backlog/MAINTENANCE.md`'s own note on this exact finding), and the new instance's tracking cycle can never select or credit the old instance's rows — **identity isolation already holds.**
-
-What's undefined is the **lifecycle of those orphaned rows**: nothing ever queries them again (no live instance's stable ID matches), so they sit in `search_history` forever with `outcome='searched'` (pending), never resolving, and — unless a consumer explicitly filters by currently-configured stable IDs — visible in the History UI/activity rail under whatever display name the row's `instance_id` text column holds, which looks identical to a legitimately still-pending search on a live instance of the same name. This is confusing for an operator (a search that will *never* be checked again looks indistinguishable from one still in flight) and leaves `search_history` holding rows with no possible future resolution.
-
-### A directly analogous precedent already shipped in this codebase
-
-The v2.12 attribution cutover faced a structurally identical problem — pre-fix Sonarr pending rows that must never be credited again — and solved it with a **computed, query-time "frozen" flag**, not a row mutation: `_LEGACY_PENDING_SQL` (`db.py:670`) compares a row's id against `attribution_cutover.legacy_max_history_id`; `get_trackable_entries` always excludes rows where that predicate is true (`db.py:999, 1032`); and the UI renders them distinctly ("Legacy — tracking discontinued," `activity_rail.html:78`, `history_results.html:157`) rather than as ordinary pending rows. This establishes Triggarr's own precedent for how to make an unresolvable-pending row *visibly* terminal instead of silently inert: compute a flag at query/render time (or, alternatively, write it once at removal time) and give it a distinct UI label — "not going to resolve, and here's why" — rather than leaving it looking like a normal in-flight search.
-
-### Classification
-
-| Behavior | Class | Complexity | Notes |
-|---|---|---|---|
-| Orphaned rows stop looking like live pending searches — labeled distinctly (e.g. "Instance removed," mirroring the existing "Legacy" treatment) in History/activity-rail rendering | Table stakes | LOW-MEDIUM | Can reuse the exact mechanism already in `db.py`/templates for legacy rows: a computed exclusion from `get_trackable_entries` plus a distinct render-time label. Needs a signal for "which stable IDs are no longer configured," which `cleanup_orphaned_instances` (`state.py:323-343`) already computes for `AppState` cleanup and could be extended to flag affected `search_history` rows, OR computed at render/query time by comparing against currently-configured stable IDs (no DB write needed — closer to how `is_legacy` already works). | 
-| Explicit exclusion from `get_trackable_entries` for any stable ID no longer in the removed-instance's cleanup pass (defense in depth; today's scoping already prevents this, but an explicit "never select a stable ID that isn't currently configured" guard costs little and documents the invariant in code) | Differentiator | LOW | Belt-and-suspenders on top of an already-correct mechanism; worth doing because it makes the identity-isolation invariant visible/testable at the query layer rather than only "true because nothing calls it with that ID anymore." |
-| Deleting orphaned rows outright on instance removal | Anti-feature (unless explicitly requested) | — | Throws away real search history a user might want to audit later ("did Triggarr actually search before I removed that instance?"); the "Legacy" precedent in this same codebase chose to keep and label rows rather than delete them, for exactly this reason. |
-| Re-attributing orphaned rows to a new instance of the same name | Anti-feature | — | This is precisely the identity-isolation violation bugs-005 was raised to prevent; explicitly ruled out by the ROADMAP wording ("no row is selected or credited by an ID other than its own"). |
-| An expiry/TTL sweep job that purges old orphaned rows after N days | Possible differentiator, not required | MEDIUM | Reasonable for long-term `search_history` growth control, but it's a new scheduled job plus a retention policy decision (how long is long enough to audit?) — heavier than just labeling, and the existing bounded-history trim (`max_history_rows`, `PendingCapExceeded`) already caps *resolved* rows; orphaned pending rows under a dead stable ID would need their own cap discussion. Treat as a stretch goal, not the minimum "defined lifecycle." |
-
-**Dependency:** relies on `cleanup_orphaned_instances`' existing notion of "configured vs. not" (`state.py:323-343`) or an equivalent live comparison; otherwise independent of every other category. No dependency on the search-delivery or backup work.
-
----
-
-## Category: Telemetry (FASTAPI_OTEL_AUTO_CONFIGURE)
-
-### Current behavior (already investigated by this project, not re-litigated here)
-
-`.planning/backlog/MAINTENANCE.md`'s SA-12 entry records a **correction** made during the v2.12.1 release review (2026-11-14): the originally-suspected startup-failure risk from `FASTAPI_OTEL_AUTO_CONFIGURE=true` was checked directly against a locally built v2.12.1 image with the variable and an OTLP endpoint both set. FastAPI 0.162.x catches its own telemetry-setup error internally (`fastapi/telemetry/_runtime.py`, logged as "Optional telemetry setup must not prevent application startup") and logs a warning; the web UI started and answered requests normally, exporting nothing. This is already HIGH confidence from the project's own live verification, not a claim being newly evaluated here.
-
-### Classification
-
-| Behavior | Class | Complexity | Notes |
-|---|---|---|---|
-| A regression test pinning "startup succeeds with `FASTAPI_OTEL_AUTO_CONFIGURE=true` set" so a future FastAPI upgrade can't silently reintroduce a startup failure | Table stakes | LOW | The behavior is already correct; what's missing is a test that fails loudly if a future FastAPI release changes it. |
-| Documentation stating telemetry export is unsupported (no OTLP collector integration is tested, maintained, or recommended) | Table stakes | LOW | Pure documentation — a line in README/docs noting the variable is inert for Triggarr's purposes beyond "doesn't break startup." |
-| Building out actual OpenTelemetry export support (traces/metrics to a collector) | Anti-feature (for this milestone, and arguably for this project generally) | — | Out of scope per ROADMAP's "reduced form" framing; would add an optional dependency and configuration surface for a single-user homelab tool with no stated observability requirement (OBS-01 is explicitly parked in STATE.md's deferred items, unrelated to this). |
-
-**Dependency:** none; fully independent, smallest item in the milestone.
-
----
+| Feature | Value | Complexity | Notes |
+|---------|-------|------------|-------|
+| `Sec-Fetch-Site` as a second signal in `OriginCheckMiddleware` when Origin and Referer are both absent | Closes the empty-header gap without breaking scripts | Low-Med | Only if area 1 reproduces. Not a new security setting; no config surface |
+| Log hint when forwarded headers arrive from an untrusted peer | Cuts the "everyone is locked out / no Secure cookie" support burden that Home Assistant is criticized for | Low | Logs only, no behavior change. Never log credentials |
+| Per-proxy deployment notes (Traefik, nginx `proxy_set_header Host`, Caddy, SWAG, Authelia External mode) in docs | Directly serves the compatibility goal | Low | Docs ride with a code PR (no docs-only PRs) |
+| Route-enumeration test that pins the set of public routes | Prevents future exemption drift permanently | Low | Preferred over cleverer matching |
+| Failed-attempt limiting for Basic mode | Brings Basic to parity with Forms | Low-Med | Treat as table stakes if the gap reproduces |
+
+## Anti-Features (do not build)
+
+| Anti-feature | Why avoid | Instead |
+|--------------|-----------|---------|
+| Cookie CSRF tokens / double-submit tokens | Out of scope, and htmx would need token plumbing on every request | Origin/Referer plus optional `Sec-Fetch-Site`, and SameSite |
+| Treating `HX-Request` as CSRF proof | Any cross-site form or fetch can set or omit it; roadmap forbids it | Ignore the header for security decisions |
+| Fail-closed on missing Origin for all mutations | Breaks API-key clients, scripts and other *arr integrations | Narrow rule only where a browser credential is implicit |
+| Parsing `X-Forwarded-*` in app code | Bypasses uvicorn's trust list, which is the vulnerability class Jellyfin fixed in 10.10.7 | Keep `is_secure_request` reading `request.url.scheme` only |
+| New settings for proxy trust, origin allowlists, exempt paths | "No speculative security settings" | Reuse `TRUSTED_PROXY_IPS`; fix or document |
+| Auto-trusting private/Docker ranges by default | Recreates the local-address-bypass spoofing class that *arr apps struggle with | Document the proxy network value per topology |
+| Per-user lockout, 2FA, CAPTCHA | New auth surface; single user, out of scope | Existing per-IP limiter |
+| Cookie rename (`__Host-`), session-format change | Logs out all sessions for no demonstrated defect | Leave as is |
+| Making Basic mode cache verification results in memory to skip bcrypt | Weakens credential check semantics; revocation after password change gets subtle | Offload to thread, keep cookie issuance as today |
 
 ## Feature Dependencies
 
 ```
-[Instance-removal write ordering]        (independent)
-[Non-object state JSON recovery]         (independent)
-
-[Startup resource cleanup on failure]    (independent, same function as ↓)
-[Shutdown per-client close isolation]    (independent, same function as ↑ — both touch create_lifespan)
-
-[POST/command retry split]  ──enables──> [Unconfirmed-delivery tally bucket]
-[Unconfirmed-delivery tally bucket]      ──feeds──> [Cycle grading / SAFETY-03 interaction decision]
-
-[Bounded pre-migration backups]          (independent)
-
-[cleanup_orphaned_instances' configured-ID signal] ──enables──> [Orphaned-row labeling in History/activity-rail]
-[Orphaned-row labeling]                  ──analogous-to──> [existing is_legacy / Legacy-row precedent]
-
-[FASTAPI_OTEL_AUTO_CONFIGURE regression test]  (independent)
-[Telemetry-unsupported documentation]          (independent)
+bcrypt offload -> bounded hashing concurrency
+bcrypt offload -> Basic-path rate limiting (otherwise offload makes the unthrottled path a thread-flood vector)
+Trusted-proxy evidence (area 3) -> rate-limit fix, Secure cookie fix, Origin Host-mismatch fix (all hinge on correct client IP / scheme / host)
+Origin/Referer finding (area 1) -> optional Sec-Fetch-Site rule
+Exempt-prefix tightening -> route-enumeration test (test first, then tighten)
+All fixes -> compatibility matrix (browser, API-key, Basic, 4 proxies, External)
 ```
 
-### Dependency notes
+## MVP Recommendation (ordering for the roadmap)
 
-- **POST/command retry split enables the unconfirmed-delivery tally bucket:** today no code path distinguishes "the retry also failed/timed out" from "a definite error occurred" — that distinction has to exist before `CycleTally` has anything new to record. Plan these in the same phase or sequence the retry-split work first.
-- **Orphaned-row labeling is analogous to, and should reuse the pattern of, the existing Legacy-row mechanism** (`_LEGACY_PENDING_SQL`, `is_legacy` rendering) — not a new UI concept. Treat the Legacy precedent as the design reference, not a fresh design problem.
-- **Startup-cleanup and shutdown-isolation share one function** (`create_lifespan` in `scheduler.py`) but are logically separable changes (acquire-time vs. release-time) and can be reviewed/tested independently even if landed in the same commit.
-- **Nothing in this milestone depends on the backup-bounding or telemetry items**, and they depend on nothing else — safe to sequence last or in parallel without blocking the higher-stakes correctness items (state/config, resource lifecycle, search delivery).
+1. **Phase A: bcrypt offload + loop-lag proof test.** Self-contained, certain defect, no boundary decisions. Include bounded concurrency. Keep rate-limit-before-hash ordering.
+2. **Phase B: evidence-gathering review with a written verdict table.** Reproduce areas 1-4 using a Traefik/nginx/Caddy test rig plus the test client. Output: reproduced / ruled out per item, no fixes yet. Scope each fix before writing it.
+3. **Phase C: fixes for reproduced items only.** Probable set, in confidence order: Basic-path rate limiting; exempt-prefix tightening with enumeration test (hardening, owner call); proxy-trust documentation and untrusted-proxy log hint; Origin changes only if a cross-site Basic/External repro lands.
+4. **Phase D: compatibility run on the deployed NAS**, covering every boundary changed.
 
----
+Defer: `Sec-Fetch-Site` (unless area 1 reproduces), any `__Host-` cookie work, any new setting.
 
-## MVP Definition (this milestone's "Done when," restated as scope)
+## Open questions for the phase research
 
-### In scope (table stakes — matches ROADMAP's stated Active requirements)
-
-- [ ] Validate-then-write-then-mutate ordering for instance removal (settings/jobs/clients stay consistent on a failed write)
-- [ ] Non-object state JSON treated as corrupt, not a crash
-- [ ] Startup failure closes whatever it already opened (db connection, already-constructed clients)
-- [ ] Shutdown closes every client independently; the database always gets closed regardless of any one client's close failure
-- [ ] POST to `/command`/`/api/v1/command` never blindly retries on a timed-out response; GET retries are unaffected
-- [ ] A distinguishable "unconfirmed delivery" outcome exists and is kept out of both "accepted" and SAFETY-03's Failed-only counter (exact grade/counter interaction is a requirements-time decision, not resolved here)
-- [ ] Pre-migration backups are bounded (count or age cap, oldest pruned, earliest-pre-crash-loop backup protected from premature pruning)
-- [ ] Orphaned Sonarr search rows from a removed instance get a defined, visible lifecycle (labeled, not silently pending forever) — identity isolation (already correct) must not regress
-- [ ] A regression test pins startup success under `FASTAPI_OTEL_AUTO_CONFIGURE=true`; docs note telemetry export is unsupported
-
-### Explicitly deferred / stretch (differentiators, not required for "Done when")
-
-- [ ] Capturing the *arr command id and polling `GET /command/{id}` to resolve "unconfirmed" into a definite outcome after the fact
-- [ ] An explicit "never select a stable ID that isn't currently configured" guard in `get_trackable_entries` (defense in depth on top of already-correct scoping)
-- [ ] A TTL/expiry sweep that purges (not just labels) old orphaned rows
-
-### Anti-features (do not build, named explicitly because they're easy to reach for)
-
-- [ ] Claiming exactly-once search-command delivery
-- [ ] A generic, configurable retry framework/policy engine
-- [ ] Auto-resending an unconfirmed command (immediately or on a later cycle) as if "unknown" meant "needs re-search"
-- [ ] A blanket I/O-handling or resource-pool rewrite in place of the narrow lifecycle fixes above
-- [ ] A new user-facing scheduled-backup feature (beyond bounding the existing pre-migration backups)
-- [ ] Deleting or silently re-attributing orphaned removed-instance rows
-
----
+- Does `Host` mismatch behind default nginx actually occur in the supported proxy list? This is the likeliest regression risk of any Origin change.
+- Does the Basic path hit the rate limiter anywhere? (grep says no; confirm by test.)
+- Which mutating routes can a browser reach with only an implicit credential in Basic/External mode?
+- What are the actual `request.client.host` and `url.scheme` seen in the production NAS topology (Docker bridge, proxy IP)? Live evidence beats the hypotheses above.
 
 ## Sources
 
-**Triggarr source (read directly for this research — HIGH confidence, primary):**
-- `triggarr/web/routes.py:899-991` (`add_instance`, `remove_instance`)
-- `triggarr/state.py:140-245` (`_is_v22_state_format`, `_merge_defaults`, `load_state`)
-- `triggarr/search/scheduler.py:460-757` (`create_lifespan`, SAFETY-03 wiring)
-- `triggarr/clients/base.py:17-315` (`_sanitize_exc`, `_request_with_retry`, `ArrClient.close`)
-- `triggarr/clients/radarr.py`, `triggarr/clients/sonarr.py`, `triggarr/clients/lidarr.py` (command endpoints)
-- `triggarr/search/engine.py:510-599` (`_search_and_record`)
-- `triggarr/search/outcome.py:1-230` (`CycleTally`, `grade_cycle`, `cycle_view`)
-- `triggarr/db.py:172-236` (pre-migration backup), `triggarr/db.py:664-1060` (legacy-pending precedent, `get_trackable_entries`, pending cap)
-- `.planning/PROJECT.md`, `.planning/ROADMAP.md`, `.planning/backlog/MAINTENANCE.md` (bugs-005, SA-12 correction, tech-debt notes)
-
-**Radarr/Sonarr/Lidarr official source and docs (HIGH confidence, fetched directly):**
-- [Radarr `CommandQueueManager.cs`](https://github.com/Radarr/Radarr/blob/develop/src/NzbDrone.Core/Messaging/Commands/CommandQueueManager.cs) — `Push<TCommand>` duplicate check (`QueuedOrStarted` + `CommandEqualityComparer`)
-- [Sonarr `CommandQueueManager.cs`](https://github.com/Sonarr/Sonarr/blob/develop/src/NzbDrone.Core/Messaging/Commands/CommandQueueManager.cs) — identical dedup logic
-- [Lidarr `CommandQueueManager.cs`](https://github.com/Lidarr/Lidarr/blob/develop/src/NzbDrone.Core/Messaging/Commands/CommandQueueManager.cs) — identical dedup logic
-- [Servarr Wiki source, `sonarr/settings.md`](https://github.com/Servarr/Wiki/blob/master/sonarr/settings.md) — official backup Interval (7 days) / Retention (28 days) defaults, oldest-pruned-on-new-backup behavior
-- [Radarr Wiki, API:Command](https://github.com/Radarr/Radarr/wiki/API:Command) — `GET /api/command`, `GET /api/command/{id}`
-- [Sonarr issue #4759](https://github.com/Sonarr/Sonarr/issues/4759) — real `queued`→`completed` command-status payloads, confirming result/success is not exposed via command status
-- [python-httpx exceptions documentation](https://www.python-httpx.org/exceptions/) — confirms `TimeoutException` is a `TransportError` subclass
-
-**Comparable tools and general patterns (MEDIUM confidence, community/secondary sources, used only to corroborate — not as the basis for any claim about Triggarr's own code or the *arr apps):**
-- Unraid Community Apps template for the retired `Huntarr-Sonarr` — `API_TIMEOUT`/`COMMAND_WAIT_DELAY`/`COMMAND_WAIT_ATTEMPTS` poll-after-submit pattern
-- [Buildarr Sonarr/Radarr General config schema](https://buildarr.github.io/plugins/sonarr/configuration/general/) — corroborates 7-day/28-day backup defaults and a 1–90-day retention range
-- [OneUptime: Retry a Timed-Out POST Without Duplicate Side Effects](https://oneuptime.com/blog/post/2026-08-14-retry-timed-out-post-idempotency/view) and related industry write-ups — three-state (confirmed-success / confirmed-failure / unknown) framing for ambiguous network responses
-
----
-*Feature research for: Triggarr v2.14 Reliability*
-*Researched: 2026-11-15*
+- Code read: `triggarr/web/middleware.py`, `triggarr/web/security.py`, `triggarr/__main__.py` (lines 28-33, 61-82), `triggarr/auth.py`, `triggarr/web/routes.py` (~1928, 1971, 2076-2080, 2103, 2140, 2186-2196, 2539, 2597) — HIGH
+- `.planning/ROADMAP.md` "Next milestone: Authentication Safety & Responsiveness"; `.planning/PROJECT.md` — HIGH
+- [Radarr settings (Servarr wiki)](https://wiki.servarr.com/radarr/settings) — MEDIUM
+- [Sonarr and Radarr behind a reverse proxy (SSD Nodes)](https://www.ssdnodes.com/learn/sonarr-radarr-behind-a-reverse-proxy) — LOW-MEDIUM, third-party; partly disagrees with the wiki on local-address bypass behavior
+- [Jellyfin networking docs](http://next.jellyfin.org/docs/general/networking/) and community posts on 10.10.7 Known Proxies change — MEDIUM
+- [Home Assistant core issue #188424](https://github.com/home-assistant/core/issues/188424) and community 400 Bad Request threads — MEDIUM-HIGH
+- Browser behavior claims (Origin always sent on cross-origin POST, SameSite=Lax semantics, `Sec-Fetch-Site`) are from training knowledge and not re-verified in this pass — LOW-MEDIUM; Phase B must confirm in real browsers

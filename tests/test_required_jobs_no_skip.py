@@ -116,6 +116,7 @@ STEP_IF_ALLOWLIST = frozenset(
     {
         ("test", "Upload test evidence", "always()"),
         ("browser-e2e", "Upload browser failure evidence", BROWSER_EVIDENCE_CONDITION),
+        ("browser-boundary", "Upload boundary evidence", "always()"),
     }
 )
 
@@ -591,6 +592,19 @@ def test_allowlisted_name_with_a_different_condition_is_rejected() -> None:
     assert any("if: not on the reviewed allowlist: 'success()'" in p for p in ci_problems(mutated))
 
 
+def test_boundary_upload_with_a_different_condition_is_rejected() -> None:
+    """IN-01: the browser-boundary upload is allowlisted only with if: always()."""
+    mutated = _mutate(
+        CI_TEXT,
+        "      - name: Upload boundary evidence\n        if: always()\n",
+        "      - name: Upload boundary evidence\n        if: success()\n",
+    )
+    assert any(
+        'required job "browser-boundary"' in p and "if: not on the reviewed allowlist: 'success()'" in p
+        for p in ci_problems(mutated)
+    )
+
+
 # --- CR-01 (iteration 4): shell: and defaults: overrides ---------------------
 # A custom shell template such as ``true {0}`` runs /usr/bin/true instead of
 # the script, so a step "succeeds" without running. No workflow uses shell: or
@@ -724,13 +738,16 @@ def test_reindented_real_jobs_block_still_passes() -> None:
 
 
 def test_job_dropped_from_ci_ready_needs_is_rejected() -> None:
-    mutated = _mutate(CI_TEXT, "browser-e2e, os-scan, actionlint]", "browser-e2e, actionlint]")
+    mutated = _mutate(CI_TEXT, "browser-boundary, os-scan, actionlint]", "browser-boundary, actionlint]")
     problems = ci_problems(mutated)
     assert len(problems) == 1 and problems[0].startswith("ci.yml ci-ready needs")
 
 
 def test_ci_ready_needs_as_a_single_string_is_rejected() -> None:
-    old = "    needs: [test, lint, docker, secrets, dependencies, image-smoke, browser-e2e, os-scan, actionlint]\n"
+    old = (
+        "    needs: [test, lint, docker, secrets, dependencies, image-smoke, browser-e2e, browser-boundary, "
+        "os-scan, actionlint]\n"
+    )
     problems = ci_problems(_mutate(CI_TEXT, old, "    needs: test\n"))
     assert any(p.startswith("ci.yml ci-ready needs") for p in problems)
 

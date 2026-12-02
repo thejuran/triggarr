@@ -5,29 +5,101 @@ from __future__ import annotations
 import base64
 import secrets
 import time
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlsplit
 
+from fastapi import FastAPI
 from loguru import logger
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.requests import Request
-from starlette.responses import JSONResponse, RedirectResponse, Response
+from starlette.requests import ClientDisconnect, Request
+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
+from starlette.routing import get_route_path
 
-from triggarr.auth import COOKIE_MAX_AGE, sign_session, validate_session, verify_password
+from triggarr.auth import COOKIE_MAX_AGE, sign_session, validate_session, verify_password_async
 from triggarr.models.config import AuthConfig
+from triggarr.web.disconnect import watch_client_disconnect
+from triggarr.web.rate_limit import (
+    basic_auth_limiter,
+    basic_lockout_warnings,
+    credentials_changed_warnings,
+    cross_site_warnings,
+    untrusted_proxy_warnings,
+)
 from triggarr.web.security import is_secure_request
 
-# Paths that bypass authentication entirely.
-# Prefix matching is intentional: /static covers all static assets,
-# /login covers GET and POST, /setup covers the setup flow.
-# NOTE: /reset is NOT added as a bare prefix here — a bare startswith("/reset") would
-# also exempt a hypothetical /resetXYZ route (M2 over-exposure). The reset exemption
-# uses an exact-or-/reset/ predicate in the dispatch method below (see _is_reset_path).
-EXEMPT_PREFIXES = ("/health", "/static", "/login", "/setup")
+# Paths that bypass authentication entirely. Each entry exempts exactly that path and anything that
+# continues with "/" after it: /static covers all static assets, /login covers GET and POST, /setup
+# covers the setup flow, /reset covers the password-reset pages. A look-alike such as /loginx or
+# /healthz is not exempt (BNDRY-04).
+EXEMPT_PREFIXES = ("/health", "/static", "/login", "/setup", "/reset")
+
+
+def is_exempt_path(route_path: str) -> bool:
+    """True when the route path equals an exempt entry or continues with "/" after one."""
+    return any(route_path == p or route_path.startswith(p + "/") for p in EXEMPT_PREFIXES)
+
+
+# Largest request body a Basic request may carry. The whole body is buffered before the password is
+# verified, so a client disconnect can be observed and the credentials re-checked after the body is in.
+_BASIC_WATCH_MAX_BODY = 65536
+
+
+def _basic_body_is_bounded(request: Request) -> bool:
+    """True when the body is absent, or small and not chunked, so it can be read before the password check.
+
+    A Basic request whose body fails this test is refused with 413 (CR-01).
+    """
+    if "transfer-encoding" in request.headers:
+        return False
+    length = request.headers.get("content-length")
+    if length is None:
+        return True
+    try:
+        value = int(length)
+    except ValueError:
+        return False
+    return 0 <= value <= _BASIC_WATCH_MAX_BODY
+
+
+def _same_basic_credentials(verified: AuthConfig, current: AuthConfig) -> bool:
+    """True when the live config still uses Basic with the username and password hash that were verified."""
+    if current.method != "Basic":
+        return False
+    if not secrets.compare_digest(verified.username.encode(), current.username.encode()):
+        return False
+    return secrets.compare_digest(
+        verified.password_hash.get_secret_value().encode(),
+        current.password_hash.get_secret_value().encode(),
+    )
+
+
+def _response_sets_session_cookie(response: Response) -> bool:
+    """True when the response already carries a Set-Cookie for ``triggarr_session``."""
+    return any(
+        value.split(b"=", 1)[0].strip() == b"triggarr_session"
+        for name, value in response.raw_headers
+        if name.lower() == b"set-cookie"
+    )
 
 
 def _has_control_chars(s: str) -> bool:
     """SEC-03 D-09: Return True if string contains any C0 control char (0x00..0x1F) or DEL (0x7F)."""
     return any(ord(c) < 0x20 or ord(c) == 0x7F for c in s)
+
+
+def apply_security_headers(response: Response, nonce: str) -> None:
+    """Set the framing, sniffing, referrer and content-security headers on a response."""
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "same-origin"
+    # SEC-01 D-04: script-src uses per-request nonce; style-src keeps 'unsafe-inline' for Tailwind utility output
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        f"script-src 'self' 'nonce-{nonce}'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'"
+    )
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -46,47 +118,142 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         nonce = secrets.token_urlsafe(16)
         request.state.csp_nonce = nonce
         response = await call_next(request)
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "same-origin"
-        # SEC-01 D-04: script-src uses per-request nonce; style-src keeps 'unsafe-inline' for Tailwind utility output
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; "
-            f"script-src 'self' 'nonce-{nonce}'; "
-            "style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data:; "
-            "connect-src 'self'; "
-            "frame-ancestors 'none'"
-        )
+        apply_security_headers(response, nonce)
         return response
 
 
+async def _internal_error_response(request: Request, exc: Exception) -> Response:
+    """Plain 500 with the security headers and no error text; the server logs the error itself."""
+    response = PlainTextResponse("Internal Server Error", status_code=500)
+    apply_security_headers(response, secrets.token_urlsafe(16))
+    return response
+
+
+def install_security_middleware(app: FastAPI) -> None:
+    """Add the three security layers in the one order production and tests share.
+
+    ``add_middleware`` puts each new layer outside the ones added before it, so the layers are added
+    as cross-site check, then auth, then security headers. On a request they run headers first, then
+    auth, then the cross-site check. The headers layer is outermost so that redirects, 401, 403 and
+    429 responses produced by the inner layers also carry the headers, while auth still runs before
+    the cross-site check. A handler for unhandled errors gives 500 responses the same headers.
+    """
+    app.add_middleware(OriginCheckMiddleware)
+    app.add_middleware(AuthMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_exception_handler(Exception, _internal_error_response)
+
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _same_origin(source: str, host_header: str) -> bool:
+    """True when an Origin or Referer value names the same host and port as the Host header.
+
+    Hosts are compared case-insensitively and an omitted port means the default for the source's
+    scheme (80 for http, 443 for https). The scheme itself is deliberately not compared: that is an
+    owner-approved deviation from the "scheme, host and port" wording of BNDRY-03 (OD-1 in
+    94-OWNER-DECISIONS.md, recorded in 94-VERDICTS.md). A TLS-terminating proxy that is not in the
+    trusted list makes the app see http, so comparing the scheme would refuse every form post from
+    those deployments. Origin `null`, userinfo, a missing or malformed host and an unparsable port
+    all return False. Only the two arguments are read; no forwarded header is consulted.
+    """
+    try:
+        src = urlsplit(source)
+        scheme = src.scheme
+        if scheme not in _DEFAULT_PORTS or not src.hostname or src.username is not None or src.password is not None:
+            return False
+        src_port = _DEFAULT_PORTS[scheme] if src.port is None else src.port
+
+        if not host_header:
+            return False
+        host = urlsplit("//" + host_header)
+        if not host.hostname or host.username is not None or host.password is not None:
+            return False
+        if host.path or host.query or host.fragment:
+            return False
+        host_port = _DEFAULT_PORTS[scheme] if host.port is None else host.port
+    except ValueError:
+        return False
+    return src.hostname == host.hostname and src_port == host_port
+
+
 class OriginCheckMiddleware(BaseHTTPMiddleware):
-    """Reject cross-origin mutating requests via Origin/Referer header validation.
+    """Reject cross-site state-changing requests by fetch metadata, Origin and Referer.
 
-    For POST/PUT/PATCH/DELETE requests, checks the Origin header (or Referer
-    as fallback) against the Host header. Mismatches return 403 Forbidden.
+    For POST/PUT/PATCH/DELETE requests:
 
-    When neither Origin nor Referer is present, the request is allowed
-    because same-origin browser requests may omit both headers.
-    GET/HEAD/OPTIONS methods always pass through.
+    1. ``Sec-Fetch-Site: cross-site`` is refused with 403 whatever Origin or Referer say, and even
+       when both are absent. Browsers set this header and page script cannot. Any other value,
+       including an unknown one, falls through to step 2.
+    2. The Origin header (or Referer as fallback) must name the same host and port as the Host
+       header, compared after normalizing case and default ports (see ``_same_origin``).
+
+    A request carrying none of Sec-Fetch-Site, Origin and Referer is allowed: API-key, Basic and
+    curl clients send none of them. That is a known limitation, not proof of safety. Browsers send
+    Sec-Fetch-Site only to https and localhost origins, so on a plain-HTTP LAN deployment the
+    Origin check is the only browser defence. GET/HEAD/OPTIONS always pass through.
     """
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        """Check Origin/Referer on mutating requests, pass through otherwise."""
+        """Check fetch metadata and Origin/Referer on mutating requests, pass through otherwise."""
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            if request.headers.get("sec-fetch-site", "").strip().lower() == "cross-site":
+                return self._forbidden(request, "sec_fetch_site")
+
             origin = request.headers.get("origin")
             referer = request.headers.get("referer")
             host = request.headers.get("host", "")
 
             if origin:
-                if urlparse(origin).netloc != host:
-                    return Response("Forbidden", status_code=403)
-            elif referer and urlparse(referer).netloc != host:
-                return Response("Forbidden", status_code=403)
-            # Neither header present: allow (same-origin browser behavior)
+                if not _same_origin(origin, host):
+                    return self._forbidden(request, "origin")
+            elif referer and not _same_origin(referer, host):
+                return self._forbidden(request, "origin")
+            # No Origin or Referer: allowed, so header-less clients keep working
 
         return await call_next(request)
+
+    @staticmethod
+    def _forbidden(request: Request, rule: str) -> Response:
+        """Return the 403, with one rate-limited warning that carries only the rule and peer address."""
+        client_ip = request.client.host if request.client else "unknown"
+        if cross_site_warnings.should_log(client_ip):
+            logger.warning("cross_site_request_blocked rule={rule} client_ip={ip}", rule=rule, ip=client_ip)
+        return Response("Forbidden", status_code=403)
+
+
+def _warn_untrusted_forwarder(request: Request) -> None:
+    """Log one throttled warning when forwarded headers arrive from a peer that is not trusted.
+
+    Owner decision OD-2 (2026-12-01, 94-OWNER-DECISIONS.md) allows application code to read
+    ``X-Forwarded-For`` for this one purpose and no other: detection only. The value is used for a
+    single membership comparison. It is never logged, stored, used to choose the client address,
+    used for rate limiting, or used to allow or deny a request, and this function never raises and
+    never changes the response.
+
+    uvicorn replaces the client address with an entry of the header only when the peer is in the
+    trusted list. If the client address is not among the header's entries, the header was ignored,
+    so every user behind that peer shares one sign-in limit. Blind spot: a proxy that lists its own
+    address in the header looks trusted here. No other forwarded header is read.
+    """
+    try:
+        value = request.headers.get("x-forwarded-for")
+        if not value:
+            return
+        client_ip = request.client.host if request.client else "unknown"
+        if client_ip in {entry.strip() for entry in value.split(",")}:
+            return
+        if untrusted_proxy_warnings.should_log(client_ip):
+            logger.warning(
+                "untrusted_proxy_forwarded_headers peer={ip} -- forwarded headers from this address are "
+                "ignored because it is not in TRUSTED_PROXY_IPS. Add it to TRUSTED_PROXY_IPS only if it is your "
+                "own reverse proxy (until then all clients behind it share one sign-in limit). If it is not, a "
+                "client is sending forwarded headers directly and nothing should change",
+                ip=client_ip,
+            )
+    except Exception:  # noqa: BLE001 - detection must never affect a request
+        logger.opt(exception=False).debug("untrusted_proxy_check_failed")
 
 
 class AuthMiddleware(BaseHTTPMiddleware):
@@ -109,13 +276,14 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         """Gate every non-exempt route through authentication checks."""
-        path = request.url.path
+        _warn_untrusted_forwarder(request)
+        # The route path has the deployment sub-path (root_path) removed, the same way Starlette's
+        # router sees it, so exempt matching works behind a prefix-stripping proxy.
+        path = get_route_path(request.scope)
+        root_path = request.scope.get("root_path", "").rstrip("/")
 
-        # Exempt paths pass through without auth.
-        # The /reset exemption uses an exact-or-/reset/ predicate (M2-tightened): a bare
-        # startswith("/reset") would also exempt /resetXYZ, so we match only path == "/reset"
-        # or path.startswith("/reset/") to keep any future /resetXYZ routes gated.
-        if path == "/reset" or path.startswith("/reset/") or any(path.startswith(prefix) for prefix in EXEMPT_PREFIXES):
+        # Exempt paths pass through without auth (exact match or continuing with "/").
+        if is_exempt_path(path):
             return await call_next(request)
 
         auth = request.app.state.settings.auth
@@ -123,8 +291,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
         # Step 1: needs_setup -> redirect to /setup
         if auth.needs_setup:
             if self._is_browser(request):
-                return RedirectResponse("/setup", status_code=302)
-            return JSONResponse({"detail": "Setup required", "setup_url": "/setup"}, status_code=401)
+                return RedirectResponse(f"{root_path}/setup", status_code=302)
+            return JSONResponse({"detail": "Setup required", "setup_url": f"{root_path}/setup"}, status_code=401)
 
         # Step 2: Disabled -> pass through + warning
         if auth.is_disabled:
@@ -159,8 +327,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
         # Step 7: Fallback -> redirect or 401
         if self._is_browser(request):
-            next_url = quote(str(request.url.path), safe="/")
-            return RedirectResponse(f"/login?next={next_url}", status_code=302)
+            next_url = quote(root_path + path, safe="/")
+            return RedirectResponse(f"{root_path}/login?next={next_url}", status_code=302)
         return JSONResponse({"detail": "Authentication required"}, status_code=401)
 
     @staticmethod
@@ -173,46 +341,108 @@ class AuthMiddleware(BaseHTTPMiddleware):
     async def _handle_basic_auth(
         request: Request, auth: AuthConfig, call_next: RequestResponseEndpoint
     ) -> Response:
-        """Decode Basic auth header, verify credentials, set session cookie on success."""
+        """Decode Basic auth header, verify credentials, set session cookie on success.
+
+        Each Basic attempt takes one unit of the failed-attempt allowance on arrival, before the
+        password check, so simultaneous guesses cannot all pass the check first (RLIM-02). Only a
+        verified success whose client is still there gives its own unit back.
+        """
         authorization = request.headers.get("authorization", "")
         client_ip = request.client.host if request.client else "unknown"
-        if authorization.startswith("Basic "):
-            try:
-                decoded = base64.b64decode(authorization[6:], validate=True).decode("utf-8")
-                username, _, password = decoded.partition(":")
-                if _has_control_chars(username) or _has_control_chars(password):
-                    logger.warning(
-                        "basic_auth_rejected reason={reason} client_ip={ip}",
-                        reason="control_char",
-                        ip=client_ip,
-                    )
-                    return Response(
-                        status_code=401,
-                        headers={"WWW-Authenticate": 'Basic realm="Triggarr"'},
-                    )
-                if secrets.compare_digest(username, auth.username) and verify_password(
-                    password, auth.password_hash.get_secret_value()
-                ):
-                    response = await call_next(request)
-                    session_value = sign_session(
-                        username, auth.session_secret.get_secret_value()
-                    )
-                    response.set_cookie(
-                        "triggarr_session",
-                        session_value,
-                        max_age=COOKIE_MAX_AGE,
-                        httponly=True,
-                        samesite="lax",
-                        secure=is_secure_request(request),
-                    )
-                    return response
-            except (ValueError, UnicodeDecodeError):
+        challenge = Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="Triggarr"'})
+        if not authorization.startswith("Basic "):
+            return challenge
+
+        # CR-01 (owner decision 2026-12-01, supersedes the OD-4 pass-through for Basic): a chunked body,
+        # or one over the cap, could only be read by the handler after the credentials were re-checked,
+        # so a client could hold it open across a password change. Refuse it here, before the attempt
+        # limiter and the password check: the answer does not depend on the credentials, so it reveals
+        # nothing and costs no unit, runs no password check, refunds nothing and sets no cookie.
+        if not _basic_body_is_bounded(request):
+            return PlainTextResponse("Request body too large or chunked for Basic authentication", status_code=413)
+
+        reservation, retry_after = basic_auth_limiter.reserve(client_ip)
+        if reservation is None:
+            if basic_lockout_warnings.should_log(client_ip):
+                logger.warning("basic_auth_locked_out client_ip={ip}", ip=client_ip)
+            return Response(
+                "Too many failed sign-in attempts",
+                status_code=429,
+                headers={"Retry-After": str(retry_after)},
+            )
+
+        try:
+            decoded = base64.b64decode(authorization[6:], validate=True).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            logger.warning(
+                "basic_auth_rejected reason={reason} client_ip={ip}",
+                reason="decode_failure",
+                ip=client_ip,
+            )
+            return challenge
+        username, _, password = decoded.partition(":")
+        if _has_control_chars(username) or _has_control_chars(password):
+            logger.warning(
+                "basic_auth_rejected reason={reason} client_ip={ip}",
+                reason="control_char",
+                ip=client_ip,
+            )
+            return challenge
+
+        # compare_digest raises TypeError for non-ASCII str arguments, so compare bytes (R9). A wrong
+        # username never reads the body or runs a password check, and keeps its unit (D-02).
+        if not secrets.compare_digest(username.encode(), auth.username.encode()):
+            return challenge
+
+        # The body is bounded (checked above), so it is read in full before the password check.
+        try:
+            await request.body()
+        except ClientDisconnect:
+            logger.info("Basic sign-in result not delivered: client disconnected; the attempt stays counted")
+            return Response(status_code=400)
+        # The body is now cached and replayed to the handler, so the only message receive() can
+        # still deliver is the disconnect.
+        async with watch_client_disconnect(request.receive) as watch:
+            credentials_ok = await verify_password_async(password, auth.password_hash.get_secret_value())
+            client_gone = watch.client_gone()
+
+        if not credentials_ok:
+            return challenge
+        if client_gone:
+            logger.info("Basic sign-in result not delivered: client disconnected; the attempt stays counted")
+            return Response(status_code=400)
+
+        # The owner may have replaced the credentials while this request waited for its body or the
+        # password check. Re-read the live config: a password that is no longer current is a failed
+        # attempt (no handler, no cookie, unit kept), answered exactly like a wrong password (F001).
+        current = request.app.state.settings.auth
+        if not _same_basic_credentials(auth, current):
+            # Fixed text and the peer address only: never the username, header value or hashes (IN-02).
+            if credentials_changed_warnings.should_log(client_ip):
                 logger.warning(
-                    "basic_auth_rejected reason={reason} client_ip={ip}",
-                    reason="decode_failure",
-                    ip=client_ip,
+                    "basic_auth_rejected reason={reason} client_ip={ip}", reason="credentials_changed", ip=client_ip
                 )
-        return Response(
-            status_code=401,
-            headers={"WWW-Authenticate": 'Basic realm="Triggarr"'},
+            return challenge
+
+        basic_auth_limiter.release(reservation)
+        response = await call_next(request)
+        # The handler may itself have changed the credentials or rotated the session secret (a password
+        # change, say) and set its own cookie. Re-read the live config: never overwrite a session cookie
+        # the handler set, and never sign one with a secret that is no longer current (IN-01).
+        latest = request.app.state.settings.auth
+        if _response_sets_session_cookie(response) or not _same_basic_credentials(auth, latest):
+            return response
+        if not secrets.compare_digest(
+            latest.session_secret.get_secret_value().encode(), current.session_secret.get_secret_value().encode()
+        ):
+            return response
+        session_value = sign_session(username, latest.session_secret.get_secret_value())
+        response.set_cookie(
+            "triggarr_session",
+            session_value,
+            max_age=COOKIE_MAX_AGE,
+            httponly=True,
+            samesite="lax",
+            secure=is_secure_request(request),
         )
+        return response
