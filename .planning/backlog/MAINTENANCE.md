@@ -495,3 +495,21 @@ vibe-check). Deferred here, all plan text or test-harness wording:
 - **IN-02: no test pins that `aclose()` still surfaces a non-cancellation watch failure** (the
   `self._task.result()` line). Add a test where `receive()` raises a custom `BaseException`.
   Not scheduled.
+
+### Phase 94 review security advisories (94-REVIEW.md SA-01, SA-02; owner decision 2026-12-01: backlog)
+
+- **Phase 94 SA-01: in Basic mode a cross-site state-changing request still runs a password
+  check and gets a session cookie on its 403** (`triggarr/web/middleware.py`
+  `install_security_middleware`: AuthMiddleware runs before the cross-site check). A browser
+  with cached Basic credentials, driven by a cross-site page, takes a hash slot and runs bcrypt
+  for each request, then receives a 403 that also carries a fresh `Set-Cookie` session. No
+  state changes and no bypass; the effect is wasted CPU and a pointless cookie. Candidate fix:
+  refuse cross-site (`Sec-Fetch-Site: cross-site`) state-changing requests before Basic
+  verification. Not the same item as the Phase 93 SA-01 above.
+- **Phase 94 SA-02 (pre-existing): tracebacks of unhandled exceptions go to the standard log
+  output, not the project's redacting loguru sink** (`triggarr/web/middleware.py`
+  `_internal_error_response` re-raises; uvicorn logs the traceback through stdlib `logging`;
+  `triggarr/__main__.py` has no stdlib-to-loguru intercept). Clients see no error text. No
+  current secret leak was found, but an exception message that contained credential material
+  would be written unredacted. Candidate fix: an intercept handler that routes `uvicorn.error`
+  through the redacting sink.

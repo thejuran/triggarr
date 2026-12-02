@@ -60,3 +60,12 @@ These are technical choices made by the planner, listed so the owner can see the
 D05_ESCALATIONS: none
 
 Reviewed 2026-12-02. Checked three places that agree: no row in 94-VERDICTS.md has a `Resolution` starting with `sent to owner`, its "Sent to the owner" list reads "(no entries)", and no strict-xfail marker remains in the boundary tests (the only match is a docstring in tests/test_boundary_realserver.py). The SUMMARYs of plans 94-06 to 94-10 each report no escalations for 94-11 (R6c and R12 were both fixed or not needed).
+
+## Review-round decisions (2026-12-01)
+
+Owner decisions on the phase code review (94-REVIEW.md) and the independent review of head `40fe293661b8282c662241f7a92132f43ddc6a2d`:
+
+- F001 (high; Basic auth admits a request whose credentials were replaced while it waited): fix now.
+- WR-02 (untrusted-proxy warning wording), IN-01 (upload the browser-boundary junit result) and IN-02 (SECURITY.md lockout-warning cap): fix now.
+- SA-01 (cross-site Basic requests still run a password check and get a cookie) and SA-02 (unhandled-exception tracebacks skip the redacting sink): backlog, recorded in `.planning/backlog/MAINTENANCE.md`.
+- Codex fallback: Codex attempts 1 and 2 on head `40fe293661b8282c662241f7a92132f43ddc6a2d` were INCOMPLETE. The owner approved vibe-check pass 1 on that head as the recorded Codex fallback for that exact head only. It does not carry over to any other head.
