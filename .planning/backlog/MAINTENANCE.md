@@ -564,3 +564,12 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   only checks the wording). If the middleware order changes, SECURITY.md could silently become
   wrong. Candidate fix: one real-server test that sends a raw request with
   `Expect: 100-continue` for a correct and a wrong username. Not scheduled.
+
+### Phase 94 verification finding (owner decision 2026-12-01: backlog)
+
+- **Pre-existing: a non-ASCII `X-Api-Key` header returns 500 in Forms and Basic modes**
+  (`triggarr/web/middleware.py` `AuthMiddleware.dispatch` step 5: `secrets.compare_digest` on
+  `str` raises `TypeError` for non-ASCII input). No access is granted; the response is the generic
+  500 page with the security headers. Same class as R9 (non-ASCII username), which Phase 94 fixed
+  for usernames only. Found by the Phase 94 verifier. Candidate fix: compare the API key as UTF-8
+  bytes, plus a regression test. Not scheduled.

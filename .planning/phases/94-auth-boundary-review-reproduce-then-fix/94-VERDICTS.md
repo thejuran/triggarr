@@ -139,11 +139,11 @@ SCHEME_COMPARISON: agnostic
 
 ## State at phase end
 
-Commit: c2b8ceb1 (last change to documentation and code; the verdict-table commit that follows changes only this file and tests/test_boundary_verdicts.py)
+Commit: 604d19b7 (last change to code under `triggarr/`, review fix round 3; later commits change only documentation, planning files and one docs test). Plan execution ended at c2b8ceb1; the review rounds after it are recorded in 94-REVIEW-FIX1.md, 94-REVIEW-FIX2.md, 94-REVIEW-FIX3.md and 94-OWNER-DECISIONS.md.
 
-- Full suite (`uv run pytest tests/ -x -q`): 4625 passed, 1 skipped, 43 warnings in 177.25s.
+- Full suite (`uv run pytest tests/ -x -q`) at the verification head: 4658 passed, 1 skipped (94-VERIFICATION.md).
 - `uv run ruff check triggarr/ tests/`: All checks passed!
-- Local three-engine run: from plan 94-10, `uv run python -m tests.browser_boundary.run_engines`: 21 passed (chromium 7, firefox 7, webkit 7). It was not re-run in plan 94-12, which changes no code under `triggarr/`.
+- Local three-engine run at the verification head (`uv run python -m tests.browser_boundary.run_engines`): 21 passed (chromium 7, firefox 7, webkit 7).
 
 Not yet observed (only CI or Phase 95 can give these):
 
