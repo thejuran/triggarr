@@ -1,0 +1,42 @@
+# Triggarr under a sub-path (https://example.com/triggarr/) behind Traefik: router, service and certificate.
+# Pairs with traefik-static.yml.
+#
+# Tested with Traefik 3.8.0. The compatibility test suite loads this exact file into a real Traefik in front of
+# the built Triggarr image and signs in through it in a real browser over HTTPS.
+#
+# Start Triggarr with ROOT_PATH=/triggarr and set TRUSTED_PROXY_IPS to this proxy's address (see the README,
+# "Reverse Proxy"). The proxy must remove the prefix before forwarding, as the README says: the stripPrefix
+# middleware below does that.
+
+http:
+  routers:
+    triggarr:
+      entryPoints:
+        - websecure
+      # Replace with your host rule combined with the prefix, for example
+      # Host(`example.com`) && PathPrefix(`/triggarr`).
+      rule: "PathPrefix(`/triggarr`)"
+      tls: {}
+      middlewares:
+        - triggarr-strip
+      service: triggarr
+
+  middlewares:
+    triggarr-strip:
+      stripPrefix:
+        prefixes:
+          - "/triggarr"
+
+  services:
+    triggarr:
+      loadBalancer:
+        # passHostHeader is left at its default (true). Required: the original Host header, port included,
+        # must reach Triggarr, which compares it with the browser's Origin.
+        servers:
+          - url: "http://triggarr:8484"
+
+tls:
+  certificates:
+    # Replace with your certificate source.
+    - certFile: /certs/fullchain.pem
+      keyFile: /certs/privkey.pem

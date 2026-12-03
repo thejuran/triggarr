@@ -1,0 +1,32 @@
+# Triggarr under a sub-path (https://example.com/triggarr/) behind Caddy.
+#
+# Tested with Caddy 2.11.9. The compatibility test suite loads this exact file into a real Caddy in front of
+# the built Triggarr image and signs in through it in a real browser over HTTPS.
+#
+# Start Triggarr with ROOT_PATH=/triggarr and set TRUSTED_PROXY_IPS to this proxy's address (see the README,
+# "Reverse Proxy"). The proxy must remove the prefix before forwarding, as the README says: handle_path below
+# does that.
+#
+# No trusted_proxies setting is given on purpose (Caddy then sets the forwarded headers itself and discards
+# client-sent ones), and Caddy keeps the original Host header by default, which Triggarr needs.
+
+{
+	# This example uses your own certificate (the tls line below), so Caddy's automatic certificates are off.
+	auto_https off
+	# No admin endpoint.
+	admin off
+}
+
+# Replace with your host name. Once the site has a host name, Caddy can obtain certificates itself and the
+# tls line (and auto_https off above) can go.
+:443 {
+	tls /certs/fullchain.pem /certs/privkey.pem
+
+	# /triggarr without the slash goes to /triggarr/.
+	redir /triggarr /triggarr/
+
+	# handle_path removes the /triggarr prefix before the request is forwarded.
+	handle_path /triggarr/* {
+		reverse_proxy triggarr:8484
+	}
+}
