@@ -369,7 +369,29 @@ Follow-up from the Phase 93 review (owner decision 2026-12-01, item SA-01): abor
   3. Automated tests against a real running server cover direct access over plain HTTP, nginx with and without Host rewriting, Traefik, Caddy, SWAG-style nginx and a sub-path deployment. For each, browser-style login, a state-changing request, the Secure cookie flag over HTTPS and the client address seen by the rate limiter behave as documented, and any setup that needs a specific proxy setting has it written in the docs.
   4. After merge, how production is reached is re-confirmed (D-04) and a recorded live walkthrough of the owner's deployment shows login and logout, the cookie's flags over plain HTTP on the LAN, a state-changing request from the browser and continuing scheduled cycles; any defect found is fixed or recorded with an owner decision.
 
-**Plans**: TBD
+**Plans**: 14 plans
+
+Plans:
+
+**Before merge** (reviewed and merged as one pull request)
+
+- [ ] 95-01-PLAN.md — Test harness building blocks: Triggarr with env vars and a network name, real proxy and client containers, request timestamps
+- [ ] 95-02-PLAN.md — COMPAT-01: pre-v2.15 settings fixture, browser password change and reset, browser job minimum raised
+- [ ] 95-03-PLAN.md — Compatibility test package: digest-pinned proxy images, isolated test environments, shared row checks, direct plain-HTTP row
+- [ ] 95-04-PLAN.md — COMPAT-02: API-key and Basic clients; a scheduled cycle starts and finishes on time during a real password-hashing burst
+- [ ] 95-05-PLAN.md — nginx rows (Host forwarded, default Host handling, SWAG-style on port 443 and on other ports) with tested example configs
+- [ ] 95-06-PLAN.md — Traefik, Caddy and sub-path rows with tested example configs
+- [ ] 95-07-PLAN.md — Required `compat-matrix` CI job wired into CI ready, release policy and guard tests
+- [ ] 95-08-PLAN.md — Record matrix outcomes and classify reproduced items; owner decides only minor items that need a large change
+- [ ] 95-09-PLAN.md — Fix gate: route each item that must be fixed to its own fix plan; pass only when each is fixed with a regression test
+- [ ] 95-10-PLAN.md — Reverse-proxy guide and README section tied to the tested example files
+- [ ] 95-11-PLAN.md — Only if the owner sent an item to the backlog: required jobs accept exactly those recorded expected failures and no other skip
+- [ ] 95-12-PLAN.md — Settle Phase 94 rows R3, R7, R11; lock the matrix record; mark the pre-merge boundary where review takes over
+
+**After merge** (started only once the owner has merged PR #72, PR #75 and the Phase 95 PR)
+
+- [ ] 95-13-PLAN.md — Confirm merge and published image, owner go-ahead, redeploy, re-confirm how production is reached
+- [ ] 95-14-PLAN.md — Recorded live production walkthrough (COMPAT-04)
 
 Notes: any Phase 94 verdict row marked "needs deployment evidence" is settled by a named check in this phase. COMPAT-03 is the release guarantee for all users and does not depend on how the owner's deployment is reached; COMPAT-04 is an extra sample, follows the repository's live-check rules, and can only run after the phase's PR is merged, so the phase is not finished until that walkthrough is recorded.
 
@@ -401,7 +423,7 @@ Notes: any Phase 94 verdict row marked "needs deployment evidence" is settled by
 | 92. Built-Image Recovery Demonstration | 4/4 | Complete (merged PR #69; image-smoke F/G green on main) | 2026-12-01 |
 | 93. Password Hashing Off the Event Loop | 5/5 | Executed; PR #72 open for review (merge held for Phase 94) | - |
 | 94. Auth-Boundary Review, Reproduce Then Fix | 12/12 | Executed and reviewed; PR #75 open, in review (CI evidence pending; merge held behind #72) | - |
-| 95. Compatibility Verification | 0/TBD | Not started | - |
+| 95. Compatibility Verification | 0/14 | Planned (14 plans; execution stops at the pre-merge boundary after 95-12) | - |
 
 ## Next milestone: UI Redesign
 

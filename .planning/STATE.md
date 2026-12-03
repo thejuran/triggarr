@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "Phase 94 executed — PR #75 open, in review (merge held behind #72; not merged or deployed)"
-stopped_at: "Phase 95 context gathered (95-CONTEXT.md); next /bm:plan-phase 95. Phase 94 PR #75 head 5da2afc0 still awaiting owner acceptance; merge held behind PR #72"
-last_updated: "2026-12-02T23:10:00.000Z"
-last_activity: 2026-12-02 -- Phase 95 context gathered (branch phase-95-compatibility-verification); PR #75 owner acceptance still pending (merge held behind #72)
+status: "Phase 94 executed — PR #75 open, in review (merge held behind #72; not merged or deployed); Phase 95 planned (14 plans), ready to execute"
+stopped_at: "Phase 95 planned (14 plans, 9 waves; plan check passed after an owner-approved 4th round); next /bm:execute-phase 95, which stops at the pre-merge boundary after 95-12. Phase 94 PR #75 head 5da2afc0 owner acceptance pending; merge held behind PR #72"
+last_updated: "2026-12-03T01:54:16.000Z"
+last_activity: 2026-12-02 -- Phase 95 planned: 14 plans (95-01..95-12 before merge, 95-13..95-14 after merge); PR #75 owner acceptance still pending (merge held behind #72)
 progress:
   total_phases: 3
   completed_phases: 0
-  total_plans: 17
+  total_plans: 31
   completed_plans: 17
   percent: 0
 ---
@@ -33,6 +33,8 @@ Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTED, IN REVIEW
 Plan: 12 of 12 executed (94-01 to 94-12)
 Status: Plans executed; review rounds closed under the owner stopping rule; verification human_needed (first browser-boundary and browser-e2e CI runs on the PR); PR #75 open, in review; owner acceptance pending; merge held behind PR #72 (Phase 93 D-01..D-03)
 Last activity: 2026-12-02 -- Review fix rounds 1-3, verification, PR #75 opened
+
+Next phase: 95 (compatibility-verification) — PLANNED, 14 plans in 9 waves; not yet executed. Execution stops at the pre-merge boundary (95-12); 95-13 and 95-14 (COMPAT-04 live walkthrough) start only after the owner merges #72, #75 and the Phase 95 PR.
 
 ### v2.15 milestone shape
 
