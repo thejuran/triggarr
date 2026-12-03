@@ -275,21 +275,46 @@ def test_swag_style_standard_port_cross_site_post_is_refused(swag_style: RowEnv,
 def test_swag_style_default_file_on_a_nonstandard_port_browser_sign_in_behavior(
     page: Page, swag_style: RowEnv, credentials: Credentials
 ) -> None:
-    """Negative case: ``Host $host`` drops the port, so on a port other than 443 the browser's Origin
-    (with the port) does not match the Host Triggarr sees (without it) and the sign-in POST is refused."""
+    """Negative case: ``Host $host`` drops the port, so on a port other than 443 Triggarr builds its form target
+    without it (https://127.0.0.1/login, the standard port, where nothing listens) and the browser's own Origin
+    carries the port. The browser cannot sign in: the form's POST fails in the browser, the person stays signed
+    out, and a direct POST with the browser's Origin is refused with 403."""
     env = swag_style
     page.goto(f"{env.base_url}/login")
+    host = urlsplit(env.base_url).hostname
+    assert page.get_attribute("form", "action") == f"https://{host}/login"
     page.fill("#username", credentials.username)
     page.fill("#password", credentials.password)
-    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/login")) as info:
+    with page.expect_event("requestfailed", lambda r: r.method == "POST") as info:
         page.click("button[type=submit]")
-    assert info.value.status == 403
+    assert urlsplit(info.value.url).netloc == host
     assert not _browser_cookies(page)
+    with flows.http_client() as client:
+        refused = flows.sign_in_response(client, env.base_url, credentials)
+    assert refused.status_code == 403
 
 
 def test_swag_style_limiter_counts_each_client_separately(swag_style: RowEnv, net_client) -> None:
-    """The first wrong sign-in in this environment; the second client reaches the standard port on the network."""
-    flows.check_limiter_buckets(swag_style, net_client, client_url=_LOGIN_FROM_NETWORK, expect_shared=False)
+    """The first wrong sign-in in this environment. The runner sends the headers of a browser on port 443 (the
+    published port would otherwise be refused before it counts); the second client reaches the standard port on
+    the network. Same sequence as ``flows.check_limiter_buckets(expect_shared=False)``."""
+    plan = flows.expected_limiter_sequence(expect_shared=False)
+    client_args = ["--url", _LOGIN_FROM_NETWORK, "--mode", "forms", "--count", "1", "--insecure"]
+
+    def second_client() -> int:
+        result = net_client.run(swag_style.net, client_args)
+        assert result.get("errors") == 0, result
+        (status,) = result["statuses"]
+        return int(status)
+
+    assert [second_client() for _ in plan.client_first] == list(plan.client_first)
+    with flows.http_client() as client:
+        answers = [
+            flows.wrong_sign_in(client, swag_style.base_url, extra_headers=_STANDARD_PORT_HEADERS).status_code
+            for _ in plan.runner
+        ]
+    assert answers == list(plan.runner), answers
+    assert [second_client() for _ in plan.client_last] == list(plan.client_last)
 
 
 # --- row swag-style-custom-port: the shipped file for any other port (Host $http_host) -------------------
