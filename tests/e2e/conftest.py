@@ -27,6 +27,7 @@ import os
 import re
 import secrets
 import time
+import tomllib
 import urllib.error
 import urllib.request
 from collections.abc import Generator, Iterator
@@ -357,14 +358,14 @@ def _save_container_logs(request: pytest.FixtureRequest, container_name: str, re
     (out_path / f"{container_name}-logs.txt").write_text(registry.redact(stack.container_logs(container_name)))
 
 
-@pytest.fixture
-def triggarr_container(
+def _run_container(
     e2e_image: str,
     e2e_stack: E2EStack,
     sensitive_registry: SensitiveRegistry,
     request: pytest.FixtureRequest,
+    config_file: Path,
 ) -> Iterator[TriggarrContainer]:
-    """Start a fresh, seeded container of the image under test for exactly one test.
+    """Start a fresh container of the image under test, seeded with ``config_file``, for exactly one test.
 
     Primary teardown stops and removes this container and its volume by
     exact name immediately; both are also recorded on the shared session
@@ -376,7 +377,7 @@ def triggarr_container(
 
     volume_name = stack.create_volume(session, f"config-{n}")
     _record_session(session, e2e_stack.network)
-    stack.seed_volume(session, f"config-{n}", image=e2e_image, volume=volume_name, config_file=_CI_FIXTURE_PATH)
+    stack.seed_volume(session, f"config-{n}", image=e2e_image, volume=volume_name, config_file=config_file)
 
     container_name, port = stack.start_triggarr(
         session, role=f"app-{n}", image=e2e_image, volume=volume_name, network=e2e_stack.network
@@ -400,6 +401,51 @@ def triggarr_container(
     result = stack.run_docker(["docker", "volume", "rm", "-f", volume_name], check=False)
     if result.returncode != 0 and "No such" not in (result.stderr or ""):
         logger.warning("triggarr_container: failed to remove volume {name}: {err}", name=volume_name, err=result.stderr)
+
+
+@pytest.fixture
+def triggarr_container(
+    e2e_image: str,
+    e2e_stack: E2EStack,
+    sensitive_registry: SensitiveRegistry,
+    request: pytest.FixtureRequest,
+) -> Iterator[TriggarrContainer]:
+    """A fresh container seeded with the CI fixture (no account yet: setup is still required)."""
+    yield from _run_container(e2e_image, e2e_stack, sensitive_registry, request, _CI_FIXTURE_PATH)
+
+
+@pytest.fixture(scope="session")
+def legacy_credentials(sensitive_registry: SensitiveRegistry) -> Credentials:
+    """The account stored in the pre-v2.15 settings fixture; its password, API key and session secret are registered."""
+    auth = tomllib.loads(LEGACY_FIXTURE_PATH.read_text())["auth"]
+    sensitive_registry.register(LEGACY_PASSWORD)
+    sensitive_registry.register(auth.get("api_key"))
+    sensitive_registry.register(auth.get("session_secret"))
+    sensitive_registry.register(stack.STUB_API_KEY)
+    return Credentials(username=LEGACY_USERNAME, password=LEGACY_PASSWORD)
+
+
+@pytest.fixture
+def legacy_container(
+    e2e_image: str,
+    e2e_stack: E2EStack,
+    sensitive_registry: SensitiveRegistry,
+    request: pytest.FixtureRequest,
+) -> Iterator[TriggarrContainer]:
+    """A fresh container seeded with the pre-v2.15 settings file; the account already exists, setup is not run."""
+    yield from _run_container(e2e_image, e2e_stack, sensitive_registry, request, LEGACY_FIXTURE_PATH)
+
+
+def read_reset_token(container_name: str, registry: SensitiveRegistry) -> str:
+    """Read the password-reset token from the container's config folder and register it for redaction.
+
+    The container runs with all capabilities dropped, so the file (mode 0600, owned by the app user)
+    is read as that user.
+    """
+    result = stack.exec_in(container_name, ["cat", "/config/reset-token.txt"], user=stack.RUN_UID_GID)
+    token = (result.stdout or "").strip()
+    registry.register(token)
+    return token
 
 
 @pytest.fixture
