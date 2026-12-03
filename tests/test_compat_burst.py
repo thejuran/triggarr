@@ -118,6 +118,36 @@ def test_truncated_cycle_is_rejected() -> None:
     assert "rule 2" in problems_of(sample)
 
 
+def test_second_cycle_may_skip_the_one_cached_request() -> None:
+    """The tag list is cached for an hour, so the second cycle can legitimately send one request fewer."""
+    assert evaluate_burst(changed(stub_times=CYCLE_1 + CYCLE_2[:4])) == []
+
+
+def test_second_cycle_two_requests_short_is_rejected() -> None:
+    assert "rule 2" in problems_of(changed(stub_times=CYCLE_1 + CYCLE_2[:3]))
+
+
+def test_form_sign_in_burst_is_judged_by_the_form_answer() -> None:
+    """A wrong form sign-in is answered with the sign-in page (200); the same rules apply to that answer."""
+    sample = changed(
+        burst_statuses={"200": 280}, control_statuses={"200": 200}, wrong_credentials_status="200"
+    )
+    assert evaluate_burst(sample) == []
+
+
+def test_form_sample_with_basic_answers_is_rejected() -> None:
+    sample = changed(wrong_credentials_status="200")
+    assert "rule 5" in problems_of(sample)
+    assert "rule 6" in problems_of(sample)
+
+
+def test_form_burst_refused_by_the_limit_is_rejected() -> None:
+    sample = changed(
+        burst_statuses={"200": 10, "429": 270}, control_statuses={"200": 200}, wrong_credentials_status="200"
+    )
+    assert "rule 5" in problems_of(sample)
+
+
 def test_late_start_is_rejected() -> None:
     sample = changed(stub_times=CYCLE_1 + [t + 6.6 for t in CYCLE_2])
     assert "rule 1" in problems_of(sample)
