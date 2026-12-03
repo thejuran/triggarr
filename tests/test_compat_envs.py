@@ -264,9 +264,12 @@ def test_a_missing_example_file_is_named(fake, compat, creds, registry, cert_dir
 
 
 def test_an_unknown_row_is_refused(fake, compat, creds, registry, cert_dir) -> None:
-    with envs.open_app(compat, creds, registry, trusted=True) as app:
-        with pytest.raises(ValueError, match="no-such-row"), envs.open_proxy(compat, app, cert_dir, "no-such-row"):
-            pytest.fail("the body must not run")
+    with (
+        envs.open_app(compat, creds, registry, trusted=True) as app,
+        pytest.raises(ValueError, match="no-such-row"),
+        envs.open_proxy(compat, app, cert_dir, "no-such-row"),
+    ):
+        pytest.fail("the body must not run")
 
 
 def test_the_session_object_holds_no_network_or_addresses() -> None:
