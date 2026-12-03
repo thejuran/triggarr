@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import threading
+import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -29,6 +30,7 @@ _EMPTY_LIST_PATHS = (
     "/api/v3/history/movie",
 )
 _STATUS_PATHS = ("/api/v3/system/status",)
+_MAX_REQUEST_TIMES = 10_000
 
 
 def _paginated_envelope() -> dict[str, Any]:
@@ -43,10 +45,19 @@ class _StubState:
         self._lock = threading.Lock()
         self.up = True
         self.api_requests = 0
+        self._request_times: list[float] = []
 
     def record_api_request(self) -> None:
         with self._lock:
             self.api_requests += 1
+            self._request_times.append(time.monotonic())
+            if len(self._request_times) > _MAX_REQUEST_TIMES:
+                del self._request_times[: len(self._request_times) - _MAX_REQUEST_TIMES]
+
+    def request_times(self) -> list[float]:
+        """Return a copy of the arrival times (``time.monotonic()``) of the most recent API requests."""
+        with self._lock:
+            return list(self._request_times)
 
     def snapshot(self) -> tuple[bool, int]:
         with self._lock:
@@ -84,7 +95,9 @@ def _make_handler(api_key: str, state: _StubState) -> type[BaseHTTPRequestHandle
 
         def _handle_control_state_get(self) -> None:
             up, count = state.snapshot()
-            self._send_json(HTTPStatus.OK, {"up": up, "api_requests": count})
+            self._send_json(
+                HTTPStatus.OK, {"up": up, "api_requests": count, "api_request_times": state.request_times()}
+            )
 
         def _handle_control_state_post(self) -> None:
             raw = self._read_body()
