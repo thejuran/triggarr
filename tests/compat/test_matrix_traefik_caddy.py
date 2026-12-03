@@ -7,7 +7,9 @@ credential_pages (the capture guard refuses to run it with tracing, screenshots 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
+from urllib.parse import urlsplit
 
 import pytest
 from playwright.sync_api import Page
@@ -90,6 +92,11 @@ def test_trusted_limiter_counts_each_client_separately(trusted_env: RowEnv, net_
 # --- proxy NOT listed as trusted --------------------------------------------------------------------------
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="REPRODUCED M20: behind an HTTPS proxy not listed as trusted the sign-in form posts to http://, so a "
+    "browser cannot sign in",
+)
 def test_untrusted_browser_login_still_works(
     page: Page, untrusted_env: RowEnv, credentials: Credentials, sensitive_registry: SensitiveRegistry
 ) -> None:
@@ -101,6 +108,17 @@ def test_untrusted_cookie_is_not_secure(
 ) -> None:
     """The documented consequence of an unlisted proxy: HTTPS is not detected, so no Secure flag."""
     flows.check_row_secure_cookie(untrusted_env, credentials, sensitive_registry, expect_secure=False)
+
+
+def test_untrusted_login_form_posts_to_plain_http(untrusted_env: RowEnv) -> None:
+    """Pins the cause of M20: the form's action is built from the scheme Triggarr detected, which is http."""
+    with flows.http_client() as client:
+        response = client.get(f"{untrusted_env.base_url}/login")
+    match = re.search(r'<form[^>]*\saction="([^"]*)"', response.text)
+    assert match, "the sign-in page has no form action"
+    action = urlsplit(match.group(1))
+    assert action.scheme == "http", match.group(1)
+    assert action.netloc == urlsplit(untrusted_env.base_url).netloc, match.group(1)
 
 
 def test_untrusted_clients_share_one_allowance(untrusted_env: RowEnv, net_client) -> None:
