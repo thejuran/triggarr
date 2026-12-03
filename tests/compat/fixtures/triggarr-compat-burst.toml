@@ -1,0 +1,18 @@
+# Disposable fixture -- compatibility sign-in burst test only.
+# Points at the stand-in media app (tests/harness/arr_stub.py) started on the same disposable Docker network
+# under the "arr-stub" alias. Never used outside a throwaway container; the api_key below is not a secret.
+# The search interval is the smallest allowed (one minute) so the second scheduled cycle comes quickly.
+# No [auth] table -- setup must still be required when this config is seeded.
+
+[general]
+log_level = "info"
+
+[radarr.ci-stub]
+url = "http://arr-stub:9696"
+api_key = "ci-stub-key-not-a-secret"
+enabled = true
+search_interval = 1
+
+[sonarr]
+
+[lidarr]
