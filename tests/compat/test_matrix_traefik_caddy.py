@@ -20,7 +20,7 @@ from tests.e2e.conftest import Credentials, SensitiveRegistry
 
 pytestmark = pytest.mark.credential_pages
 
-PROXY_ROWS = ("traefik",)
+PROXY_ROWS = ("traefik", "caddy")
 
 # The second client reaches the proxy by its network name on the standard HTTPS port.
 _LOGIN_FROM_NETWORK = "https://proxy/login"
