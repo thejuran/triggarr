@@ -413,6 +413,111 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  compat-matrix:
+    needs: [docker]
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: uv sync --locked --extra dev
+
+      - name: Install Chromium for Playwright
+        run: uv run --no-sync playwright install --with-deps chromium
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: audited-image
+          path: image
+
+      - name: Verify and load audited image
+        working-directory: image
+        run: |
+          sha256sum -c image.tar.sha256
+          docker load -i image.tar
+          test "$(docker image inspect triggarr:ci-test --format '{{.Id}}')" = "$(cat image-id.txt)"
+
+      - name: Pull pinned proxy images
+        run: |
+          uv run --no-sync python -m tests.compat.proxies --refs > proxy-refs.txt
+          test -s proxy-refs.txt
+          while IFS= read -r ref; do
+            pulled=0
+            for attempt in 1 2 3; do
+              if docker pull "$ref"; then
+                pulled=1
+                break
+              fi
+              echo "docker pull $ref failed (attempt $attempt of 3)" >&2
+              sleep 10
+            done
+            if [ "$pulled" -ne 1 ]; then
+              echo "Could not pull pinned proxy image $ref after 3 attempts" >&2
+              exit 1
+            fi
+          done < proxy-refs.txt
+
+      - name: Run compatibility matrix
+        env:
+          TRIGGARR_E2E_IMAGE: triggarr:ci-test
+        run: |
+          EXPECTED_IMAGE_ID="$(cat image/image-id.txt)"
+          export EXPECTED_IMAGE_ID
+          uv run --no-sync pytest tests/compat -q -p no:cacheprovider --browser chromium --tracing off --screenshot off --video off --output compat-artifacts --junitxml compat-matrix.xml
+
+      - name: Require a complete compatibility result
+        run: |
+          python3 - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          def load(path):
+              root = ET.parse(path).getroot()
+              suite = root.find("testsuite") if root.tag == "testsuites" else root
+              return {
+                  "tests": int(suite.get("tests", 0)),
+                  "skipped": int(suite.get("skipped", 0)),
+                  "failures": int(suite.get("failures", 0)),
+                  "errors": int(suite.get("errors", 0)),
+              }
+
+          checks = [("compat-matrix.xml", 79)]
+          bad = []
+          for path, minimum in checks:
+              try:
+                  result = load(path)
+              except Exception as exc:
+                  bad.append(f"{path}: could not be parsed ({exc})")
+                  continue
+              if result["tests"] < minimum:
+                  bad.append(f"{path}: expected at least {minimum} tests, saw {result['tests']}")
+              if result["skipped"] != 0:
+                  bad.append(f"{path}: expected 0 skipped, saw {result['skipped']}")
+              if result["failures"] != 0:
+                  bad.append(f"{path}: expected 0 failures, saw {result['failures']}")
+              if result["errors"] != 0:
+                  bad.append(f"{path}: expected 0 errors, saw {result['errors']}")
+          if bad:
+              sys.exit("Compatibility result incomplete: " + "; ".join(bad))
+          print("Compatibility result complete: the matrix ran in full with no skips, failures or errors")
+          PY
+
+      - name: Upload compatibility evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compat-matrix-results
+          path: compat-matrix.xml
+          if-no-files-found: warn
+          retention-days: 14
+
   # Policy: docs/os-scan-policy.md. Never replace with aquasecurity/trivy-action or
   # setup-trivy (compromised March 2026, CVE-2026-33634).
   os-scan:
@@ -451,7 +556,7 @@ jobs:
   ci-ready:
     name: CI ready
     if: always()
-    needs: [test, lint, docker, secrets, dependencies, image-smoke, browser-e2e, browser-boundary, os-scan, actionlint]
+    needs: [test, lint, docker, secrets, dependencies, image-smoke, browser-e2e, browser-boundary, compat-matrix, os-scan, actionlint]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -461,7 +566,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, sys
-          required = {"test", "lint", "docker", "secrets", "dependencies", "image-smoke", "browser-e2e", "browser-boundary", "os-scan", "actionlint"}
+          required = {"test", "lint", "docker", "secrets", "dependencies", "image-smoke", "browser-e2e", "browser-boundary", "compat-matrix", "os-scan", "actionlint"}
           results = json.loads(os.environ["RESULTS"])
           if set(results) != required:
               sys.exit("Missing or unexpected mandatory CI jobs")
