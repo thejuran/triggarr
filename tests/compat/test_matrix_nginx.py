@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 import pytest
 from playwright.sync_api import Page
 
-from tests.compat import flows
+from tests.compat import flows, proxies
 from tests.compat.envs import CompatSession, RowEnv, open_row_env
 from tests.e2e.conftest import Credentials, SensitiveRegistry
 
@@ -161,18 +161,20 @@ def test_nginx_host_rewrite_login_page_loads(nginx_host_rewrite: RowEnv) -> None
 def test_nginx_host_rewrite_browser_sign_in_default_behavior(
     page: Page, nginx_host_rewrite: RowEnv, credentials: Credentials
 ) -> None:
-    """nginx's default sends the upstream name as Host, so the browser's Origin does not match: the sign-in POST
-    is refused with 403, the person stays signed out and the application logs the origin rule."""
+    """nginx's default sends the upstream name as Host. The sign-in page loads, but its form points at that name
+    (https://triggarr:8484/login), which a browser outside the Docker network cannot reach: submitting fails in
+    the browser, the person stays signed out and the application never sees the request."""
     env = nginx_host_rewrite
     before = flows.app_log_count(env.app.name, _BLOCKED_BY_ORIGIN)
     page.goto(f"{env.base_url}/login")
+    assert page.get_attribute("form", "action") == f"https://{proxies.UPSTREAM_ALIAS}:8484/login"
     page.fill("#username", credentials.username)
     page.fill("#password", credentials.password)
-    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/login")) as info:
+    with page.expect_event("requestfailed", lambda r: r.method == "POST") as info:
         page.click("button[type=submit]")
-    assert info.value.status == 403
+    assert urlsplit(info.value.url).netloc == f"{proxies.UPSTREAM_ALIAS}:8484"
     assert not _browser_cookies(page)
-    assert flows.app_log_count(env.app.name, _BLOCKED_BY_ORIGIN) == before + 1
+    assert flows.app_log_count(env.app.name, _BLOCKED_BY_ORIGIN) == before
 
 
 def test_nginx_host_rewrite_forged_forwarded_host_does_not_change_the_outcome(
@@ -206,4 +208,6 @@ def test_nginx_host_rewrite_slash_redirect_observation(nginx_host_rewrite: RowEn
     with flows.http_client() as client:
         response = client.get(f"{nginx_host_rewrite.base_url}/login/")
     assert response.status_code in (301, 302, 307, 308), response.status_code
-    assert response.headers["location"] == "OBSERVE", response.headers["location"]
+    # The Location names the upstream (https://triggarr:8484/login), not the address that was requested.
+    assert response.headers["location"] == f"https://{proxies.UPSTREAM_ALIAS}:8484/login", response.headers["location"]
+    assert response.headers["location"] != f"{nginx_host_rewrite.base_url}/login"
