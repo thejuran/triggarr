@@ -125,21 +125,21 @@ def _play(plan, limit: int, *, shared: bool) -> list[int]:
                 observed.append(429)
             else:
                 used[bucket] = used.get(bucket, 0) + 1
-                observed.append(401)
+                observed.append(200)
     return observed
 
 
 def test_expected_sequence_for_separate_allowances() -> None:
     plan = _flows().expected_limiter_sequence(expect_shared=False)
-    assert plan.client_first == (401,)
-    assert plan.runner == (401,) * 10 + (429,)
-    assert plan.client_last == (401,)
+    assert plan.client_first == (200,)
+    assert plan.runner == (200,) * 10 + (429,)
+    assert plan.client_last == (200,)
 
 
 def test_expected_sequence_for_a_shared_allowance() -> None:
     plan = _flows().expected_limiter_sequence(expect_shared=True)
-    assert plan.client_first == (401,)
-    assert plan.runner == (401,) * 9 + (429,)
+    assert plan.client_first == (200,)
+    assert plan.runner == (200,) * 9 + (429,)
     assert plan.client_last == (429,)
 
 
@@ -157,7 +157,7 @@ def test_shared_plan_spends_exactly_the_limit() -> None:
     for limit in (3, 10):
         plan = flows.expected_limiter_sequence(True, limit)
         answers = [*plan.client_first, *plan.runner, *plan.client_last]
-        assert answers.count(401) == limit
+        assert answers.count(200) == limit
     assert flows.SIGN_IN_LIMIT == 10
 
 
