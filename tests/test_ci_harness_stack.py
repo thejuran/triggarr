@@ -18,6 +18,7 @@ import pytest
 from pydantic import ValidationError
 
 from tests.harness import stack
+from tests.harness.checks import SmokeCheckError
 from triggarr.models.config import Settings
 
 _FIXTURE_PATH = Path(__file__).resolve().parent / "harness" / "fixtures" / "triggarr-ci.toml"
@@ -1023,3 +1024,288 @@ def test_start_helpers_record_the_container_before_a_failed_run(monkeypatch: pyt
         calls[helper]()
 
     assert ("container", session.name("app")) in session.created
+
+
+# ---------------------------------------------------------------------------
+# extra_env / network_alias, proxy and client builders, addressing
+# ---------------------------------------------------------------------------
+
+_DIGEST_IMAGE = "nginx@sha256:" + "a" * 64
+
+
+def _base_triggarr_kwargs() -> dict[str, Any]:
+    return {
+        "image": "triggarr:ci-test",
+        "name": "triggarr-ci-smoke-abc123-app",
+        "volume": "triggarr-ci-smoke-abc123-config",
+        "network": "n",
+        "session_id": "abc123",
+    }
+
+
+def test_triggarr_run_args_defaults_are_unchanged_by_new_options() -> None:
+    kwargs = _base_triggarr_kwargs()
+    assert stack.triggarr_run_args(**kwargs) == stack.triggarr_run_args(**kwargs, extra_env=None, network_alias=None)
+    args = stack.triggarr_run_args(**kwargs)
+    assert "--network-alias" not in args
+    assert [args[i + 1] for i, v in enumerate(args) if v == "-e"] == ["PUID=1000", "PGID=1000"]
+
+
+def test_triggarr_run_args_extra_env_sorted_and_before_image() -> None:
+    args = stack.triggarr_run_args(
+        **_base_triggarr_kwargs(),
+        extra_env={"TRUSTED_PROXY_IPS": "10.213.7.250", "ROOT_PATH": "/triggarr"},
+    )
+    assert args[-1] == "triggarr:ci-test"
+    root = args.index("ROOT_PATH=/triggarr")
+    trusted = args.index("TRUSTED_PROXY_IPS=10.213.7.250")
+    assert args[root - 1] == "-e"
+    assert args[trusted - 1] == "-e"
+    assert root < trusted < len(args) - 1
+
+
+def test_triggarr_run_args_network_alias_follows_network_flag() -> None:
+    args = stack.triggarr_run_args(**_base_triggarr_kwargs(), network_alias="triggarr")
+    i = args.index("--network")
+    assert args[i : i + 4] == ["--network", "n", "--network-alias", "triggarr"]
+
+
+def test_triggarr_run_args_alias_without_network_raises() -> None:
+    kwargs = _base_triggarr_kwargs() | {"network": None}
+    with pytest.raises(ValueError):
+        stack.triggarr_run_args(**kwargs, network_alias="triggarr")
+
+
+@pytest.mark.parametrize(
+    "env",
+    [{"PUID": "0"}, {"PGID": "0"}, {"trusted": "x"}, {"TRUSTED_PROXY_IPS": "*"}, {"X": "a\nb"}, {"X": "a\x00b"}],
+)
+def test_triggarr_run_args_rejects_bad_env(env: dict[str, str]) -> None:
+    with pytest.raises(ValueError):
+        stack.triggarr_run_args(**_base_triggarr_kwargs(), extra_env=env)
+
+
+def test_triggarr_run_args_new_options_keep_safety_properties() -> None:
+    args = stack.triggarr_run_args(
+        **_base_triggarr_kwargs(), extra_env={"TRUSTED_PROXY_IPS": "10.0.0.5"}, network_alias="triggarr"
+    )
+    assert "--entrypoint" not in args
+    assert "--privileged" not in args
+    mounts = [args[i + 1] for i, v in enumerate(args) if v == "-v"]
+    assert mounts == ["triggarr-ci-smoke-abc123-config:/config"]
+
+
+def _proxy_kwargs() -> dict[str, Any]:
+    return {
+        "image": _DIGEST_IMAGE,
+        "name": "p",
+        "network": "n",
+        "session_id": "abc123",
+        "mounts": [(Path("/abs/nginx.conf"), "/etc/nginx/nginx.conf")],
+        "container_ports": [443, 80],
+    }
+
+
+def test_proxy_run_args_shape() -> None:
+    args = stack.proxy_run_args(**_proxy_kwargs())
+    assert args[:3] == ["docker", "run", "-d"]
+    assert args[-1] == _DIGEST_IMAGE
+    assert f"{stack.SESSION_LABEL}=abc123" in args
+    assert "/abs/nginx.conf:/etc/nginx/nginx.conf:ro" in args
+    assert "127.0.0.1::443" in args
+    assert "127.0.0.1::80" in args
+    i = args.index("--network-alias")
+    assert args[i + 1] == "proxy"
+    assert "--ip" not in args
+    for flag in ("--privileged", "--entrypoint", "--cap-add"):
+        assert flag not in args
+
+
+def test_proxy_run_args_ip_and_command() -> None:
+    args = stack.proxy_run_args(**_proxy_kwargs(), ip="10.213.7.250", command=["caddy", "run"])
+    i = args.index("--ip")
+    assert args[i + 1] == "10.213.7.250"
+    assert args[-3:] == [_DIGEST_IMAGE, "caddy", "run"]
+
+
+@pytest.mark.parametrize("image", ["nginx:1-alpine", "nginx@sha256:abc", "nginx@sha256:" + "A" * 64, "nginx"])
+def test_proxy_run_args_rejects_unpinned_image(image: str) -> None:
+    with pytest.raises(ValueError):
+        stack.proxy_run_args(**(_proxy_kwargs() | {"image": image}))
+
+
+def test_proxy_run_args_rejects_relative_paths_ports_and_ip() -> None:
+    with pytest.raises(ValueError):
+        stack.proxy_run_args(**(_proxy_kwargs() | {"mounts": [(Path("rel/x.conf"), "/etc/x")]}))
+    with pytest.raises(ValueError):
+        stack.proxy_run_args(**(_proxy_kwargs() | {"mounts": [(Path("/abs/x.conf"), "etc/x")]}))
+    with pytest.raises(ValueError):
+        stack.proxy_run_args(**(_proxy_kwargs() | {"container_ports": [0]}))
+    with pytest.raises(ValueError):
+        stack.proxy_run_args(**_proxy_kwargs(), ip="not-an-ip")
+
+
+def test_client_run_args_foreground() -> None:
+    args = stack.client_run_args(
+        image="img",
+        name="c",
+        network="n",
+        session_id="abc123",
+        script_path="/abs/net_client.py",
+        script_args=["--url", "u"],
+    )
+    assert "--rm" in args
+    assert "-d" not in args
+    assert "-p" not in args
+    i = args.index("--entrypoint")
+    assert args[i + 1] == "python"
+    assert "/abs/net_client.py:/client/net_client.py:ro" in args
+    assert args[-4:] == ["img", "/client/net_client.py", "--url", "u"]
+    assert "--ip" not in args
+
+
+def test_client_run_args_detached_with_ip() -> None:
+    args = stack.client_run_args(
+        image="img",
+        name="c",
+        network="n",
+        session_id="abc123",
+        script_path="/abs/net_client.py",
+        script_args=[],
+        ip="10.213.7.9",
+        detach=True,
+    )
+    assert "-d" in args
+    assert "--rm" not in args
+    assert args[args.index("--ip") + 1] == "10.213.7.9"
+
+
+def _raising_docker(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake(args: list[str], *, check: bool = True, timeout: float | None = None) -> Any:
+        raise subprocess.CalledProcessError(125, args, "", "boom")
+
+    monkeypatch.setattr(stack, "run_docker", fake)
+
+
+def test_start_proxy_records_before_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    _raising_docker(monkeypatch)
+    session = stack.new_session("compat")
+    with pytest.raises(subprocess.CalledProcessError):
+        stack.start_proxy(
+            session,
+            role="proxy",
+            image=_DIGEST_IMAGE,
+            network="n",
+            mounts=[(Path("/abs/x"), "/x")],
+            container_ports=[80],
+        )
+    assert ("container", session.name("proxy")) in session.created
+
+
+def test_start_proxy_returns_name_and_ports(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake(args: list[str], *, check: bool = True, timeout: float | None = None) -> Any:
+        if args[:2] == ["docker", "port"]:
+            host = {"443/tcp": "42443", "80/tcp": "42080"}[args[3]]
+            return subprocess.CompletedProcess(args, 0, stdout=f"127.0.0.1:{host}\n", stderr="")
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(stack, "run_docker", fake)
+    session = stack.new_session("compat")
+    name, ports = stack.start_proxy(
+        session, role="proxy", image=_DIGEST_IMAGE, network="n", mounts=[], container_ports=[443, 80]
+    )
+    assert name == session.name("proxy")
+    assert ports == {443: 42443, 80: 42080}
+
+
+def test_run_client_and_start_client_record_before_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    _raising_docker(monkeypatch)
+    session = stack.new_session("compat")
+    with pytest.raises(subprocess.CalledProcessError):
+        stack.run_client(session, role="c1", image="img", network="n", script_args=["--url", "u"])
+    with pytest.raises(subprocess.CalledProcessError):
+        stack.start_client(session, role="c2", image="img", network="n", script_args=["--url", "u"])
+    assert ("container", session.name("c1")) in session.created
+    assert ("container", session.name("c2")) in session.created
+
+
+def test_run_client_returns_stdout_and_start_client_returns_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake(args: list[str], *, check: bool = True, timeout: float | None = None) -> Any:
+        return subprocess.CompletedProcess(args, 0, stdout='{"statuses": {}}\n', stderr="")
+
+    monkeypatch.setattr(stack, "run_docker", fake)
+    session = stack.new_session("compat")
+    assert stack.run_client(session, role="c1", image="img", network="n", script_args=[]) == '{"statuses": {}}\n'
+    assert stack.start_client(session, role="c2", image="img", network="n", script_args=[]) == session.name("c2")
+
+
+def _stdout_docker(monkeypatch: pytest.MonkeyPatch, out: str) -> list[list[str]]:
+    issued: list[list[str]] = []
+
+    def fake(args: list[str], *, check: bool = True, timeout: float | None = None) -> Any:
+        issued.append(args)
+        return subprocess.CompletedProcess(args, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(stack, "run_docker", fake)
+    return issued
+
+
+def test_container_ip_parses_and_uses_single_field_format(monkeypatch: pytest.MonkeyPatch) -> None:
+    issued = _stdout_docker(monkeypatch, "10.213.7.250\n")
+    assert stack.container_ip("c", "net1") == "10.213.7.250"
+    call = issued[0]
+    assert call[:2] == ["docker", "inspect"]
+    fmt = call[call.index("--format") + 1]
+    assert "IPAddress" in fmt and "net1" in fmt
+
+
+@pytest.mark.parametrize("out", ["", "not-an-ip\n", "{...}"])
+def test_container_ip_rejects_bad_output(monkeypatch: pytest.MonkeyPatch, out: str) -> None:
+    _stdout_docker(monkeypatch, out)
+    with pytest.raises(ValueError):
+        stack.container_ip("c", "net1")
+
+
+def test_network_subnet_parses_and_rejects(monkeypatch: pytest.MonkeyPatch) -> None:
+    issued = _stdout_docker(monkeypatch, "10.213.7.0/24\n")
+    assert stack.network_subnet("net1") == "10.213.7.0/24"
+    assert issued[0][:3] == ["docker", "network", "inspect"]
+    _stdout_docker(monkeypatch, "garbage")
+    with pytest.raises(ValueError):
+        stack.network_subnet("net1")
+
+
+def test_create_network_subnet_option(monkeypatch: pytest.MonkeyPatch) -> None:
+    issued = _stdout_docker(monkeypatch, "")
+    session = stack.new_session("compat")
+    stack.create_network(session, "net", subnet="10.213.7.0/24")
+    assert issued[0][issued[0].index("--subnet") + 1] == "10.213.7.0/24"
+
+
+def test_create_network_with_free_subnet_skips_overlap(monkeypatch: pytest.MonkeyPatch) -> None:
+    issued: list[list[str]] = []
+
+    def fake(args: list[str], *, check: bool = True, timeout: float | None = None) -> Any:
+        issued.append(args)
+        if len(issued) == 1:
+            raise subprocess.CalledProcessError(1, args, "", "Error: Pool overlaps with other one")
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(stack, "run_docker", fake)
+    session = stack.new_session("compat")
+    name, subnet = stack.create_network_with_free_subnet(session, "net")
+    assert name == session.name("net")
+    assert subnet == issued[1][issued[1].index("--subnet") + 1]
+    assert subnet != issued[0][issued[0].index("--subnet") + 1]
+    assert session.created == [("network", name)]
+
+
+def test_create_network_with_free_subnet_exhausts(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake(args: list[str], *, check: bool = True, timeout: float | None = None) -> Any:
+        raise subprocess.CalledProcessError(1, args, "", "Pool overlaps")
+
+    monkeypatch.setattr(stack, "run_docker", fake)
+    session = stack.new_session("compat")
+    with pytest.raises(SmokeCheckError):
+        stack.create_network_with_free_subnet(session, "net")
+    assert session.created == []
