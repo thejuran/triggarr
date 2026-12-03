@@ -16,3 +16,5 @@ Notes for the executor that runs Task 3:
 - Failure logs: `tests/compat/conftest.py` wraps the imported `pytest_runtest_makereport` and appends redacted container logs (last 200 lines) to a failing report, from environments alive at that moment.
 - `docs/reverse-proxy/` does not exist yet; it is only needed by proxy rows (later plans), not the direct row.
 - Fast checks and the full default suite (4733 passed, 1 skipped) were green at the head above. No Docker-backed run has happened yet, as no test module exists in tests/compat.
+
+RESUMED: 2026-12-02 22:11, fresh executor

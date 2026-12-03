@@ -108,6 +108,83 @@ def test_compat_conftest_reuses_the_browser_suite_capture_safety() -> None:
     assert "class SensitiveRegistry" not in source
 
 
+def _flows():
+    from tests.compat import flows
+
+    return flows
+
+
+def _play(plan, limit: int, *, shared: bool) -> list[int]:
+    """Play a plan in order against a reference counter; a refused attempt is not counted."""
+    used: dict[str, int] = {}
+    observed: list[int] = []
+    for party, expected in (("first", plan.client_first), ("runner", plan.runner), ("last", plan.client_last)):
+        bucket = "all" if shared else party
+        for _ in expected:
+            if used.get(bucket, 0) >= limit:
+                observed.append(429)
+            else:
+                used[bucket] = used.get(bucket, 0) + 1
+                observed.append(401)
+    return observed
+
+
+def test_expected_sequence_for_separate_allowances() -> None:
+    plan = _flows().expected_limiter_sequence(expect_shared=False)
+    assert plan.client_first == (401,)
+    assert plan.runner == (401,) * 10 + (429,)
+    assert plan.client_last == (401,)
+
+
+def test_expected_sequence_for_a_shared_allowance() -> None:
+    plan = _flows().expected_limiter_sequence(expect_shared=True)
+    assert plan.client_first == (401,)
+    assert plan.runner == (401,) * 9 + (429,)
+    assert plan.client_last == (429,)
+
+
+def test_expected_sequences_match_a_reference_counter() -> None:
+    flows = _flows()
+    for limit in (3, 10):
+        for shared in (False, True):
+            plan = flows.expected_limiter_sequence(shared, limit)
+            expected = [*plan.client_first, *plan.runner, *plan.client_last]
+            assert _play(plan, limit, shared=shared) == expected, (limit, shared)
+
+
+def test_shared_plan_spends_exactly_the_limit() -> None:
+    flows = _flows()
+    for limit in (3, 10):
+        plan = flows.expected_limiter_sequence(True, limit)
+        answers = [*plan.client_first, *plan.runner, *plan.client_last]
+        assert answers.count(401) == limit
+    assert flows.SIGN_IN_LIMIT == 10
+
+
+def _collect_compat(*capture_args: str) -> subprocess.CompletedProcess[str]:
+    env = {**os.environ, "TRIGGARR_E2E_IMAGE": "probe"}
+    command = [sys.executable, "-m", "pytest", "tests/compat", "--collect-only", "-q", "-p", "no:cacheprovider"]
+    return subprocess.run(
+        [*command, *capture_args],
+        capture_output=True,
+        text=True,
+        cwd=_REPO_ROOT,
+        env=env,
+        timeout=120,
+    )
+
+
+def test_capture_guard_rejects_capture_for_the_compat_package() -> None:
+    result = _collect_compat("--tracing", "on")
+    assert result.returncode == 4, result.stdout + result.stderr
+    assert "capture is disabled for credential pages" in result.stdout + result.stderr
+
+
+def test_compat_package_collects_with_capture_off() -> None:
+    result = _collect_compat("--tracing", "off", "--screenshot", "off", "--video", "off")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_no_session_wide_network_or_stand_in_media_app() -> None:
     compat_stack = _function_source(_REPO_ROOT / "tests" / "compat" / "conftest.py", "compat_stack")
     assert compat_stack
