@@ -46,6 +46,9 @@ CONTROL_COUNT = 200
 # The burst's answers per second must be at most one third of the control's.
 HASH_SLOWDOWN_MIN = 3.0
 
+# The tag list is cached for an hour, so a second cycle can legitimately send one request fewer than the first.
+CYCLE_CACHED_REQUESTS_MAX = 1
+
 _COMPLETION = re.compile(r"Cycle completed in (\d+(?:\.\d+)?)s\b.*?\bgrade (\S+)\s*$")
 
 
@@ -71,6 +74,9 @@ class BurstSample:
     burst_exit_code: int
     control_statuses: dict[str, int]
     control_elapsed: float
+    # What a wrong password is answered with on the path under test: Basic answers 401; the sign-in form shows
+    # the sign-in page again with 200. A refusal by the limit is 429 on both and never counts as a check.
+    wrong_credentials_status: str = "401"
 
 
 def split_cycles(times: list[float]) -> list[list[float]]:
@@ -107,10 +113,10 @@ def _cycle_problems(sample: BurstSample) -> list[str]:
             f"rule 1: the second cycle started {gap:.1f} s after the first; expected {CYCLE_INTERVAL_SECONDS} s "
             f"within {CYCLE_TOLERANCE_SECONDS} s"
         )
-    if len(cycles[1]) < len(cycles[0]):
+    if len(cycles[1]) < len(cycles[0]) - CYCLE_CACHED_REQUESTS_MAX:
         problems.append(
-            f"rule 2: the second cycle sent {len(cycles[1])} requests, the first sent {len(cycles[0])}; "
-            "the whole sequence did not go out"
+            f"rule 2: the second cycle sent {len(cycles[1])} requests, the first sent {len(cycles[0])} "
+            f"(at most {CYCLE_CACHED_REQUESTS_MAX} fewer is allowed); the whole sequence did not go out"
         )
     return problems
 
@@ -161,13 +167,14 @@ def _burst_problems(sample: BurstSample) -> list[str]:
         problems.append(
             f"rule 5: the burst driver exited {sample.burst_exit_code} with {sample.burst_errors} connection error(s)"
         )
-    other = {status: count for status, count in sample.burst_statuses.items() if status != "401"}
+    answer = sample.wrong_credentials_status
+    other = {status: count for status, count in sample.burst_statuses.items() if status != answer}
     if other:
         problems.append(
-            f"rule 5: burst answers other than 401: {other}; every attempt must be answered 401 after a password "
-            "check (a 429 is a refusal without one)"
+            f"rule 5: burst answers other than {answer}: {other}; every attempt must be answered {answer} after a "
+            "password check (a 429 is a refusal without one)"
         )
-    hashed = sample.burst_statuses.get("401", 0)
+    hashed = sample.burst_statuses.get(answer, 0)
     ceiling = HASH_SLOTS * BURST_SECONDS / HASH_MIN_SECONDS
     if hashed < BURST_MIN_HASHED:
         problems.append(f"rule 5: only {hashed} hashed answers; a sustained burst needs at least {BURST_MIN_HASHED}")
@@ -180,13 +187,14 @@ def _burst_problems(sample: BurstSample) -> list[str]:
 
 
 def _control_problems(sample: BurstSample) -> list[str]:
-    expected = {"401": CONTROL_COUNT}
+    answer = sample.wrong_credentials_status
+    expected = {answer: CONTROL_COUNT}
     if sample.control_statuses != expected:
         return [f"rule 6: the control answered {sample.control_statuses}; expected exactly {expected}"]
     if sample.control_elapsed <= 0:
         return [f"rule 6: the control reports an elapsed time of {sample.control_elapsed} s"]
     control_rate = CONTROL_COUNT / sample.control_elapsed
-    burst_rate = sample.burst_statuses.get("401", 0) / BURST_SECONDS
+    burst_rate = sample.burst_statuses.get(answer, 0) / BURST_SECONDS
     if burst_rate * HASH_SLOWDOWN_MIN > control_rate:
         return [
             f"rule 6: the burst ran at {burst_rate:.1f} answers/s and the no-hash control at {control_rate:.1f}/s; "
