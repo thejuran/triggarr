@@ -7,7 +7,9 @@ credential_pages (the capture guard refuses to run it with tracing, screenshots 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
+from urllib.parse import urlsplit
 
 import pytest
 from playwright.sync_api import Page
@@ -89,6 +91,11 @@ def test_nginx_trusted_limiter_counts_each_client_separately(nginx_trusted: RowE
 # --- row nginx, proxy NOT listed as trusted ---------------------------------------------------------------
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="REPRODUCED M20: behind an HTTPS proxy not listed as trusted the sign-in form posts to http://, so a "
+    "browser cannot sign in",
+)
 def test_nginx_untrusted_browser_login_still_works(
     page: Page, nginx_untrusted: RowEnv, credentials: Credentials, sensitive_registry: SensitiveRegistry
 ) -> None:
@@ -96,14 +103,24 @@ def test_nginx_untrusted_browser_login_still_works(
 
 
 def test_nginx_untrusted_cookie_is_not_secure(
-    page: Page, nginx_untrusted: RowEnv, credentials: Credentials, sensitive_registry: SensitiveRegistry
+    nginx_untrusted: RowEnv, credentials: Credentials, sensitive_registry: SensitiveRegistry
 ) -> None:
-    """The documented consequence of an unlisted proxy: HTTPS is not detected, so no Secure flag."""
+    """The documented consequence of an unlisted proxy: HTTPS is not detected, so no Secure flag.
+
+    Checked on the sign-in response; a browser cannot complete this sign-in (see the M20 test above).
+    """
     flows.check_row_secure_cookie(nginx_untrusted, credentials, sensitive_registry, expect_secure=False)
-    flows.browser_sign_in(page, nginx_untrusted.base_url, credentials, sensitive_registry)
-    cookies = _browser_cookies(page)
-    assert cookies, "the browser holds no session cookie after signing in"
-    assert all(c["secure"] is False for c in cookies)
+
+
+def test_nginx_untrusted_login_form_posts_to_plain_http(nginx_untrusted: RowEnv) -> None:
+    """Pins the cause of M20: the form's action is built from the scheme Triggarr detected, which is http."""
+    with flows.http_client() as client:
+        response = client.get(f"{nginx_untrusted.base_url}/login")
+    match = re.search(r'<form[^>]*\saction="([^"]*)"', response.text)
+    assert match, "the sign-in page has no form action"
+    action = urlsplit(match.group(1))
+    assert action.scheme == "http", match.group(1)
+    assert action.netloc == urlsplit(nginx_untrusted.base_url).netloc, match.group(1)
 
 
 def test_nginx_untrusted_slash_redirect_observation(nginx_untrusted: RowEnv) -> None:
@@ -111,7 +128,10 @@ def test_nginx_untrusted_slash_redirect_observation(nginx_untrusted: RowEnv) -> 
     with flows.http_client() as client:
         response = client.get(f"{nginx_untrusted.base_url}/login/")
     assert response.status_code in (301, 302, 307, 308), response.status_code
-    assert response.headers["location"] == "OBSERVE", response.headers["location"]
+    location = urlsplit(response.headers["location"])
+    assert location.scheme == "http", response.headers["location"]
+    assert location.netloc == urlsplit(nginx_untrusted.base_url).netloc, response.headers["location"]
+    assert location.path == "/login", response.headers["location"]
 
 
 def test_nginx_untrusted_clients_share_one_allowance(nginx_untrusted: RowEnv, net_client) -> None:
