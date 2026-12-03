@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -90,3 +91,33 @@ def test_compat_is_excluded_from_collection_without_the_image_variable() -> None
 
 def test_compat_is_collected_when_the_image_variable_is_set() -> None:
     assert "compat" not in _collect_ignore("probe")
+
+
+def _function_source(path: Path, name: str) -> str:
+    tree = ast.parse(path.read_text())
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name == name:
+            return ast.get_source_segment(path.read_text(), node) or ""
+    raise AssertionError(f"{name} not found in {path}")
+
+
+def test_compat_conftest_reuses_the_browser_suite_capture_safety() -> None:
+    source = (_REPO_ROOT / "tests" / "compat" / "conftest.py").read_text()
+    assert "from tests.e2e.conftest import" in source
+    assert "def scrub" not in source
+    assert "class SensitiveRegistry" not in source
+
+
+def test_no_session_wide_network_or_stand_in_media_app() -> None:
+    compat_stack = _function_source(_REPO_ROOT / "tests" / "compat" / "conftest.py", "compat_stack")
+    assert compat_stack
+    assert "create_network" not in compat_stack
+    assert "start_stub" not in compat_stack
+    assert "_record_session(" in compat_stack
+    assert "assert_no_live_environments(" in compat_stack
+    for name in ("conftest.py", "envs.py"):
+        tree = ast.parse((_REPO_ROOT / "tests" / "compat" / name).read_text())
+        for node in tree.body:
+            if isinstance(node, ast.Assign | ast.AnnAssign):
+                text = ast.unparse(node)
+                assert "create_network" not in text and "start_stub" not in text, (name, text)
