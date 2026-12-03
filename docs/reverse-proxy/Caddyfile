@@ -1,0 +1,26 @@
+# Triggarr behind Caddy.
+#
+# Tested with Caddy 2.11.9. The compatibility test suite loads this exact file into a real Caddy in front of
+# the built Triggarr image and signs in through it in a real browser over HTTPS.
+#
+# Set TRUSTED_PROXY_IPS on Triggarr to this proxy's address (see the README, "Reverse Proxy"). Without that,
+# sign-in still works, but Triggarr cannot tell the connection is HTTPS (the session cookie is not marked
+# Secure) and every client shares one sign-in allowance.
+#
+# No trusted_proxies setting is given on purpose: Caddy then sets X-Forwarded-For and X-Forwarded-Proto itself
+# and discards any value a client sent. Caddy also keeps the original Host header (port included) by default,
+# which Triggarr needs; do not add a header_up Host line.
+
+{
+	# This example uses your own certificate (the tls line below), so Caddy's automatic certificates are off.
+	auto_https off
+	# No admin endpoint.
+	admin off
+}
+
+# Replace with your host name. Once the site has a host name, Caddy can obtain certificates itself and the
+# tls line (and auto_https off above) can go.
+:443 {
+	tls /certs/fullchain.pem /certs/privkey.pem
+	reverse_proxy triggarr:8484
+}
