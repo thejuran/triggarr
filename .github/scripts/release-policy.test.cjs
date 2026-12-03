@@ -14,6 +14,17 @@ for (const conclusion of ['skipped','neutral','failure','cancelled','timed_out',
    assert.throws(()=>validateEvidence(e));
  });
 }
+test('compat-matrix is a required job', () => assert.ok(REQUIRED_JOBS.includes('compat-matrix')));
+for (const conclusion of ['skipped','neutral','failure','cancelled','timed_out',null]) {
+ test(`release is blocked when compat-matrix is ${conclusion}`, () => {
+   const e=evidence(); e.jobs.find(j => j.name==='compat-matrix').conclusion=conclusion;
+   assert.throws(()=>validateEvidence(e));
+ });
+}
+test('release is blocked when compat-matrix is absent', () => {
+  const e=evidence(); e.jobs=e.jobs.filter(j => j.name!=='compat-matrix');
+  assert.throws(()=>validateEvidence(e));
+});
 test('missing aggregate blocks',()=>{const e=evidence();e.jobs.pop();assert.throws(()=>validateEvidence(e));});
 test('different commit cannot authorize release',()=>{const e=evidence();e.runs[0].head_sha='b'.repeat(40);assert.throws(()=>validateEvidence(e));});
 test('newer failed run supersedes old successful run',()=>{const e=evidence();e.runs.push({...e.runs[0],id:13,conclusion:'failure'});assert.throws(()=>validateEvidence(e));});
