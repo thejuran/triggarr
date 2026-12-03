@@ -137,3 +137,73 @@ def test_nginx_untrusted_slash_redirect_observation(nginx_untrusted: RowEnv) -> 
 def test_nginx_untrusted_clients_share_one_allowance(nginx_untrusted: RowEnv, net_client) -> None:
     """Last in this environment: with the proxy unlisted every client appears as the proxy's address."""
     flows.check_limiter_buckets(nginx_untrusted, net_client, client_url=_LOGIN_FROM_NETWORK, expect_shared=True)
+
+
+# --- row nginx-host-rewrite: nginx left at its default Host handling, proxy listed as trusted ------------
+
+
+@pytest.fixture(scope="module")
+def nginx_host_rewrite(
+    compat_stack: CompatSession, credentials: Credentials, sensitive_registry: SensitiveRegistry, tls_cert_dir
+) -> Iterator[RowEnv]:
+    yield from _open(compat_stack, credentials, sensitive_registry, tls_cert_dir, "nginx-host-rewrite", trusted=True)
+
+
+_BLOCKED_BY_ORIGIN = "cross_site_request_blocked rule=origin"
+
+
+def test_nginx_host_rewrite_login_page_loads(nginx_host_rewrite: RowEnv) -> None:
+    with flows.http_client() as client:
+        response = client.get(f"{nginx_host_rewrite.base_url}/login")
+    assert response.status_code == 200
+
+
+def test_nginx_host_rewrite_browser_sign_in_default_behavior(
+    page: Page, nginx_host_rewrite: RowEnv, credentials: Credentials
+) -> None:
+    """nginx's default sends the upstream name as Host, so the browser's Origin does not match: the sign-in POST
+    is refused with 403, the person stays signed out and the application logs the origin rule."""
+    env = nginx_host_rewrite
+    before = flows.app_log_count(env.app.name, _BLOCKED_BY_ORIGIN)
+    page.goto(f"{env.base_url}/login")
+    page.fill("#username", credentials.username)
+    page.fill("#password", credentials.password)
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/login")) as info:
+        page.click("button[type=submit]")
+    assert info.value.status == 403
+    assert not _browser_cookies(page)
+    assert flows.app_log_count(env.app.name, _BLOCKED_BY_ORIGIN) == before + 1
+
+
+def test_nginx_host_rewrite_forged_forwarded_host_does_not_change_the_outcome(
+    nginx_host_rewrite: RowEnv, credentials: Credentials
+) -> None:
+    """R7: X-Forwarded-Host is not trusted, so naming the public host in it changes nothing."""
+    env = nginx_host_rewrite
+    public_host = urlsplit(env.base_url).netloc
+    with flows.http_client() as client:
+        plain = flows.sign_in_response(client, env.base_url, credentials)
+        forged = flows.sign_in_response(
+            client, env.base_url, credentials, extra_headers={"X-Forwarded-Host": public_host}
+        )
+    assert plain.status_code == 403
+    assert forged.status_code == 403
+
+
+def test_nginx_host_rewrite_api_key_client_is_unaffected(nginx_host_rewrite: RowEnv) -> None:
+    """The refusal is specific to browser Origin checks: a request with no Origin is not refused."""
+    env = nginx_host_rewrite
+    no_origin = {"Origin": None, "Sec-Fetch-Site": None}
+    with flows.http_client() as client:
+        health = client.get(f"{env.base_url}/health")
+        wrong = flows.wrong_sign_in(client, env.base_url, extra_headers=no_origin)
+    assert health.status_code == 200
+    assert wrong.status_code == flows.COUNTED, wrong.status_code
+
+
+def test_nginx_host_rewrite_slash_redirect_observation(nginx_host_rewrite: RowEnv) -> None:
+    """R11's named check: where /login/ leads when Host is rewritten to the upstream name."""
+    with flows.http_client() as client:
+        response = client.get(f"{nginx_host_rewrite.base_url}/login/")
+    assert response.status_code in (301, 302, 307, 308), response.status_code
+    assert response.headers["location"] == "OBSERVE", response.headers["location"]
