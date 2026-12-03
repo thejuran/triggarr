@@ -77,6 +77,12 @@ def api_key_handoff(api_key: str, salt_hex: str) -> str | None:
 _STUB_SCRIPT_PATH = Path(__file__).resolve().parent.parent / "harness" / "arr_stub.py"
 _CI_FIXTURE_PATH = Path(__file__).resolve().parent.parent / "harness" / "fixtures" / "triggarr-ci.toml"
 
+# A settings file written by the released v2.14.0 image after first-run setup (tests/harness/fixtures header
+# explains how it was produced). The account password is a public test constant, not a secret.
+LEGACY_FIXTURE_PATH = Path(__file__).resolve().parent.parent / "harness" / "fixtures" / "triggarr-v2.14.0.toml"
+LEGACY_USERNAME = "legacy-admin"
+LEGACY_PASSWORD = "legacy-fixture-password-not-a-secret"  # noqa: S105 -- disposable fixture constant
+
 
 @dataclass
 class SensitiveRegistry:
