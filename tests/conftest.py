@@ -26,6 +26,12 @@ collect_ignore: list[str] = [] if os.environ.get("TRIGGARR_E2E_IMAGE") else ["e2
 if not os.environ.get("TRIGGARR_BROWSER_BOUNDARY"):
     collect_ignore.append("browser_boundary")
 
+# The compatibility suite under tests/compat runs the shipped image behind real reverse proxies, so like
+# tests/e2e it needs TRIGGARR_E2E_IMAGE. Without it the directory is excluded from collection rather than
+# skipped, so a default run can never look as if the matrix passed (D-12: no silent skip).
+if not os.environ.get("TRIGGARR_E2E_IMAGE"):
+    collect_ignore.append("compat")
+
 
 @pytest.fixture(autouse=True)
 def _reset_disabled_warned():
