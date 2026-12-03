@@ -352,7 +352,7 @@ jobs:
                   "errors": int(suite.get("errors", 0)),
               }
 
-          checks = [("e2e-credential.xml", 6), ("e2e-pages.xml", 1)]
+          checks = [("e2e-credential.xml", 11), ("e2e-pages.xml", 1)]
           bad = []
           for path, minimum in checks:
               try:
