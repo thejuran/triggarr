@@ -708,3 +708,99 @@ def test_browser_e2e_install_step_was_not_widened() -> None:
     assert [
         s for s in steps if str(s.get("run", "")).strip() == "uv run --no-sync playwright install --with-deps chromium"
     ]
+
+
+COMPAT_MATRIX_MIN_TESTS = 79
+
+
+def _compat_matrix_job() -> dict:
+    return _ci_workflow()["jobs"]["compat-matrix"]
+
+
+def test_compat_matrix_job_is_a_plain_required_job() -> None:
+    """compat-matrix has no if:, a bounded timeout, no continue-on-error and is required by ci-ready."""
+    job = _compat_matrix_job()
+    assert "if" not in job
+    assert job["needs"] == ["docker"]
+    assert job["timeout-minutes"] <= 30
+    assert "continue-on-error" not in job
+    assert "strategy" not in job
+    assert "compat-matrix" in _ci_workflow()["jobs"]["ci-ready"]["needs"]
+
+
+def test_compat_matrix_loads_and_verifies_the_audited_image() -> None:
+    """The job loads the audited image artifact and compares its ID, never rebuilding it."""
+    steps = _compat_matrix_job()["steps"]
+    load_text = _step_run_text_by_name(steps, "Verify and load audited image")
+    assert "sha256sum -c image.tar.sha256" in load_text
+    assert "docker load -i image.tar" in load_text
+    assert "docker image inspect triggarr:ci-test --format '{{.Id}}'" in load_text
+    assert "image-id.txt" in load_text
+    assert not [s for s in steps if "docker build" in str(s.get("run", ""))]
+
+
+def test_compat_matrix_runs_the_suite_once_with_capture_off() -> None:
+    """Exactly one pytest invocation, on the whole package, with capture off and no way to filter or retry."""
+    steps = _compat_matrix_job()["steps"]
+    pytest_steps = [s for s in steps if "pytest" in str(s.get("run", ""))]
+    assert len(pytest_steps) == 1
+    step = pytest_steps[0]
+    run = step["run"]
+    assert len([line for line in run.splitlines() if "pytest" in line]) == 1
+    for required in (
+        "pytest tests/compat",
+        "--tracing off",
+        "--screenshot off",
+        "--video off",
+        "--browser chromium",
+        "--junitxml compat-matrix.xml",
+    ):
+        assert required in run, required
+    assert step["env"]["TRIGGARR_E2E_IMAGE"] == "triggarr:ci-test"
+    assert "EXPECTED_IMAGE_ID" in run and "image/image-id.txt" in run
+    for forbidden in (" -k", '-m "not', "-m not", "--deselect", "reruns", "retries", "|| true"):
+        assert forbidden not in run, forbidden
+
+
+def test_compat_matrix_pulls_proxy_images_from_the_single_source() -> None:
+    """Proxy references come from tests/compat/proxies.py; the workflow holds no second copy of the digests."""
+    job = _compat_matrix_job()
+    pull_steps = [s for s in job["steps"] if "tests.compat.proxies --refs" in str(s.get("run", ""))]
+    assert len(pull_steps) == 1
+    assert "docker pull" in pull_steps[0]["run"]
+    assert "@sha256:" not in repr(job)
+    assert "continue-on-error" not in repr(job)
+
+
+def test_compat_matrix_junit_gate_requires_a_complete_result() -> None:
+    """The gate reads compat-matrix.xml and rejects a short run, any skip, any failure and any error."""
+    gate = _step_run_text_by_name(_compat_matrix_job()["steps"], "Require a complete compatibility result")
+    assert "compat-matrix.xml" in gate
+    for attribute in ('"skipped"', '"failures"', '"errors"'):
+        assert attribute in gate, attribute
+    assert f'("compat-matrix.xml", {COMPAT_MATRIX_MIN_TESTS})' in gate
+    assert 'result["skipped"] != 0' in gate
+
+
+def test_compat_matrix_job_cannot_weaken_or_leak_evidence() -> None:
+    """Only the junit result is uploaded, after the suite ran, even on failure; no softening constructs."""
+    job = _compat_matrix_job()
+    steps = job["steps"]
+    job_text = repr(job)
+    assert "continue-on-error" not in job_text
+    assert "|| true" not in job_text
+    uploads = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact")]
+    assert len(uploads) == 1
+    upload = uploads[0]
+    assert upload["name"] == "Upload compatibility evidence"
+    assert upload["if"] == "always()"
+    assert upload["with"]["path"] == "compat-matrix.xml"
+    pinned = {
+        str(s.get("uses"))
+        for other in _ci_workflow()["jobs"].values()
+        for s in other.get("steps", [])
+        if str(s.get("uses", "")).startswith("actions/upload-artifact")
+    }
+    assert pinned == {upload["uses"]}
+    run_index = next(i for i, s in enumerate(steps) if "pytest" in str(s.get("run", "")))
+    assert steps.index(upload) > run_index

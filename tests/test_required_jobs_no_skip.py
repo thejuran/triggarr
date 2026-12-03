@@ -117,6 +117,7 @@ STEP_IF_ALLOWLIST = frozenset(
         ("test", "Upload test evidence", "always()"),
         ("browser-e2e", "Upload browser failure evidence", BROWSER_EVIDENCE_CONDITION),
         ("browser-boundary", "Upload boundary evidence", "always()"),
+        ("compat-matrix", "Upload compatibility evidence", "always()"),
     }
 )
 
@@ -738,7 +739,7 @@ def test_reindented_real_jobs_block_still_passes() -> None:
 
 
 def test_job_dropped_from_ci_ready_needs_is_rejected() -> None:
-    mutated = _mutate(CI_TEXT, "browser-boundary, os-scan, actionlint]", "browser-boundary, actionlint]")
+    mutated = _mutate(CI_TEXT, "compat-matrix, os-scan, actionlint]", "compat-matrix, actionlint]")
     problems = ci_problems(mutated)
     assert len(problems) == 1 and problems[0].startswith("ci.yml ci-ready needs")
 
@@ -746,7 +747,7 @@ def test_job_dropped_from_ci_ready_needs_is_rejected() -> None:
 def test_ci_ready_needs_as_a_single_string_is_rejected() -> None:
     old = (
         "    needs: [test, lint, docker, secrets, dependencies, image-smoke, browser-e2e, browser-boundary, "
-        "os-scan, actionlint]\n"
+        "compat-matrix, os-scan, actionlint]\n"
     )
     problems = ci_problems(_mutate(CI_TEXT, old, "    needs: test\n"))
     assert any(p.startswith("ci.yml ci-ready needs") for p in problems)
