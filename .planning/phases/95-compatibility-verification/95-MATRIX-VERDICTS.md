@@ -52,8 +52,8 @@ Traefik and Caddy need no Host or trust setting beyond listing the proxy. The `a
 
 ## Fixed in this phase (D-02)
 
-none yet
+none: no item was classed `fix-here` and no urgent fix is on record.
 
 ## Sent to the owner (D-02)
 
-none yet
+none: no item was classed `owner`, so the owner was not interrupted (`M_ESCALATIONS: none`).

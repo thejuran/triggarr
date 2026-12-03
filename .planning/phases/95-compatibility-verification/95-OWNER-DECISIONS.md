@@ -8,7 +8,7 @@ HOST_REWRITE_DEFAULT: document-setting
 
 With nginx's default Host handling the sign-in page loads but its form points at the upstream name, so a browser cannot sign in (`tests/compat/test_matrix_nginx.py::test_nginx_host_rewrite_browser_sign_in_default_behavior`); with the documented Host line in the shipped nginx file, sign-in, Settings save and sign-out all work (`tests/compat/test_matrix_nginx.py::test_nginx_trusted_browser_login_save_logout`). The first matrix run observed an unreachable form target rather than the 403 the plan expected; the plan's rule (default refused, documented Host line tested working) applies unchanged.
 
-## Pending
+## Decisions
 
 M_ESCALATIONS: none
 
