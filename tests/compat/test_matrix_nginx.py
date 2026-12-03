@@ -211,3 +211,113 @@ def test_nginx_host_rewrite_slash_redirect_observation(nginx_host_rewrite: RowEn
     # The Location names the upstream (https://triggarr:8484/login), not the address that was requested.
     assert response.headers["location"] == f"https://{proxies.UPSTREAM_ALIAS}:8484/login", response.headers["location"]
     assert response.headers["location"] != f"{nginx_host_rewrite.base_url}/login"
+
+
+# --- row swag-style: SWAG's conventions on the standard HTTPS port (Host $host), proxy listed as trusted ---
+
+
+@pytest.fixture(scope="module")
+def swag_style(
+    compat_stack: CompatSession, credentials: Credentials, sensitive_registry: SensitiveRegistry, tls_cert_dir
+) -> Iterator[RowEnv]:
+    yield from _open(compat_stack, credentials, sensitive_registry, tls_cert_dir, "swag-style", trusted=True)
+
+
+@pytest.fixture(scope="module")
+def swag_custom_port(
+    compat_stack: CompatSession, credentials: Credentials, sensitive_registry: SensitiveRegistry, tls_cert_dir
+) -> Iterator[RowEnv]:
+    row = "swag-style-custom-port"
+    yield from _open(compat_stack, credentials, sensitive_registry, tls_cert_dir, row, trusted=True)
+
+
+# A site on port 443 is addressed as https://localhost with no port. Only the TCP port mapping differs from a
+# real deployment here, and the file's ``Host $host`` never sees it, so the tests connect to the published port
+# and send the headers a browser on port 443 would.
+_STANDARD_PORT_HEADERS = {"Host": "localhost", "Origin": "https://localhost"}
+
+
+def test_swag_style_standard_port_sign_in_and_state_change(
+    swag_style: RowEnv, credentials: Credentials, sensitive_registry: SensitiveRegistry
+) -> None:
+    with flows.http_client() as client:
+        response = flows.sign_in_response(
+            client, swag_style.base_url, credentials, extra_headers=_STANDARD_PORT_HEADERS
+        )
+        assert response.status_code in (302, 303), f"sign-in answered {response.status_code}"
+        assert "secure" in flows.session_cookie_flags(response, sensitive_registry)
+        cookie = response.cookies.get(flows.SESSION_COOKIE)
+        assert cookie, "no session cookie was set"
+        sensitive_registry.register(cookie)
+        saved = client.post(
+            f"{swag_style.base_url}/settings/security",
+            data={"auth_method": "Forms"},
+            headers={
+                **_STANDARD_PORT_HEADERS,
+                "Sec-Fetch-Site": "same-origin",
+                "Cookie": f"{flows.SESSION_COOKIE}={cookie}",
+            },
+        )
+    assert saved.status_code == 303, f"saving security settings answered {saved.status_code}"
+
+
+def test_swag_style_standard_port_cross_site_post_is_refused(swag_style: RowEnv, credentials: Credentials) -> None:
+    with flows.http_client() as client:
+        response = flows.sign_in_response(
+            client,
+            swag_style.base_url,
+            credentials,
+            extra_headers={**_STANDARD_PORT_HEADERS, "Origin": "https://attacker.example"},
+        )
+    assert response.status_code == 403
+
+
+def test_swag_style_default_file_on_a_nonstandard_port_browser_sign_in_behavior(
+    page: Page, swag_style: RowEnv, credentials: Credentials
+) -> None:
+    """Negative case: ``Host $host`` drops the port, so on a port other than 443 the browser's Origin
+    (with the port) does not match the Host Triggarr sees (without it) and the sign-in POST is refused."""
+    env = swag_style
+    page.goto(f"{env.base_url}/login")
+    page.fill("#username", credentials.username)
+    page.fill("#password", credentials.password)
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/login")) as info:
+        page.click("button[type=submit]")
+    assert info.value.status == 403
+    assert not _browser_cookies(page)
+
+
+def test_swag_style_limiter_counts_each_client_separately(swag_style: RowEnv, net_client) -> None:
+    """The first wrong sign-in in this environment; the second client reaches the standard port on the network."""
+    flows.check_limiter_buckets(swag_style, net_client, client_url=_LOGIN_FROM_NETWORK, expect_shared=False)
+
+
+# --- row swag-style-custom-port: the shipped file for any other port (Host $http_host) -------------------
+
+
+def test_swag_custom_port_browser_login_save_logout(
+    page: Page, swag_custom_port: RowEnv, credentials: Credentials, sensitive_registry: SensitiveRegistry
+) -> None:
+    flows.check_row_browser_flow(page, swag_custom_port, credentials, sensitive_registry)
+
+
+def test_swag_custom_port_cookie_is_secure(
+    page: Page, swag_custom_port: RowEnv, credentials: Credentials, sensitive_registry: SensitiveRegistry
+) -> None:
+    flows.check_row_secure_cookie(swag_custom_port, credentials, sensitive_registry, expect_secure=True)
+    flows.browser_sign_in(page, swag_custom_port.base_url, credentials, sensitive_registry)
+    cookies = _browser_cookies(page)
+    assert cookies, "the browser holds no session cookie after signing in"
+    assert all(c["secure"] is True for c in cookies)
+
+
+def test_swag_custom_port_cross_site_post_is_refused(swag_custom_port: RowEnv, credentials: Credentials) -> None:
+    flows.check_cross_site_refused(swag_custom_port, credentials)
+
+
+def test_swag_custom_port_slash_redirect_stays_on_the_public_address(swag_custom_port: RowEnv) -> None:
+    flows.check_slash_redirect(swag_custom_port)
+
+
+def test_swag_custom_port_limiter_counts_each_client_separately(swag_custom_port: RowEnv, net_client) -> None:
+    flows.check_limiter_buckets(swag_custom_port, net_client, client_url=_LOGIN_FROM_NETWORK, expect_shared=False)
