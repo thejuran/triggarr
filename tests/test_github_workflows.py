@@ -546,6 +546,15 @@ def test_browser_e2e_junit_gate_checks_skipped_in_both_files() -> None:
     assert "skipped" in run_text
 
 
+def test_browser_e2e_junit_gate_requires_the_compat_01_tests() -> None:
+    """The required browser job insists on the password change, reset and pre-v2.15 sign-in tests too."""
+    job = _ci_workflow()["jobs"]["browser-e2e"]
+    steps = {step.get("name"): step for step in job["steps"] if "name" in step}
+    run_text = str(steps["Require a complete browser-suite result"].get("run", ""))
+    minimums = dict(re.findall(r'\("(e2e-(?:credential|pages)\.xml)",\s*(\d+)\)', run_text))
+    assert minimums == {"e2e-credential.xml": "11", "e2e-pages.xml": "1"}
+
+
 def test_image_smoke_runs_harness_and_rehearsal() -> None:
     """image-smoke runs the real shipped-image smoke driver and the release-identity rehearsal script."""
     job = _ci_workflow()["jobs"]["image-smoke"]
