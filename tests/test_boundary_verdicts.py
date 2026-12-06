@@ -25,7 +25,9 @@ VERDICTS = {"reproduced", "ruled out", "needs deployment evidence"}
 BROWSER_ROWS = ("R1", "R5", "R6a")
 EVIDENCE_RE = re.compile(r"tests/[\w/]+\.py::test_\w+")
 COMPAT_RE = re.compile(r"COMPAT-0[1-4]")
-FIX_PLAN_RE = re.compile(r"94-(0[6-9]|1[0-2])")
+FIX_PLAN_RE = re.compile(r"\b(?:94-(?:0[6-9]|1[0-2])|95-(?:1[5-9]|[2-9]\d))\b")
+PLAN_ID_RE = re.compile(r"\b9[45]-\d\d\b")
+PHASE95_DECISION_PLAN_RE = re.compile(r"\b95-0[89]\b")
 HASH_RE = re.compile(r"\b[0-9a-f]{7,40}\b")
 BOUNDARY_TESTS = (
     "tests/test_boundary_*.py",
@@ -94,10 +96,168 @@ def test_deployment_evidence_rows_name_a_phase_95_check():
             assert COMPAT_RE.search(row["settled_by"]), f"row {row_id} names no COMPAT-0N check in Settled by"
 
 
+def _decisions_95_text() -> str:
+    """The Phase 95 owner decisions, or an empty text when the file does not exist."""
+    matches = sorted(PROJECT_ROOT.glob(".planning/**/95-OWNER-DECISIONS.md"))
+    assert len(matches) <= 1, f"expected at most one 95-OWNER-DECISIONS.md, found {len(matches)}"
+    return matches[0].read_text(encoding="utf-8") if matches else ""
+
+
+def _whole_line(text: str, line: str) -> bool:
+    return re.search(rf"^{re.escape(line)}$", text, flags=re.M) is not None
+
+
+def _settlement_problem(row_id: str, row: dict[str, str], decisions_94: str, decisions_95: str) -> str | None:
+    """Why a `reproduced` row is not settled, or None when it is.
+
+    A fixed or documented row needs a fixing plan. A row the owner sent to the backlog has no fixing plan, so it
+    needs the owner's exact decision line and the plan that recorded it instead.
+    """
+    resolution = row["resolution"]
+    settled_by = row["settled_by"]
+    if resolution.startswith(("fixed", "documented")):
+        if FIX_PLAN_RE.search(settled_by):
+            return None
+        return f"row {row_id} names no fixing plan (94-06 to 94-12, or 95-15 and up)"
+    if not resolution.startswith("sent to owner"):
+        return f"row {row_id} resolution is {resolution!r}"
+    if not _whole_line(decisions_94, f"D05_DECISION: {row_id} backlog"):
+        return (
+            f"row {row_id} was sent to the owner but 94-OWNER-DECISIONS.md lacks the whole line "
+            f"D05_DECISION: {row_id} backlog"
+        )
+    if not PLAN_ID_RE.search(settled_by):
+        return f"row {row_id} was sent to the owner but Settled by names no recording plan"
+    if "Phase 95" in resolution:
+        if not _whole_line(decisions_95, f"M_DECISION: {row_id} backlog"):
+            return (
+                f"row {row_id} went to the backlog in Phase 95 but 95-OWNER-DECISIONS.md lacks "
+                f"M_DECISION: {row_id} backlog"
+            )
+        if not PHASE95_DECISION_PLAN_RE.search(settled_by):
+            return f"row {row_id} Settled by names neither plan 95-08 nor plan 95-09 as the decision's recorder"
+    return None
+
+
 def test_reproduced_rows_name_a_fix_plan():
+    decisions_94 = _decisions_text()
+    decisions_95 = _decisions_95_text()
     for row_id, row in _rows().items():
         if row["verdict"] == "reproduced":
-            assert FIX_PLAN_RE.search(row["settled_by"]), f"row {row_id} names no fixing plan 94-06 to 94-12"
+            problem = _settlement_problem(row_id, row, decisions_94, decisions_95)
+            assert problem is None, problem
+
+
+_BACKLOG_94 = "D05_DECISION: R11 backlog\n"
+_BACKLOG_95 = "M_DECISION: R11 backlog\n"
+
+
+def _settlement_row(resolution: str, settled_by: str) -> dict[str, str]:
+    return {"resolution": resolution, "settled_by": settled_by}
+
+
+_FIXED_RESOLUTION = "fixed (abc1234, plan 95-16)"
+_BACKLOG_RESOLUTION = "sent to owner (backlog, 2026-12-06, Phase 95)"
+
+
+@pytest.mark.parametrize("plan", ["94-08", "95-15", "95-16", "95-18"])
+def test_settlement_fixed_row_accepts_a_fixing_plan(plan):
+    row = _settlement_row(_FIXED_RESOLUTION, f"{plan}; COMPAT-03")
+    assert _settlement_problem("R11", row, "", "") is None
+
+
+def test_settlement_fixed_row_rejects_a_phase_95_plan_below_15():
+    row = _settlement_row(_FIXED_RESOLUTION, "95-08")
+    assert _settlement_problem("R11", row, _BACKLOG_94, _BACKLOG_95) is not None
+
+
+def test_settlement_fixed_row_without_a_plan_fails_even_with_both_decision_lines():
+    row = _settlement_row(_FIXED_RESOLUTION, "COMPAT-03 (nginx with Host rewriting)")
+    assert _settlement_problem("R11", row, _BACKLOG_94, _BACKLOG_95) is not None
+
+
+def test_settlement_backlog_row_with_both_lines_and_plan_95_08_passes():
+    row = _settlement_row(_BACKLOG_RESOLUTION, "COMPAT-03; owner decision, recorded by plan 95-08")
+    assert _settlement_problem("R11", row, _BACKLOG_94, _BACKLOG_95) is None
+
+
+def test_settlement_backlog_row_decided_after_a_stopped_fix_plan_passes_with_95_09():
+    row = _settlement_row(_BACKLOG_RESOLUTION, "COMPAT-03; recorded by plan 95-09")
+    assert _settlement_problem("R11", row, _BACKLOG_94, _BACKLOG_95) is None
+
+
+@pytest.mark.parametrize("settled_by", ["95-10", "95-15", "COMPAT-03"])
+def test_settlement_backlog_row_naming_another_plan_fails(settled_by):
+    row = _settlement_row(_BACKLOG_RESOLUTION, settled_by)
+    assert _settlement_problem("R11", row, _BACKLOG_94, _BACKLOG_95) is not None
+
+
+@pytest.mark.parametrize(
+    "decisions_95",
+    [
+        "",
+        "M_DECISION: R11 fix-now\n",
+        "M_DECISION: R12 backlog\n",
+        "M_DECISION: R11 backlog because it is minor\n",
+        "note: M_DECISION: R11 backlog\n",
+    ],
+)
+def test_settlement_backlog_row_needs_the_whole_phase_95_decision_line(decisions_95):
+    row = _settlement_row(_BACKLOG_RESOLUTION, "recorded by plan 95-08")
+    assert _settlement_problem("R11", row, _BACKLOG_94, decisions_95) is not None
+
+
+@pytest.mark.parametrize("decisions_94", ["", "D05_ESCALATIONS: none\n", "D05_DECISION: R11 backlog (see 95)\n"])
+def test_settlement_backlog_row_needs_the_whole_phase_94_decision_line(decisions_94):
+    row = _settlement_row(_BACKLOG_RESOLUTION, "recorded by plan 95-08")
+    assert _settlement_problem("R11", row, decisions_94, _BACKLOG_95) is not None
+
+
+def test_settlement_other_resolutions_on_a_reproduced_row_are_a_problem():
+    row = _settlement_row("-", "95-16")
+    assert _settlement_problem("R11", row, _BACKLOG_94, _BACKLOG_95) is not None
+
+
+def test_owner_escalation_none_and_a_decision_line_never_appear_together():
+    decisions = _decisions_text()
+    has_decision = re.search(r"^D05_DECISION: ", decisions, flags=re.M) is not None
+    assert not (has_decision and "D05_ESCALATIONS: none" in decisions)
+
+
+def test_r3_and_r7_cite_real_proxy_tests():
+    rows = _rows()
+    for row_id in ("R3", "R7"):
+        assert any(e.startswith("tests/compat/") for e in _evidence(rows[row_id])), (
+            f"row {row_id} cites no tests/compat/ test"
+        )
+
+
+def test_r11_is_settled_with_real_proxy_evidence():
+    row = _rows()["R11"]
+    assert row["verdict"] != "needs deployment evidence"
+    assert any(e.startswith("tests/compat/") for e in _evidence(row)), "row R11 cites no tests/compat/ test"
+
+
+def test_r11_agrees_with_the_slash_redirect_fix_when_plan_95_16_found_it_correct():
+    summary_matches = sorted(PROJECT_ROOT.glob(".planning/**/95-16-SUMMARY.md"))
+    if not summary_matches:
+        pytest.skip("no 95-16 SUMMARY in this checkout")
+    summary = summary_matches[0].read_text(encoding="utf-8")
+    if "R11_HOST_REWRITE: correct" not in summary:
+        return
+    row = _rows()["R11"]
+    assert row["verdict"] == "reproduced"
+    assert "95-16" in row["settled_by"]
+    match = re.match(r"fixed \(([0-9a-f]{7,40}), plan 95-16\)", row["resolution"])
+    assert match, f"R11 resolution is {row['resolution']!r}"
+    feat_lines = [ln for ln in summary.splitlines() if "feat(95-16)" in ln]
+    assert any(match.group(1) in ln for ln in feat_lines), "R11 hash is not the feat(95-16) commit in the 95-16 SUMMARY"
+    assert "tests/test_compat_regressions.py::test_m20_slash_redirect_stays_on_the_page_origin" in row["evidence"]
+
+
+def test_verdict_file_has_no_unobserved_evidence_left():
+    text = _single(".planning/**/94-VERDICTS.md").read_text(encoding="utf-8")
+    assert "not yet observed" not in text
 
 
 def test_reproduced_rows_have_a_final_resolution():
