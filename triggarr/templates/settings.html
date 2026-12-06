@@ -128,7 +128,7 @@
   <h2 class="text-lg font-semibold mb-4">Security</h2>
 
   <!-- Auth Method (D-10, D-11, D-12, D-13) -->
-  <form method="post" action="{{ request.url_for('save_security') }}">
+  <form method="post" action="{{ app_path(request, 'save_security') }}">
     <div class="max-w-md">
       <label class="block text-sm text-triggarr-muted mb-1">Authentication Method</label>
       <select id="auth-method-select" name="auth_method"
@@ -168,7 +168,7 @@
 <!-- id="settings-form": the General-section fields above associate with this
      form via form="settings-form" so one "Save Settings" submits General +
      instances together (the save_settings handler reads both). -->
-<form id="settings-form" method="post" action="{{ request.url_for('save_settings') }}" class="space-y-8 mt-8">
+<form id="settings-form" method="post" action="{{ app_path(request, 'save_settings') }}" class="space-y-8 mt-8">
     <input type="hidden" name="instance_list_token" value="{{ instance_list_token }}">
     {% for app_name, instances in apps.items() %}
     <section class="bg-triggarr-card rounded-lg border border-triggarr-border p-5">
@@ -183,7 +183,7 @@
         <details open class="bg-triggarr-bg rounded-lg border border-triggarr-border mb-3">
             <summary class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 cursor-pointer">
                 <span class="font-medium">{{ inst_name }} &mdash; {{ "Enabled" if inst.enabled else "Disabled" }}</span>
-                <button hx-post="{{ request.url_for('remove_instance', app_name=app_name, instance_name=inst_name) }}"
+                <button hx-post="{{ app_path(request, 'remove_instance', app_name=app_name, instance_name=inst_name) }}"
                         hx-confirm="Remove instance '{{ inst_name }}'? This cannot be undone."
                         hx-target="next .remove-error" hx-swap="innerHTML"
                         class="text-red-400 hover:text-red-300 text-sm"
@@ -235,7 +235,7 @@
                         <label class="block text-sm text-triggarr-muted mb-1">Missing Tag</label>
                         <input type="text" name="{{ app_name }}__{{ inst_name }}__missing_tag" value="{{ inst.missing_tag }}"
                                list="tags-{{ app_name }}-{{ sanitized }}-missing"
-                               hx-get="{{ request.url_for('tag_autocomplete', app_name=app_name, instance_name=inst_name) }}"
+                               hx-get="{{ app_path(request, 'tag_autocomplete', app_name=app_name, instance_name=inst_name) }}"
                                hx-trigger="focus once"
                                hx-target="#tags-{{ app_name }}-{{ sanitized }}-missing"
                                hx-swap="innerHTML"
@@ -248,7 +248,7 @@
                         <label class="block text-sm text-triggarr-muted mb-1">Cutoff Tag</label>
                         <input type="text" name="{{ app_name }}__{{ inst_name }}__cutoff_tag" value="{{ inst.cutoff_tag }}"
                                list="tags-{{ app_name }}-{{ sanitized }}-cutoff"
-                               hx-get="{{ request.url_for('tag_autocomplete', app_name=app_name, instance_name=inst_name) }}"
+                               hx-get="{{ app_path(request, 'tag_autocomplete', app_name=app_name, instance_name=inst_name) }}"
                                hx-trigger="focus once"
                                hx-target="#tags-{{ app_name }}-{{ sanitized }}-cutoff"
                                hx-swap="innerHTML"
@@ -286,7 +286,7 @@
 
 <!-- Add-instance forms must live outside the main settings form to avoid nested <form> (illegal in HTML) -->
 {% for app_name in apps %}
-<form id="add-{{ app_name }}" method="post" action="{{ request.url_for('add_instance') }}"></form>
+<form id="add-{{ app_name }}" method="post" action="{{ app_path(request, 'add_instance') }}"></form>
 {% endfor %}
 
 <script nonce="{{ csp_nonce }}">
@@ -346,7 +346,7 @@ function cancelRegen() {
 }
 
 function confirmRegen() {
-    htmx.ajax('POST', '{{ request.url_for("regenerate_api_key_endpoint") }}', {
+    htmx.ajax('POST', '{{ app_path(request, "regenerate_api_key_endpoint") }}', {
         target: '#apikey-section',
         swap: 'innerHTML'
     });

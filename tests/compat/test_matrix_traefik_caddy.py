@@ -91,11 +91,6 @@ def test_trusted_limiter_counts_each_client_separately(trusted_env: RowEnv, net_
 # --- proxy NOT listed as trusted --------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="REPRODUCED M20: behind an HTTPS proxy not listed as trusted the sign-in form posts to http://, so a "
-    "browser cannot sign in",
-)
 def test_untrusted_browser_login_still_works(
     page: Page, untrusted_env: RowEnv, credentials: Credentials, sensitive_registry: SensitiveRegistry
 ) -> None:

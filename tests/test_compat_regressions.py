@@ -787,7 +787,6 @@ def test_settings_and_history_states_render_their_own_addresses(tmp_path, prefix
     assert not missing, "state did not show its address: " + "; ".join(missing)
 
 
-@pytest.mark.xfail(strict=True, reason="REPRODUCED M20: Settings and History carry http:// addresses")
 @pytest.mark.parametrize("prefix", PREFIXES)
 def test_m20_settings_and_history_addresses_stay_on_the_page_origin(tmp_path, prefix):
     problems: list[str] = []
@@ -971,7 +970,6 @@ def _signed_out_pages() -> list[Probe]:
     return [p for probes in _PROBES.values() for p in probes if p.kind == 1 and p.who != "rich"]
 
 
-@pytest.mark.xfail(strict=True, reason="REPRODUCED M20: Settings and History carry http:// addresses")
 @pytest.mark.parametrize("prefix", PREFIXES)
 def test_m20_every_page_address_stays_on_the_page_origin(tmp_path, prefix):
     world = World(tmp_path, prefix)
@@ -1061,7 +1059,6 @@ def _comment_free(path: Path) -> list[tuple[int, str]]:
     return list(enumerate(lines, start=1))
 
 
-@pytest.mark.xfail(strict=True, reason="REPRODUCED M20: Settings and History templates still call url_for")
 def test_m20_templates_and_handlers_no_longer_call_url_for():
     sources = [p for p in (REPO / "triggarr" / "templates").rglob("*") if p.is_file()]
     sources += [p for p in (REPO / "triggarr" / "web").rglob("*.py") if p.name != "urls.py"]

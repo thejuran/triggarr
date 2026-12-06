@@ -91,11 +91,6 @@ def test_nginx_trusted_limiter_counts_each_client_separately(nginx_trusted: RowE
 # --- row nginx, proxy NOT listed as trusted ---------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="REPRODUCED M20: behind an HTTPS proxy not listed as trusted the sign-in form posts to http://, so a "
-    "browser cannot sign in",
-)
 def test_nginx_untrusted_browser_login_still_works(
     page: Page, nginx_untrusted: RowEnv, credentials: Credentials, sensitive_registry: SensitiveRegistry
 ) -> None:
@@ -107,7 +102,7 @@ def test_nginx_untrusted_cookie_is_not_secure(
 ) -> None:
     """The documented consequence of an unlisted proxy: HTTPS is not detected, so no Secure flag.
 
-    Checked on the sign-in response; a browser cannot complete this sign-in (see the M20 test above).
+    Checked on the sign-in response; the browser sign-in itself works in this setup (see the test above).
     """
     flows.check_row_secure_cookie(nginx_untrusted, credentials, sensitive_registry, expect_secure=False)
 
