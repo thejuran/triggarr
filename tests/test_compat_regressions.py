@@ -598,10 +598,6 @@ def test_nav_highlight_is_the_same_with_and_without_a_sub_path(tmp_path, prefix,
     assert _active_nav_entries(response.text) == [expected], f"active navigation entry on {path}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="REPRODUCED M20: the dashboard, its fragments and the page frame write http:// addresses",
-)
 @pytest.mark.parametrize("prefix", PREFIXES)
 def test_m20_dashboard_addresses_stay_on_the_page_origin(tmp_path, prefix, monkeypatch):
     problems: list[str] = []
@@ -624,10 +620,6 @@ _DASHBOARD_TEMPLATES = (
 )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="REPRODUCED M20: the dashboard templates still build addresses with request.url_for",
-)
 def test_m20_dashboard_templates_no_longer_call_url_for():
     offenders = []
     for name in _DASHBOARD_TEMPLATES:

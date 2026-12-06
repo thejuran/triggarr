@@ -1,5 +1,5 @@
 <div id="log-viewer"
-     hx-get="{{ request.url_for('partial_log_viewer') }}{% if selected_level %}?level={{ selected_level }}{% endif %}"
+     hx-get="{{ app_path(request, 'partial_log_viewer') }}{% if selected_level %}?level={{ selected_level }}{% endif %}"
      hx-trigger="every 5s"
      hx-swap="outerHTML"
      class="bg-[#0b1120] border border-triggarr-border rounded-lg overflow-hidden flex flex-col shadow-lg">
@@ -15,7 +15,7 @@
       </div>
     </div>
     <div class="flex items-center gap-3">
-      <select data-base-url="{{ request.url_for('partial_log_viewer') }}"
+      <select data-base-url="{{ app_path(request, 'partial_log_viewer') }}"
               data-action="log-level"
               class="font-mono bg-triggarr-bg border border-triggarr-border text-[11px] text-triggarr-text rounded px-2 py-1 outline-none">
         <option value=""{% if not selected_level %} selected{% endif %}>Level: ALL</option>

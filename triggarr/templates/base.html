@@ -4,28 +4,28 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}Triggarr{% endblock %}</title>
-  <link rel="icon" type="image/svg+xml" href="{{ request.url_for('static', path='favicon.svg') }}">
-  <link rel="icon" type="image/x-icon" href="{{ request.url_for('static', path='favicon.ico') }}">
-  <link rel="icon" type="image/png" sizes="32x32" href="{{ request.url_for('static', path='favicon-32x32.png') }}">
-  <link rel="icon" type="image/png" sizes="16x16" href="{{ request.url_for('static', path='favicon-16x16.png') }}">
-  <link rel="apple-touch-icon" sizes="180x180" href="{{ request.url_for('static', path='apple-touch-icon.png') }}">
-  <link rel="manifest" href="{{ request.url_for('static', path='site.webmanifest') }}">
-  <link rel="stylesheet" href="{{ request.url_for('static', path='css/output.css') }}">
-  <link rel="stylesheet" href="{{ request.url_for('static', path='vendor/phosphor/style.css') }}">
-  <script src="{{ request.url_for('static', path='js/htmx.min.js') }}"></script>
+  <link rel="icon" type="image/svg+xml" href="{{ app_path(request, 'static', path='favicon.svg') }}">
+  <link rel="icon" type="image/x-icon" href="{{ app_path(request, 'static', path='favicon.ico') }}">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ app_path(request, 'static', path='favicon-32x32.png') }}">
+  <link rel="icon" type="image/png" sizes="16x16" href="{{ app_path(request, 'static', path='favicon-16x16.png') }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ app_path(request, 'static', path='apple-touch-icon.png') }}">
+  <link rel="manifest" href="{{ app_path(request, 'static', path='site.webmanifest') }}">
+  <link rel="stylesheet" href="{{ app_path(request, 'static', path='css/output.css') }}">
+  <link rel="stylesheet" href="{{ app_path(request, 'static', path='vendor/phosphor/style.css') }}">
+  <script src="{{ app_path(request, 'static', path='js/htmx.min.js') }}"></script>
 </head>
 <body class="bg-triggarr-bg text-triggarr-text min-h-screen font-sans">
   {% set current_path = request.url.path %}
-  {% set dashboard_url = request.url_for('dashboard') %}
-  {% set history_url = request.url_for('history_page') %}
-  {% set settings_url = request.url_for('settings_page') %}
+  {% set dashboard_url = app_path(request, 'dashboard') %}
+  {% set history_url = app_path(request, 'history_page') %}
+  {% set settings_url = app_path(request, 'settings_page') %}
   <header class="sticky top-0 z-50 w-full border-b border-triggarr-border bg-triggarr-bg/95 backdrop-blur-md">
     <div class="px-6 py-4 flex items-center justify-between">
       {# Left zone: Icon + Logo + Version Badge + Update Badge (D-03: w-64 fixed width) #}
       <div class="flex items-center gap-3 w-64 shrink-0">
         {# Icon + "Triggarr" text group with tighter gap-2 between them (D-07, D-08, D-09) #}
         <div class="flex items-center gap-2">
-          <img src="{{ request.url_for('static', path='favicon.svg') }}" alt="" class="w-6 h-6">
+          <img src="{{ app_path(request, 'static', path='favicon.svg') }}" alt="" class="w-6 h-6">
           <span class="text-triggarr-green font-bold text-xl tracking-tight">Triggarr</span>
         </div>
         <button id="changelog-badge" type="button"
@@ -47,30 +47,30 @@
       <nav class="hidden md:flex items-center gap-6 absolute left-1/2 -translate-x-1/2">
         {# Dashboard link #}
         <a href="{{ dashboard_url }}"
-           class="group relative flex items-center gap-2 text-[15px] {% if current_path == dashboard_url.path %}font-semibold text-triggarr-text{% else %}font-medium text-triggarr-muted hover:text-triggarr-text{% endif %} transition-colors">
-          <i class="ph ph-squares-four text-[18px] {% if current_path == dashboard_url.path %}text-triggarr-green{% else %}group-hover:text-triggarr-text{% endif %} transition-colors relative top-px"></i>
+           class="group relative flex items-center gap-2 text-[15px] {% if current_path == dashboard_url %}font-semibold text-triggarr-text{% else %}font-medium text-triggarr-muted hover:text-triggarr-text{% endif %} transition-colors">
+          <i class="ph ph-squares-four text-[18px] {% if current_path == dashboard_url %}text-triggarr-green{% else %}group-hover:text-triggarr-text{% endif %} transition-colors relative top-px"></i>
           <span>Dashboard</span>
-          {% if current_path == dashboard_url.path %}
+          {% if current_path == dashboard_url %}
           <div class="absolute -bottom-[21px] left-0 right-0 h-[2px] bg-triggarr-green"></div>
           {% endif %}
         </a>
 
         {# History link #}
         <a href="{{ history_url }}"
-           class="group relative flex items-center gap-2 text-[15px] {% if current_path == history_url.path %}font-semibold text-triggarr-text{% else %}font-medium text-triggarr-muted hover:text-triggarr-text{% endif %} transition-colors">
-          <i class="ph ph-clock-counter-clockwise text-[18px] {% if current_path == history_url.path %}text-triggarr-green{% else %}group-hover:text-triggarr-text{% endif %} transition-colors relative top-px"></i>
+           class="group relative flex items-center gap-2 text-[15px] {% if current_path == history_url %}font-semibold text-triggarr-text{% else %}font-medium text-triggarr-muted hover:text-triggarr-text{% endif %} transition-colors">
+          <i class="ph ph-clock-counter-clockwise text-[18px] {% if current_path == history_url %}text-triggarr-green{% else %}group-hover:text-triggarr-text{% endif %} transition-colors relative top-px"></i>
           <span>History</span>
-          {% if current_path == history_url.path %}
+          {% if current_path == history_url %}
           <div class="absolute -bottom-[21px] left-0 right-0 h-[2px] bg-triggarr-green"></div>
           {% endif %}
         </a>
 
         {# Settings link #}
         <a href="{{ settings_url }}"
-           class="group relative flex items-center gap-2 text-[15px] {% if current_path == settings_url.path %}font-semibold text-triggarr-text{% else %}font-medium text-triggarr-muted hover:text-triggarr-text{% endif %} transition-colors">
-          <i class="ph ph-gear text-[18px] {% if current_path == settings_url.path %}text-triggarr-green{% else %}group-hover:text-triggarr-text{% endif %} transition-colors relative top-px"></i>
+           class="group relative flex items-center gap-2 text-[15px] {% if current_path == settings_url %}font-semibold text-triggarr-text{% else %}font-medium text-triggarr-muted hover:text-triggarr-text{% endif %} transition-colors">
+          <i class="ph ph-gear text-[18px] {% if current_path == settings_url %}text-triggarr-green{% else %}group-hover:text-triggarr-text{% endif %} transition-colors relative top-px"></i>
           <span>Settings</span>
-          {% if current_path == settings_url.path %}
+          {% if current_path == settings_url %}
           <div class="absolute -bottom-[21px] left-0 right-0 h-[2px] bg-triggarr-green"></div>
           {% endif %}
         </a>
@@ -78,7 +78,7 @@
         {# Pipe divider + Logout (HDR-04) -- only when auth is active #}
         {% if auth_state.active %}
         <div class="w-px h-4 bg-triggarr-border mx-1"></div>
-        <form method="post" action="{{ request.url_for('logout') }}" class="inline">
+        <form method="post" action="{{ app_path(request, 'logout') }}" class="inline">
           <button type="submit"
                   class="group flex items-center gap-2 text-[15px] font-medium text-triggarr-muted hover:text-red-400 transition-colors cursor-pointer">
             <i class="ph ph-sign-out text-[18px] group-hover:text-red-400 transition-colors relative top-px"></i>
@@ -91,7 +91,7 @@
       {# Right zone: Connection status pill (HDR-05, D-07) #}
       <div class="flex items-center justify-end w-64 shrink-0">
         <div id="connection-pill"
-             hx-get="{{ request.url_for('partial_connection_pill') }}"
+             hx-get="{{ app_path(request, 'partial_connection_pill') }}"
              hx-trigger="load, every 30s"
              hx-swap="outerHTML">
         </div>
@@ -120,7 +120,7 @@
       modal.style.display = 'flex';
       if (!body.dataset.loaded) {
         body.dataset.loaded = 'true';
-        htmx.ajax('GET', '{{ request.url_for("changelog") }}', {target: '#changelog-body', swap: 'innerHTML'});
+        htmx.ajax('GET', '{{ app_path(request, "changelog") }}', {target: '#changelog-body', swap: 'innerHTML'});
       }
     }
     function closeChangelog() {

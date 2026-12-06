@@ -4,7 +4,7 @@
 
 {% block sidebar %}
 <aside id="activity-rail"
-       hx-get="{{ request.url_for('partial_activity_rail') }}"
+       hx-get="{{ app_path(request, 'partial_activity_rail') }}"
        hx-trigger="load, every 5s"
        hx-swap="outerHTML"
        class="hidden xl:flex w-80 shrink-0 flex-col bg-triggarr-bg border-l border-triggarr-border overflow-x-hidden overflow-y-auto sticky top-[73px] h-[calc(100vh-73px)]">
@@ -20,7 +20,7 @@
 {% include "partials/health_summary.html" %}
 <div class="flex justify-end mb-2">
   <select name="instance"
-          hx-get="{{ request.url_for('partial_stats_row') }}"
+          hx-get="{{ app_path(request, 'partial_stats_row') }}"
           hx-target="#stats-row"
           hx-sync="#stats-row:replace"
           hx-swap="outerHTML"
@@ -43,7 +43,7 @@
 </div>
 {% else %}
 <div class="bg-triggarr-card rounded-lg border border-triggarr-border p-8 text-center">
-  <p class="text-triggarr-muted">No apps configured. Visit <a href="{{ request.url_for('settings_page') }}" class="text-triggarr-green hover:underline">Settings</a> to add Radarr, Sonarr, or Lidarr.</p>
+  <p class="text-triggarr-muted">No apps configured. Visit <a href="{{ app_path(request, 'settings_page') }}" class="text-triggarr-green hover:underline">Settings</a> to add Radarr, Sonarr, or Lidarr.</p>
 </div>
 {% endif %}
 <script nonce="{{ csp_nonce }}">
