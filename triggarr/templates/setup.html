@@ -11,7 +11,7 @@
   <h1 class="text-xl font-medium text-triggarr-text text-center mt-4">Welcome to Triggarr</h1>
   <p class="text-sm text-triggarr-muted text-center mt-1">Create your account to get started</p>
 
-  <form method="post" action="{{ request.url_for('setup_post') }}" class="mt-6">
+  <form method="post" action="{{ app_path(request, 'setup_post') }}" class="mt-6">
     <div class="space-y-4">
       <div>
         <label for="username" class="block text-sm font-medium text-triggarr-muted mb-1">Username</label>
@@ -62,7 +62,7 @@
     Copy
   </button>
 
-  <a href="{{ request.url_for('dashboard') }}"
+  <a href="{{ app_path(request, 'dashboard') }}"
      class="block w-full text-center bg-triggarr-green hover:bg-triggarr-green-dark text-white text-sm font-medium rounded py-2 mt-6 transition-colors">
     Continue to Dashboard
   </a>
