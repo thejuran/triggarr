@@ -21,6 +21,7 @@ from tests.test_auth_routes import _make_route_app
 from triggarr.models.config import AuthConfig
 from triggarr.web.middleware import install_security_middleware
 from triggarr.web.routes import router
+from triggarr.web.urls import install_same_origin_slash_redirect
 
 
 def build_production_app(auth_config: AuthConfig | None = None) -> FastAPI:
@@ -31,6 +32,7 @@ def build_production_app(auth_config: AuthConfig | None = None) -> FastAPI:
     static_dir = Path(__file__).resolve().parent.parent / "triggarr" / "static"
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
     app.include_router(router)
+    install_same_origin_slash_redirect(app)
     app.state = base.state
     app.state.reset_token = None
     app.state.last_reset_time = {}

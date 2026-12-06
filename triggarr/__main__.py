@@ -15,6 +15,7 @@ from triggarr.search.scheduler import create_lifespan
 from triggarr.state import get_state_path
 from triggarr.web.middleware import install_security_middleware
 from triggarr.web.routes import STATIC_DIR, router
+from triggarr.web.urls import install_same_origin_slash_redirect
 
 
 def get_root_path() -> str:
@@ -69,6 +70,7 @@ async def _run() -> None:
     install_security_middleware(app)
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
     app.include_router(router)
+    install_same_origin_slash_redirect(app)
 
     config = uvicorn.Config(
         app,

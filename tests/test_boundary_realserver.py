@@ -483,15 +483,16 @@ def test_path_probe_encoded_letter_resolves_to_login(http):
 
 
 @pytest.mark.parametrize("http", PARSERS)
-def test_slash_redirect_location_is_absolute_from_host(http):
-    """R11: /login/ redirects with an absolute Location built from the request Host.
+def test_slash_redirect_location_is_a_same_origin_path(http):
+    """R11: /login/ redirects with a Location that is a path on the page's own origin.
 
-    Recorded for the Phase 95 COMPAT-03 nginx-with-Host-rewriting check; not changed in Phase 94.
+    Recorded in Phase 94 as an absolute address built from the request Host; changed in Phase 95
+    plan 95-16 as part of M20.
     """
     with _server(http) as srv, _client(srv) as client:
         resp = client.get("/login/")
         assert resp.status_code == 307
-        assert resp.headers["location"] == f"{srv.base_url}/login"
+        assert resp.headers["location"] == "/login"
 
 
 # ---------------------------------------------------------------------------

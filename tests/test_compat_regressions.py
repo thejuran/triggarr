@@ -295,7 +295,6 @@ def _signed_in_http(server: RealServer) -> httpx.Client:
     return client
 
 
-@pytest.mark.xfail(strict=True, reason="REPRODUCED M20: the trailing-slash redirect is an absolute http:// address")
 @pytest.mark.parametrize("prefix", PREFIXES)
 def test_m20_slash_redirect_stays_on_the_page_origin(prefix):
     with _real_server(prefix) as server:
