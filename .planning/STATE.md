@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "executing: Phase 93 PR #72 open for review on 7b20317b (re-verified 15/15; merge held for Phase 94)"
-stopped_at: "Phase 93 re-verified on 5e02c9de (passed, 15/15), branch pushed, PR #72 opened ready for review on 7b20317b; next: CI, checkpoint record and owner acceptance on the PR head (merge held for Phase 94)"
-last_updated: "2026-12-01T18:05:00.000Z"
+status: "executing: Phase 93 PR #72 open for review (re-verified 15/15; merge held for Phase 94)"
+stopped_at: "Phase 93 re-verified on 5e02c9de (passed, 15/15), branch pushed, PR #72 opened ready for review; next: CI, checkpoint record and owner acceptance on the PR head (merge held for Phase 94)"
+last_updated: "2026-12-06T22:45:00.000Z"
 last_activity: 2026-12-01 — Phase 93 re-verified on 5e02c9de (passed, 15/15) and PR #72 opened ready for review (merge held for Phase 94)
 progress:
   total_phases: 3
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 Phase: 93 (password-hashing-off-event-loop) — EXECUTED, REVIEWED, RE-VERIFIED; PR #72 OPEN FOR REVIEW
 Plan: 5 of 5 executed
-Status: executing: Phase 93 PR #72 open for review on 7b20317b (re-verified 15/15; merge held for Phase 94)
+Status: executing: Phase 93 PR #72 open for review (re-verified 15/15; merge held for Phase 94)
 Last activity: 2026-12-01 — Phase 93 re-verified (passed, 15/15) and PR #72 opened ready for review (merge held for Phase 94)
 
 ### v2.15 milestone shape
@@ -198,13 +198,13 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 
 ## Session Continuity
 
-Last session: 2026-12-01T03:16:52Z
-Stopped at: Phase 93 context gathered; next /bm:plan-phase 93
-Resume file: .planning/phases/93-password-hashing-off-the-event-loop/93-CONTEXT.md
+Last session: 2026-12-06T22:45:00Z
+Stopped at: Phase 93 PR #72 open for review; next: CI, checkpoint record and owner acceptance on the PR head (merge held for Phase 94)
+Resume file: .planning/phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md
 
 ## Operator Next Steps
 
-- v2.15 Phase 93: executed, review fixes applied (HEAD 2115e298); next is the final BM review, Codex pass and vibe-check on the final head, then the PR. Phase 94 follow-up SA-01 is recorded in `.planning/backlog/MAINTENANCE.md`. MERGE HOLD: do not merge the Phase 93 PR on its own; acceptance does not lift the hold. Build Phase 94 on the Phase 93 branch, merge 93 then 94 once both have passed their checks, redeploy only after both are merged. See [93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md)
+- v2.15 Phase 93: executed, reviewed and re-verified; PR #72 open for review. Next: CI, the checkpoint record and owner acceptance on the PR head. Phase 94 follow-up SA-01 is recorded in `.planning/backlog/MAINTENANCE.md`. MERGE HOLD: do not merge the Phase 93 PR on its own; acceptance does not lift the hold. Build Phase 94 on the Phase 93 branch, merge 93 then 94 once both have passed their checks, redeploy only after both are merged. See [93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md)
 - v2.14.0 released 2026-12-01 (PR #70 merged as `f94a3aa8`, tag `v2.14.0`). Post-release closeout (STATE release record, held 92 review evidence, backlog IN-05) rides with the Phase 93 PR
 - Push the held planning commits on `phase-92-built-image-recovery-demonstration` (and the held `planning/post-v2.12.1` branch) with the next substantive PR, not on their own. Production compose tracks `:main`; whether the NAS has been recreated on the `98bed220` image has not been checked
 - `.planning/` is excluded locally (`.git/info/exclude`): tracked planning files are carried by Git, new ones need `git add -f`

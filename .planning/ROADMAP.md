@@ -355,7 +355,7 @@ Notes: any Phase 94 verdict row marked "needs deployment evidence" is settled by
 | 90. Removed-Instance Pending-Search Lifecycle | 8/8 | Complete (merged PR #65; UAT fix F2 merged PR #67) | 2026-11-30 |
 | 91. Search-Command Delivery Confidence | 7/7 | Complete (merged PR #68) | 2026-12-01 |
 | 92. Built-Image Recovery Demonstration | 4/4 | Complete (merged PR #69; image-smoke F/G green on main) | 2026-12-01 |
-| 93. Password Hashing Off the Event Loop | 0/TBD | Not started | - |
+| 93. Password Hashing Off the Event Loop | 5/5 | Executed; PR #72 open for review (merge held for Phase 94) | - |
 | 94. Auth-Boundary Review, Reproduce Then Fix | 0/TBD | Not started | - |
 | 95. Compatibility Verification | 0/TBD | Not started | - |
 
