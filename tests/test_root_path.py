@@ -69,12 +69,13 @@ def test_trusted_proxy_ips_custom(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_templates_have_no_root_absolute_attribute_literals() -> None:
-    """Template attributes must be built with url_for so they carry the deployment sub-path."""
+    """Template attributes must be built with app_path so they carry the deployment sub-path."""
     import re
 
     pattern = re.compile(r'(action|href|src|hx-[a-z-]+)="/')
     templates = Path(__file__).resolve().parent.parent / "triggarr" / "templates"
-    offenders = [f.name for f in sorted(templates.glob("*.html")) if pattern.search(f.read_text())]
+    files = sorted(templates.rglob("*.html"))
+    offenders = [str(f.relative_to(templates)) for f in files if pattern.search(f.read_text())]
     assert offenders == []
 
 

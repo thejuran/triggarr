@@ -499,12 +499,12 @@ def test_history_page_has_nav_link(client):
     """GET /history nav contains active History link with text-white class."""
     response = client.get("/history")
     assert response.status_code == 200
-    # url_for returns full URL in test client (http://testserver/history)
+    # in-app addresses are paths on the page's own origin (/history)
     assert "/history" in response.text
     # The history page sets nav_history_class to text-white (active)
     # Find the <a> tag containing the history href and check its class
     text = response.text
-    # Match the href ending with /history (url_for produces full URL in tests)
+    # Match the href ending with /history (a path on the page's own origin)
     import re
     match = re.search(r'href="[^"]*(/history)"', text)
     assert match, "History nav link should be present"
@@ -567,7 +567,7 @@ def test_dashboard_nav_has_history_link(client):
     """GET / dashboard nav bar contains History link."""
     response = client.get("/")
     assert response.status_code == 200
-    # url_for returns full URL in test client (http://testserver/history)
+    # in-app addresses are paths on the page's own origin (/history)
     assert "/history" in response.text
 
 
