@@ -1,5 +1,5 @@
 <div id="health-summary"
-     hx-get="{{ request.url_for('partial_health_summary') }}"
+     hx-get="{{ app_path(request, 'partial_health_summary') }}"
      hx-trigger="every 30s"
      hx-swap="outerHTML"
      class="flex items-center justify-between text-xs mb-4 px-1">

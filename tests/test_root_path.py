@@ -28,8 +28,8 @@ def test_root_path_custom(monkeypatch: pytest.MonkeyPatch) -> None:
     assert get_root_path() == "/triggarr"
 
 
-def test_nav_links_use_url_for() -> None:
-    """Nav links in base.html should use url_for instead of hardcoded paths."""
+def test_nav_links_use_app_path() -> None:
+    """Nav links in base.html should be built with app_path instead of hardcoded paths."""
     base_html = Path(__file__).resolve().parent.parent / "triggarr" / "templates" / "base.html"
     content = base_html.read_text()
 
@@ -38,8 +38,7 @@ def test_nav_links_use_url_for() -> None:
     assert 'href="/history"' not in content, "History link should use url_for, not hardcoded '/history'"
     assert 'href="/settings"' not in content, "Settings link should use url_for, not hardcoded '/settings'"
 
-    # Should use url_for (or request.url_for)
-    assert "url_for" in content, "base.html should use url_for for nav links"
+    assert "app_path(" in content, "base.html should build nav links with app_path"
 
 
 def test_proxy_headers_enabled() -> None:
