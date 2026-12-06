@@ -119,6 +119,11 @@ def test_untrusted_login_form_posts_to_the_page_origin(untrusted_env: RowEnv) ->
     assert match.group(1) == "/login", match.group(1)
 
 
+def test_untrusted_slash_redirect_stays_on_the_public_address(untrusted_env: RowEnv) -> None:
+    """With the proxy unlisted, /login/ still leads to the public /login over HTTPS."""
+    flows.check_slash_redirect(untrusted_env)
+
+
 def test_untrusted_clients_share_one_allowance(untrusted_env: RowEnv, net_client) -> None:
     """Last in this environment: with the proxy unlisted every client appears as the proxy's address."""
     flows.check_limiter_buckets(untrusted_env, net_client, client_url=_LOGIN_FROM_NETWORK, expect_shared=True)

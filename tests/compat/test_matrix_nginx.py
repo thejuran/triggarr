@@ -122,15 +122,9 @@ def test_nginx_untrusted_login_form_posts_to_the_page_origin(nginx_untrusted: Ro
     assert match.group(1) == "/login", match.group(1)
 
 
-def test_nginx_untrusted_slash_redirect_observation(nginx_untrusted: RowEnv) -> None:
-    """Pins the Location returned when HTTPS is not detected (observation)."""
-    with flows.http_client() as client:
-        response = client.get(f"{nginx_untrusted.base_url}/login/")
-    assert response.status_code in (301, 302, 307, 308), response.status_code
-    location = urlsplit(response.headers["location"])
-    assert location.scheme == "http", response.headers["location"]
-    assert location.netloc == urlsplit(nginx_untrusted.base_url).netloc, response.headers["location"]
-    assert location.path == "/login", response.headers["location"]
+def test_nginx_untrusted_slash_redirect_stays_on_the_public_address(nginx_untrusted: RowEnv) -> None:
+    """With the proxy unlisted, /login/ still leads to the public /login over HTTPS."""
+    flows.check_slash_redirect(nginx_untrusted)
 
 
 def test_nginx_untrusted_clients_share_one_allowance(nginx_untrusted: RowEnv, net_client) -> None:
@@ -203,14 +197,16 @@ def test_nginx_host_rewrite_api_key_client_is_unaffected(nginx_host_rewrite: Row
     assert wrong.status_code == flows.COUNTED, wrong.status_code
 
 
-def test_nginx_host_rewrite_slash_redirect_observation(nginx_host_rewrite: RowEnv) -> None:
-    """R11's named check: where /login/ leads when Host is rewritten to the upstream name."""
+def test_nginx_host_rewrite_slash_redirect_stays_on_the_public_address(nginx_host_rewrite: RowEnv) -> None:
+    """R11's named check: where /login/ leads when Host is rewritten to the upstream name.
+
+    The Location is the path /login, which the browser resolves against the public address. Before plan
+    95-16 it named the upstream.
+    """
+    flows.check_slash_redirect(nginx_host_rewrite)
     with flows.http_client() as client:
         response = client.get(f"{nginx_host_rewrite.base_url}/login/")
-    assert response.status_code in (301, 302, 307, 308), response.status_code
-    # The Location names the upstream (https://triggarr:8484/login), not the address that was requested.
-    assert response.headers["location"] == f"https://{proxies.UPSTREAM_ALIAS}:8484/login", response.headers["location"]
-    assert response.headers["location"] != f"{nginx_host_rewrite.base_url}/login"
+    assert proxies.UPSTREAM_ALIAS not in response.headers["location"], response.headers["location"]
 
 
 # --- row swag-style: SWAG's conventions on the standard HTTPS port (Host $host), proxy listed as trusted ---
