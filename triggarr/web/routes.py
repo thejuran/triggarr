@@ -79,6 +79,7 @@ from triggarr.search.scheduler import (
 from triggarr.startup import collect_secrets
 from triggarr.state import _default_instance_state, save_state
 from triggarr.version import get_display_version
+from triggarr.web import credential_basis
 from triggarr.web.disconnect import watch_client_disconnect
 from triggarr.web.rate_limit import AttemptLimiter, AttemptReservation
 from triggarr.web.security import is_secure_request
@@ -2304,6 +2305,10 @@ async def save_security(request: Request) -> RedirectResponse:
 
     config_path = request.app.state.config_path
     async with request.app.state.search_lock:
+        # The credential that admitted this request may have been replaced while it waited for the lock
+        # (a password change holds it); a revoked credential must not move sign-in elsewhere.
+        if not credential_basis.still_current(request):
+            return credential_basis.refused(request)
         current_settings = request.app.state.settings
         new_auth = current_settings.auth.model_copy(update={"method": auth_method})
         updated = current_settings.model_copy(update={"auth": new_auth})
@@ -2328,6 +2333,10 @@ async def regenerate_api_key_endpoint(request: Request) -> HTMLResponse:
 
     config_path = request.app.state.config_path
     async with request.app.state.search_lock:
+        # The credential that admitted this request may have been replaced while it waited for the lock
+        # (a password change holds it); a revoked credential must not be issued a new API key.
+        if not credential_basis.still_current(request):
+            return credential_basis.refused(request)
         current_settings = request.app.state.settings
         new_auth = current_settings.auth.model_copy(update={"api_key": SecretStr(new_key)})
         updated = current_settings.model_copy(update={"auth": new_auth})

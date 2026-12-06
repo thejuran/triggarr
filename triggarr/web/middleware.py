@@ -16,6 +16,8 @@ from starlette.routing import get_route_path
 
 from triggarr.auth import COOKIE_MAX_AGE, sign_session, validate_session, verify_password_async
 from triggarr.models.config import AuthConfig
+from triggarr.web import credential_basis
+from triggarr.web.credential_basis import same_basic_credentials
 from triggarr.web.disconnect import watch_client_disconnect
 from triggarr.web.rate_limit import (
     basic_auth_limiter,
@@ -58,18 +60,6 @@ def _basic_body_is_bounded(request: Request) -> bool:
     except ValueError:
         return False
     return 0 <= value <= _BASIC_WATCH_MAX_BODY
-
-
-def _same_basic_credentials(verified: AuthConfig, current: AuthConfig) -> bool:
-    """True when the live config still uses Basic with the username and password hash that were verified."""
-    if current.method != "Basic":
-        return False
-    if not secrets.compare_digest(verified.username.encode(), current.username.encode()):
-        return False
-    return secrets.compare_digest(
-        verified.password_hash.get_secret_value().encode(),
-        current.password_hash.get_secret_value().encode(),
-    )
 
 
 def _response_sets_session_cookie(response: Response) -> bool:
@@ -303,22 +293,26 @@ class AuthMiddleware(BaseHTTPMiddleware):
                     "Set auth.method in triggarr.toml to enable."
                 )
                 AuthMiddleware._disabled_warned_at = now
+            credential_basis.record(request, "disabled", auth)
             return await call_next(request)
 
         # Step 3: External -> pass through
         if auth.method == "External":
+            credential_basis.record(request, "external", auth)
             return await call_next(request)
 
         # Step 4: Valid session cookie -> pass through
         cookie = request.cookies.get("triggarr_session")
         username = validate_session(cookie, auth.session_secret.get_secret_value())
         if username:
+            credential_basis.record(request, "session", auth)
             return await call_next(request)
 
         # Step 5: Valid X-Api-Key -> pass through (timing-safe comparison)
         api_key = request.headers.get("x-api-key")
         stored_key = auth.api_key.get_secret_value()
         if api_key and stored_key and secrets.compare_digest(api_key, stored_key):
+            credential_basis.record(request, "api_key", auth)
             return await call_next(request)
 
         # Step 6: Basic auth mode -> check Authorization header
@@ -416,7 +410,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         # password check. Re-read the live config: a password that is no longer current is a failed
         # attempt (no handler, no cookie, unit kept), answered exactly like a wrong password (F001).
         current = request.app.state.settings.auth
-        if not _same_basic_credentials(auth, current):
+        if not same_basic_credentials(auth, current):
             # Fixed text and the peer address only: never the username, header value or hashes (IN-02).
             if credentials_changed_warnings.should_log(client_ip):
                 logger.warning(
@@ -425,12 +419,13 @@ class AuthMiddleware(BaseHTTPMiddleware):
             return challenge
 
         basic_auth_limiter.release(reservation)
+        credential_basis.record(request, "basic", auth)
         response = await call_next(request)
         # The handler may itself have changed the credentials or rotated the session secret (a password
         # change, say) and set its own cookie. Re-read the live config: never overwrite a session cookie
         # the handler set, and never sign one with a secret that is no longer current (IN-01).
         latest = request.app.state.settings.auth
-        if _response_sets_session_cookie(response) or not _same_basic_credentials(auth, latest):
+        if _response_sets_session_cookie(response) or not same_basic_credentials(auth, latest):
             return response
         if not secrets.compare_digest(
             latest.session_secret.get_secret_value().encode(), current.session_secret.get_secret_value().encode()
