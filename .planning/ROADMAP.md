@@ -251,7 +251,7 @@ Full phase details: [milestones/v2.14-ROADMAP.md](milestones/v2.14-ROADMAP.md) Â
 
 ### ðŸ”¨ v2.15 Authentication Safety & Responsiveness (Phases 93-95, in progress)
 
-- [ ] **Phase 93: Password Hashing Off the Event Loop** - Checking a password no longer stalls other requests or scheduled searches, and the login limit holds under simultaneous guesses
+- [x] **Phase 93: Password Hashing Off the Event Loop** - Checking a password no longer stalls other requests or scheduled searches, and the login limit holds under simultaneous guesses
 - [ ] **Phase 94: Auth-Boundary Review, Reproduce Then Fix** - Each boundary item gets an evidence-backed verdict; reproduced defects and the three owner-decided protections are fixed with regression tests
 - [ ] **Phase 95: Compatibility Verification** - Browser, API-key, Basic and reverse-proxy access proven on the built image, then production checked live after merge
 
@@ -399,8 +399,8 @@ Notes: any Phase 94 verdict row marked "needs deployment evidence" is settled by
 | 90. Removed-Instance Pending-Search Lifecycle | 8/8 | Complete (merged PR #65; UAT fix F2 merged PR #67) | 2026-11-30 |
 | 91. Search-Command Delivery Confidence | 7/7 | Complete (merged PR #68) | 2026-12-01 |
 | 92. Built-Image Recovery Demonstration | 4/4 | Complete (merged PR #69; image-smoke F/G green on main) | 2026-12-01 |
-| 93. Password Hashing Off the Event Loop | 5/5 | Executed; PR #72 open for review (merge held for Phase 94) | - |
-| 94. Auth-Boundary Review, Reproduce Then Fix | 12/12 | Executed and reviewed; PR #75 open, in review (CI evidence pending; merge held behind #72) | - |
+| 93. Password Hashing Off the Event Loop | 5/5 | Complete (merged PR #72; deploy held for #75) | 2026-12-06 |
+| 94. Auth-Boundary Review, Reproduce Then Fix | 12/12 | Executed and reviewed; PR #75 open, in review on its post-#72 head (deploy held until it merges) | - |
 | 95. Compatibility Verification | 0/TBD | Not started | - |
 
 ## Next milestone: UI Redesign

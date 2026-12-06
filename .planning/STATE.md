@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "Phase 94 executed — PR #75 open, in review (merge held behind #72; not merged or deployed)"
-stopped_at: "Phase 94 reviewed (BM, paired Codex and vibe-check through fix round 3); verification run, human_needed (first browser-boundary and browser-e2e CI runs on PR #75); PR #75 open, in review; merge held behind PR #72"
-last_updated: "2026-12-02T20:55:21.000Z"
-last_activity: 2026-12-02 -- Phase 94 PR #75 opened (in review); verification human_needed pending its first browser-boundary and browser-e2e CI runs
+status: "executing: Phase 94 PR #75 in review on its post-#72 head (Phase 93 merged as PR #72; deploy held until #75 merges)"
+stopped_at: "Phase 93 merged (PR #72, 8a832f57, 2026-12-06) with the PR #76 OpenSSL fix; main merged into Phase 94; next: Codex, vibe-check, CI, checkpoint record and owner acceptance on PR #75's new head"
+last_updated: "2026-12-06T23:59:00.000Z"
+last_activity: 2026-12-06 -- PR #76 (OpenSSL 3.5.10) and PR #72 (Phase 93) merged; main merged into Phase 94 for PR #75
 progress:
   total_phases: 3
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 17
   completed_plans: 17
-  percent: 0
+  percent: 33
 ---
 
 # Project State
@@ -31,8 +31,8 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTED, IN REVIEW
 Plan: 12 of 12 executed (94-01 to 94-12)
-Status: Plans executed; review rounds closed under the owner stopping rule; verification human_needed (first browser-boundary and browser-e2e CI runs on the PR); PR #75 open, in review; owner acceptance pending; merge held behind PR #72 (Phase 93 D-01..D-03)
-Last activity: 2026-12-02 -- Review fix rounds 1-3, verification, PR #75 opened
+Status: Plans executed; review rounds closed under the owner stopping rule; Phase 93 merged as PR #72 on 2026-12-06; PR #75 updated with main and in review on its new head; owner acceptance pending; deploy held until #75 merges (Phase 93 Codex F001, fixed in #75, is on main until then)
+Last activity: 2026-12-06 -- PR #76 and PR #72 merged; main merged into Phase 94
 
 ### v2.15 milestone shape
 
@@ -202,14 +202,14 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 
 ## Session Continuity
 
-Last session: 2026-12-01T20:07:20.211Z
-Stopped at: Completed 94-09-PLAN.md; next 94-10
-Resume file: .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-CONTEXT.md
+Last session: 2026-12-06T23:59:00Z
+Stopped at: Phase 93 merged (PR #72); PR #75 updated with main; next: review round and owner acceptance on PR #75's new head
+Resume file: .planning/phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md
 
 ## Operator Next Steps
 
-- v2.15 Phase 94: planned (12 plans, 10 waves); next is `/bm:execute-phase 94` on branch `phase-94-auth-boundary-review`. Owner decisions OD-1..OD-5 (scheme ignored, X-Forwarded-For detection-only warning, required browser-boundary CI job with D-06 fallback, Basic large-body disconnect exception, limiter eviction residual) are recorded by plan 94-05. Plan 94-11 pauses for the owner only if an item is escalated
-- v2.15 Phase 93: executed, review fixes applied (HEAD 2115e298); next is the final BM review, Codex pass and vibe-check on the final head, then the PR. Phase 94 follow-up SA-01 is recorded in `.planning/backlog/MAINTENANCE.md`. MERGE HOLD: do not merge the Phase 93 PR on its own; acceptance does not lift the hold. Build Phase 94 on the Phase 93 branch, merge 93 then 94 once both have passed their checks, redeploy only after both are merged. See [93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md)
+- v2.15 Phase 94: PR #75 in review on its post-#72 head. Next: Codex, vibe-check (high risk), CI, the checkpoint record and owner acceptance, then merge. DEPLOY HOLD: do not redeploy production until #75 is merged; main carries Phase 93 Codex F001 (stale Basic credential after a password rotation, fixed in #75 by 9946640e) until then. See [93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md)
+- v2.15 Phase 93: merged as PR #72 (`8a832f57`, 2026-12-06), together with the PR #76 OpenSSL 3.5.10 fix (`40d8c37c`). Phase 94 follow-up SA-01 is recorded in `.planning/backlog/MAINTENANCE.md`
 - v2.14.0 released 2026-12-01 (PR #70 merged as `f94a3aa8`, tag `v2.14.0`). Post-release closeout (STATE release record, held 92 review evidence, backlog IN-05) rides with the Phase 93 PR
 - Push the held planning commits on `phase-92-built-image-recovery-demonstration` (and the held `planning/post-v2.12.1` branch) with the next substantive PR, not on their own. Production compose tracks `:main`; whether the NAS has been recreated on the `98bed220` image has not been checked
 - `.planning/` is excluded locally (`.git/info/exclude`): tracked planning files are carried by Git, new ones need `git add -f`
