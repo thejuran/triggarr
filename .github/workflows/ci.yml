@@ -488,7 +488,7 @@ jobs:
                   "errors": int(suite.get("errors", 0)),
               }
 
-          checks = [("compat-matrix.xml", 79)]
+          checks = [("compat-matrix.xml", 81)]
           bad = []
           for path, minimum in checks:
               try:
