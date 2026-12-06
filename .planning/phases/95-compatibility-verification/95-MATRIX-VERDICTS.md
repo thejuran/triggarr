@@ -52,7 +52,14 @@ Traefik and Caddy need no Host or trust setting beyond listing the proxy. The `a
 
 ## Fixed in this phase (D-02)
 
-none yet: M20 is classed `fix-here` (owner decision 2026-12-06) and is routed by plan 95-09. No urgent fix is on record.
+- M20: people can now sign in, save settings and sign out in a browser behind an HTTPS proxy that is not listed in TRUSTED_PROXY_IPS, because every address Triggarr writes into a page or a redirect is a path on the page's own origin. Fixed in plans 95-15 to 95-18 (fix commit b8319293a1981f5395c2947465f8b5937e4c67af in plan 95-18). Regression tests: `tests/test_compat_regressions.py::test_m20_sign_in_addresses_stay_on_the_page_origin`, `test_m20_redirects_stay_on_the_page_origin`, `test_m20_slash_redirect_stays_on_the_page_origin`, `test_m20_dashboard_addresses_stay_on_the_page_origin`, `test_m20_settings_and_history_addresses_stay_on_the_page_origin` and `test_m20_every_page_address_stays_on_the_page_origin`; each was committed failing as `test(95-NN)` before its `feat(95-NN)` commit. No urgent fix is on record.
+
+Product files changed since the Phase 95 baseline (`git diff --stat 7e5175ecbb3c0eb8fc83cb33aa8ca102c5ea3e67 HEAD -- triggarr/`, 19 files, 172 insertions, 87 deletions):
+- `triggarr/web/urls.py` (new, the same-origin address helper), `triggarr/__main__.py` (installs it and the trailing-slash handler): plans 95-15 and 95-16.
+- `triggarr/web/routes.py` (handler redirects): plans 95-15 and 95-16.
+- `triggarr/templates/login.html`, `reset.html`, `setup.html`, `base-auth.html`: plan 95-15.
+- `triggarr/templates/base.html`, `dashboard.html` and the partials `activity_rail`, `app_card`, `connection_pill`, `health_summary`, `log_viewer`, `migration_banner`, `stats_row`: plan 95-17.
+- `triggarr/templates/settings.html`, `partials/history_results.html`, `partials/security_password.html`: plan 95-18.
 
 ## Sent to the owner (D-02)
 
