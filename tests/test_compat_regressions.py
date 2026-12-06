@@ -8,9 +8,13 @@ root path, whatever scheme or host the server believes it has.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from pathlib import Path
+from unittest.mock import MagicMock
+from urllib.parse import urlsplit
 
+import aiosqlite
 import httpx
 import pytest
 from fastapi import FastAPI
@@ -19,7 +23,9 @@ from fastapi.testclient import TestClient
 from tests.realserver import RealServer, build_production_app, raw_request
 from tests.test_auth_routes import _TEST_PASSWORD, _TEST_SESSION_SECRET, _configured_auth, auth_state
 from triggarr.auth import sign_session
-from triggarr.models.config import AuthConfig
+from triggarr.db import init_db, insert_search_entry
+from triggarr.models.config import AuthConfig, InstanceConfig
+from triggarr.web import routes as routes_module
 
 REPO = Path(__file__).resolve().parent.parent
 PREFIXES = [pytest.param("", id="no-prefix"), pytest.param("/triggarr", id="sub-path")]
@@ -343,3 +349,250 @@ def test_slash_redirect_never_points_at_another_site(prefix):
             location = response.header("location") or ""
             assert not location.startswith("//"), f"{location} for GET {target}"
             assert "://" not in location, f"{location} for GET {target}"
+
+
+# ---------------------------------------------------------------------------
+# The dashboard, its fragments and the page frame
+# ---------------------------------------------------------------------------
+
+_OPEN_DBS: list = []
+_RELEASE_LINK = "https://github.com/thejuran/triggarr/releases/tag/v99.0.0"
+
+
+@pytest.fixture(autouse=True)
+def _close_dashboard_dbs():
+    yield
+    while _OPEN_DBS:
+        asyncio.run(_OPEN_DBS.pop().close())
+
+
+async def _open_db(path: Path, searches: int):
+    db = await aiosqlite.connect(path)
+    await init_db(db, path)
+    for number in range(searches):
+        await insert_search_entry(db, "Radarr", "missing", f"Test Movie {number}")
+    return db
+
+
+def dashboard_client(
+    tmp_path: Path,
+    name: str,
+    root_path: str,
+    *,
+    radarr: dict[str, bool | None] | None = None,
+    sonarr: dict[str, bool | None] | None = None,
+    migrated: bool = False,
+    searches: int = 1,
+) -> TestClient:
+    """A signed-in client for the production app with the state the dashboard reads.
+
+    ``radarr`` and ``sonarr`` map an instance name to its connection state (True, False or None for
+    not yet known). Everything else a dashboard render needs is filled in.
+    """
+    app = _app(tmp_path, name, _configured_auth())
+    state: dict = {"radarr": {}, "sonarr": {}, "lidarr": {}, "search_log": []}
+    instances: dict[str, dict[str, InstanceConfig]] = {"radarr": {}, "sonarr": {}, "lidarr": {}}
+    for app_name, wanted in (("radarr", radarr or {}), ("sonarr", sonarr or {})):
+        for number, (instance, connected) in enumerate(wanted.items()):
+            instances[app_name][instance] = InstanceConfig(
+                url=f"http://{app_name}:7878", api_key="test-key", enabled=True, id=f"{app_name}-{number}"
+            )
+            state[app_name][instance] = {
+                "last_run": "2026-04-13T14:32:10Z" if connected else None,
+                "connected": connected,
+                "unreachable_since": None,
+                "missing_count": 42 if connected else None,
+                "cutoff_count": 7 if connected else None,
+                "total_items": 100 if connected else None,
+            }
+    settings = app.state.settings
+    settings.radarr, settings.sonarr, settings.lidarr = instances["radarr"], instances["sonarr"], instances["lidarr"]
+    app.state.triggarr_state = state
+    db = asyncio.run(_open_db(tmp_path / f"{name}.db", searches))
+    _OPEN_DBS.append(db)
+    app.state.db = db
+    scheduler = MagicMock()
+    scheduler.get_job.return_value = MagicMock(next_run_time=None)
+    app.state.scheduler = scheduler
+    app.state.last_health_check = None
+    app.state.last_search_time = {}
+    if migrated:
+        (Path(app.state.config_path).parent / ".migrated").write_text("")
+    client = TestClient(app, follow_redirects=False, root_path=root_path)
+    client.cookies.set("triggarr_session", sign_session("admin", _TEST_SESSION_SECRET))
+    return client
+
+
+def no_apps_dashboard(tmp_path: Path, name: str, root_path: str) -> TestClient:
+    return dashboard_client(tmp_path, name, root_path)
+
+
+def one_app_dashboard(tmp_path: Path, name: str, root_path: str) -> TestClient:
+    return dashboard_client(tmp_path, name, root_path, radarr={"Default": True})
+
+
+def two_instances_dashboard(tmp_path: Path, name: str, root_path: str) -> TestClient:
+    """Two instances of one app, one with a space in its name, plus one of another app."""
+    return dashboard_client(
+        tmp_path, name, root_path, radarr={"Default": True, "4K Movies": True}, sonarr={"Default": None}
+    )
+
+
+def disconnected_app_dashboard(tmp_path: Path, name: str, root_path: str) -> TestClient:
+    return dashboard_client(tmp_path, name, root_path, radarr={"Default": False})
+
+
+def migration_notice_dashboard(tmp_path: Path, name: str, root_path: str) -> TestClient:
+    return dashboard_client(tmp_path, name, root_path, radarr={"Default": True}, migrated=True)
+
+
+def no_activity_dashboard(tmp_path: Path, name: str, root_path: str) -> TestClient:
+    return dashboard_client(tmp_path, name, root_path, radarr={"Default": True}, searches=0)
+
+
+def update_available(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the page frame show the update badge with an external release link."""
+    monkeypatch.setitem(routes_module.update_info, "update_available", True)
+    monkeypatch.setitem(routes_module.update_info, "latest_version", "99.0.0")
+    monkeypatch.setitem(routes_module.update_info, "html_url", _RELEASE_LINK)
+
+
+def _located(addresses: list[str], path: str) -> bool:
+    if path.startswith("https://"):
+        return path in addresses
+    return any(urlsplit(address).path.endswith(path) for address in addresses)
+
+
+def _dashboard_states(tmp_path: Path, prefix: str, monkeypatch: pytest.MonkeyPatch):
+    """Yield (state, request path, wanted route paths, response) for each state of the dashboard and its fragments."""
+    counter = iter(range(1000))
+
+    def fresh(factory):
+        return factory(tmp_path, f"d{next(counter)}", prefix)
+
+    card = "/partials/app-card/radarr/Default"
+    actions = ["/api/search-now/radarr/Default", "/api/refresh-counts/radarr/Default"]
+    frame = ["/", "/history", "/settings", "/logout", "/partials/connection-pill", "/changelog"]
+    frame.append("/static/css/output.css")
+
+    def get(state, factory, path, wanted):
+        return state, path, wanted, fresh(factory).get(path)
+
+    yield get("dashboard with no apps", no_apps_dashboard, "/", ["/settings", *frame])
+    yield get(
+        "dashboard with one app",
+        one_app_dashboard,
+        "/",
+        [
+            card,
+            *actions,
+            "/partials/stats-row",
+            "/partials/health-summary",
+            "/partials/activity-rail",
+            "/partials/log-viewer",
+            *frame,
+        ],
+    )
+    yield get(
+        "dashboard with several instances",
+        two_instances_dashboard,
+        "/",
+        [card, "/partials/app-card/radarr/4K Movies", "/api/search-now/radarr/4K Movies", "/partials/stats-row"],
+    )
+    yield get("dashboard with a disconnected app", disconnected_app_dashboard, "/", [card, actions[0]])
+    yield get("dashboard with the migration notice", migration_notice_dashboard, "/", ["/api/dismiss-migration"])
+    yield get("app card, connected", one_app_dashboard, card, [card, *actions])
+    yield get("app card, disconnected", disconnected_app_dashboard, card, [card, actions[0]])
+    yield get("app card, instance with a space", two_instances_dashboard, "/partials/app-card/radarr/4K%20Movies", [
+        "/partials/app-card/radarr/4K Movies",
+        "/api/search-now/radarr/4K Movies",
+        "/api/refresh-counts/radarr/4K Movies",
+    ])
+    yield get("log viewer, no level", one_app_dashboard, "/partials/log-viewer", ["/partials/log-viewer"])
+    yield get(
+        "log viewer, level selected", one_app_dashboard, "/partials/log-viewer?level=error", ["/partials/log-viewer"]
+    )
+    yield get("activity rail with an entry", one_app_dashboard, "/partials/activity-rail", ["/history"])
+    yield get("activity rail without an entry", no_activity_dashboard, "/partials/activity-rail", ["/history"])
+    yield get("stats row, no instance", two_instances_dashboard, "/partials/stats-row", ["/partials/stats-row"])
+    yield get(
+        "stats row, instance selected",
+        two_instances_dashboard,
+        "/partials/stats-row?instance=radarr/Default",
+        ["/partials/stats-row"],
+    )
+    yield get("health summary", one_app_dashboard, "/partials/health-summary", ["/partials/health-summary"])
+    yield get("connection indicator", one_app_dashboard, "/partials/connection-pill", ["/partials/connection-pill"])
+    update_available(monkeypatch)
+    yield get("dashboard with an update available", one_app_dashboard, "/", [*frame, _RELEASE_LINK])
+
+
+def _log_level_address(html: str) -> list[str]:
+    return [value for value in collect_addresses(html) if "level=" in value]
+
+
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_dashboard_states_render(tmp_path, prefix, monkeypatch):
+    missing: list[str] = []
+    for state, path, wanted, response in _dashboard_states(tmp_path, prefix, monkeypatch):
+        assert response.status_code == 200, f"{state}: GET {path} answered {response.status_code}"
+        addresses = collect_addresses(response.text)
+        missing.extend(f"{want} on the {state}" for want in wanted if not _located(addresses, want))
+    assert not missing, "state did not show its address: " + "; ".join(missing)
+
+
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_dashboard_log_level_state_carries_the_level(tmp_path, prefix):
+    response = one_app_dashboard(tmp_path, "level", prefix).get("/partials/log-viewer?level=error")
+    assert response.status_code == 200
+    assert any(value.endswith("/partials/log-viewer?level=ERROR") for value in _log_level_address(response.text)), (
+        "log viewer with a level selected did not carry the level in its refresh address"
+    )
+
+
+@pytest.mark.parametrize("latest", [False, True])
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_changelog_fragment_has_content_and_no_bad_address(tmp_path, prefix, latest):
+    client = one_app_dashboard(tmp_path, "changelog", prefix)
+    response = client.get("/changelog?latest=true" if latest else "/changelog")
+    assert response.status_code == 200, f"changelog answered {response.status_code}"
+    assert re.search(r"<h[1-3][^>]*>\s*\[?v?\d+\.\d+", response.text), "changelog shows no version heading"
+    versions = re.findall(r"<h2[^>]*>", response.text)
+    if latest:
+        assert len(versions) <= 1, "changelog with latest=true shows more than one section"
+    assert address_problems(response.text, prefix) == [], "changelog carries an address that leaves the page's origin"
+
+
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_dismissing_the_migration_notice_answers_empty_and_removes_it(tmp_path, prefix):
+    client = migration_notice_dashboard(tmp_path, "dismiss", prefix)
+    marker = Path(client.app.state.config_path).parent / ".migrated"
+    assert marker.exists()
+    assert "/api/dismiss-migration" in "".join(collect_addresses(client.get("/").text)), "notice not shown first"
+    refused = client.delete("/api/dismiss-migration")
+    assert refused.status_code == 403, f"dismissing without the htmx header answered {refused.status_code}"
+    assert marker.exists(), "a refused dismissal removed the notice marker"
+    answer = client.delete("/api/dismiss-migration", headers={"HX-Request": "true"})
+    assert answer.status_code == 200
+    assert answer.text == "", "dismissing answered with a body instead of an empty one"
+    assert not marker.exists(), "dismissing left the notice marker behind"
+    assert "/api/dismiss-migration" not in "".join(collect_addresses(client.get("/").text)), "notice still shown"
+
+
+_NAV_ENTRY = re.compile(r'<a href="[^"]*"\s+class="[^"]*font-semibold[^"]*">.*?<span>(\w+)</span>', re.DOTALL)
+
+
+def _active_nav_entries(html: str) -> list[str]:
+    nav = html[html.index("<nav") : html.index("</nav>")]
+    return _NAV_ENTRY.findall(nav)
+
+
+@pytest.mark.parametrize("path", ["/", "/history", "/settings"])
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_nav_highlight_is_the_same_with_and_without_a_sub_path(tmp_path, prefix, path):
+    client = one_app_dashboard(tmp_path, "nav", prefix)
+    # A real server prepends the root path to the request path it hands the application.
+    response = client.get(prefix + path)
+    assert response.status_code == 200, f"GET {prefix}{path} answered {response.status_code}"
+    expected = {"/": "Dashboard", "/history": "History", "/settings": "Settings"}[path]
+    assert _active_nav_entries(response.text) == [expected], f"active navigation entry on {path}"
