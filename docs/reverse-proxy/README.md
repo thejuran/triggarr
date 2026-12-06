@@ -25,7 +25,7 @@ The linuxserver/swag image itself is not used in the tests. The SWAG-style files
 - Set `TRUSTED_PROXY_IPS` on Triggarr to the proxy's own address. Do not use `TRUSTED_PROXY_IPS=*`: any client could then fake its address.
 - For a sub-path, start Triggarr with `ROOT_PATH=/triggarr` and have the proxy remove the prefix before it forwards the request.
 
-Triggarr does not use `X-Forwarded-Host`. It ignores that header, and none of these files sets it.
+`X-Forwarded-Host` is not trusted and ignored by Triggarr, and none of these files sets it.
 
 ## What you will see if a setting is missing
 
