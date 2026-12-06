@@ -11,11 +11,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from tests.realserver import build_production_app
+from tests.realserver import RealServer, build_production_app, raw_request
 from tests.test_auth_routes import _TEST_PASSWORD, _TEST_SESSION_SECRET, _configured_auth, auth_state
 from triggarr.auth import sign_session
 from triggarr.models.config import AuthConfig
@@ -275,3 +276,71 @@ def test_m20_handlers_and_signed_out_templates_no_longer_call_url_for():
         lines = text.splitlines()
         offenders.extend(f"{name}:{number}" for number, line in enumerate(lines, start=1) if "url_for(" in line)
     assert not offenders, "url_for still called at " + ", ".join(offenders)
+
+
+# ---------------------------------------------------------------------------
+# The trailing-slash redirect (R11), on a real server
+# ---------------------------------------------------------------------------
+
+_HTML = {"Accept": "text/html"}
+
+
+def _real_server(prefix: str) -> RealServer:
+    return RealServer(build_production_app(_configured_auth()), root_path=prefix)
+
+
+def _signed_in_http(server: RealServer) -> httpx.Client:
+    client = httpx.Client(base_url=server.base_url, follow_redirects=False)
+    client.cookies.set("triggarr_session", sign_session("admin", _TEST_SESSION_SECRET))
+    return client
+
+
+@pytest.mark.xfail(strict=True, reason="REPRODUCED M20: the trailing-slash redirect is an absolute http:// address")
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_m20_slash_redirect_stays_on_the_page_origin(prefix):
+    with _real_server(prefix) as server:
+        with httpx.Client(base_url=server.base_url, follow_redirects=False) as client:
+            plain = client.get("/login/")
+            assert plain.status_code == 307, f"{plain.headers.get('location')} status {plain.status_code}"
+            assert plain.headers["location"] == f"{prefix}/login", f"{plain.headers['location']} for GET /login/"
+            query = client.get("/login/?next=%2Fsettings")
+            assert query.headers["location"] == f"{prefix}/login?next=%2Fsettings", (
+                f"{query.headers['location']} for GET /login/?next=..."
+            )
+            posted = client.post("/login/", data={"username": "nobody", "password": "x"})
+            assert posted.status_code == 307, f"{posted.headers.get('location')} status {posted.status_code}"
+            assert posted.headers["location"] == f"{prefix}/login", f"{posted.headers['location']} for POST /login/"
+        with _signed_in_http(server) as client:
+            settings = client.get("/settings/")
+            assert settings.status_code == 307, f"{settings.headers.get('location')} status {settings.status_code}"
+            assert settings.headers["location"] == f"{prefix}/settings", (
+                f"{settings.headers['location']} for GET /settings/"
+            )
+
+
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_slash_redirect_only_fires_for_a_real_route(prefix):
+    with _real_server(prefix) as server:
+        with _signed_in_http(server) as client:
+            with_slash = client.get("/no-such-page/")
+            without = client.get("/no-such-page")
+            assert with_slash.status_code == without.status_code == 404
+            assert with_slash.content == without.content
+            assert with_slash.headers["content-type"] == without.headers["content-type"]
+            assert client.get("/settings").status_code == 200
+            assert client.get("/health").status_code == 200
+        with httpx.Client(base_url=server.base_url, follow_redirects=False) as client:
+            signed_out = client.get("/settings/", headers=_HTML)
+            location = signed_out.headers.get("location", "")
+            assert signed_out.status_code == 302, f"{location} status {signed_out.status_code}"
+            assert location.startswith(f"{prefix}/login?next="), f"{location} for signed-out GET /settings/"
+
+
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_slash_redirect_never_points_at_another_site(prefix):
+    with _real_server(prefix) as server:
+        for target in ("//evil.example/login/", "//evil.example/", "///evil.example/login/"):
+            response = raw_request(server.port, "GET", target)
+            location = response.header("location") or ""
+            assert not location.startswith("//"), f"{location} for GET {target}"
+            assert "://" not in location, f"{location} for GET {target}"
