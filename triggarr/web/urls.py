@@ -49,6 +49,8 @@ def _slash_redirect_target(router: Router, scope: Scope) -> str | None:
     target = root_path + get_route_path(other_scope)
     if not target.startswith("/") or target.startswith("//"):
         return None
+    # The scope path is decoded: re-escape what would otherwise end the path, as the framework's URL does.
+    target = target.replace("?", "%3F").replace("#", "%23").replace("\\", "%5C")
     query = scope.get("query_string", b"")
     return target + ("?" + query.decode("latin-1") if query else "")
 
