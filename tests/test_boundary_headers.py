@@ -130,10 +130,14 @@ def test_install_security_middleware_order():
 
 
 def test_main_uses_the_installer_only():
-    source = (Path(__file__).resolve().parent.parent / "triggarr" / "__main__.py").read_text()
-    lines = [line for line in source.splitlines() if not line.strip().startswith("#")]
-    assert sum("install_security_middleware(app)" in line for line in lines) == 1
-    assert not any("add_middleware(" in line for line in lines)
+    # __main__ builds the app with triggarr.web.app.build_app (tests/test_app_assembly.py), which is
+    # where the middleware is installed; neither file adds middleware by hand.
+    root = Path(__file__).resolve().parent.parent / "triggarr"
+    main_lines = [ln for ln in (root / "__main__.py").read_text().splitlines() if not ln.strip().startswith("#")]
+    app_lines = [ln for ln in (root / "web" / "app.py").read_text().splitlines() if not ln.strip().startswith("#")]
+    assert sum("install_security_middleware(app)" in line for line in app_lines) == 1
+    assert not any("add_middleware(" in line for line in main_lines + app_lines)
+    assert any("build_app(" in line for line in main_lines)
 
 
 def test_csp_nonce_matches_rendered_script_tag():

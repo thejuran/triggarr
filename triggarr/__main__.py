@@ -6,16 +6,12 @@ import asyncio
 import os
 
 import uvicorn
-from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
 from triggarr.models.config import get_config_path
 from triggarr.search.scheduler import create_lifespan
 from triggarr.state import get_state_path
-from triggarr.web.middleware import install_security_middleware
-from triggarr.web.routes import STATIC_DIR, router
-from triggarr.web.urls import install_same_origin_slash_redirect
+from triggarr.web.app import build_app
 
 
 def get_root_path() -> str:
@@ -66,11 +62,7 @@ async def _run() -> None:
             "behind a controlled reverse proxy with no direct external access"
         )
 
-    app = FastAPI(lifespan=create_lifespan(settings, state_path, config_path))
-    install_security_middleware(app)
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(router)
-    install_same_origin_slash_redirect(app)
+    app = build_app(create_lifespan(settings, state_path, config_path))
 
     config = uvicorn.Config(
         app,

@@ -12,13 +12,12 @@ from unittest.mock import MagicMock
 import aiosqlite
 import pytest
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 
 from tests.conftest import make_settings
 from triggarr.db import init_db, insert_search_entry
 from triggarr.log_buffer import log_buffer
-from triggarr.web.routes import STATIC_DIR, router
+from triggarr.web.app import install_routes
 
 
 @pytest.fixture(autouse=True)
@@ -33,8 +32,7 @@ async def _clear_log_buffer():
 async def rail_app(tmp_path):
     """Build a minimal FastAPI app with seeded search data for rail tests."""
     app = FastAPI()
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(router)
+    install_routes(app)
 
     db_path = tmp_path / "test_rail.db"
     async with aiosqlite.connect(db_path) as db:
@@ -85,8 +83,7 @@ async def rail_app(tmp_path):
 async def empty_rail_app(tmp_path):
     """Build a minimal FastAPI app with NO search data for empty-state test."""
     app = FastAPI()
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(router)
+    install_routes(app)
 
     db_path = tmp_path / "test_rail_empty.db"
     async with aiosqlite.connect(db_path) as db:
@@ -121,8 +118,7 @@ async def empty_rail_app(tmp_path):
 async def rail_app_many(tmp_path):
     """Build a minimal FastAPI app with 5 seeded entries for opacity fading tests."""
     app = FastAPI()
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(router)
+    install_routes(app)
     db_path = tmp_path / "test_rail_many.db"
     async with aiosqlite.connect(db_path) as db:
         await init_db(db, db_path)

@@ -24,7 +24,6 @@ import aiosqlite
 import httpx
 import pytest
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 from loguru import logger
 
@@ -41,7 +40,7 @@ from triggarr.search.engine import (
     run_sonarr_cycle,
 )
 from triggarr.state import _default_instance_state, _default_state
-from triggarr.web.routes import STATIC_DIR, router
+from triggarr.web.app import install_routes
 
 # ---------------------------------------------------------------------------
 # Shared helpers
@@ -1691,8 +1690,7 @@ async def test_cutoff_fault_on_inactive_cutoff_queue_not_marked_unevaluated(tmp_
 async def refresh_test_app(tmp_path):
     """Minimal FastAPI app with last_refresh_time initialized (mirrors test_app in test_web.py)."""
     app = FastAPI()
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(router)
+    install_routes(app)
 
     db_path = tmp_path / "test.db"
     async with aiosqlite.connect(db_path) as db:

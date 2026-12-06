@@ -25,7 +25,6 @@ import httpx
 import pytest
 from apscheduler.events import EVENT_JOB_ERROR, JobExecutionEvent
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 from loguru import logger
 from pydantic import SecretStr
@@ -43,7 +42,7 @@ from triggarr.search.scheduler import (
     make_search_job,
 )
 from triggarr.state import _default_instance_state, _default_state, save_state
-from triggarr.web.routes import STATIC_DIR, router
+from triggarr.web.app import install_routes
 
 
 async def test_make_search_job_client_none_returns_early():
@@ -1896,8 +1895,7 @@ async def test_search_now_failure_returns_card_200(tmp_path):
     state["radarr"]["Default"]["connected"] = True
 
     app = FastAPI()
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(router)
+    install_routes(app)
 
     db_path = tmp_path / "test.db"
     db_conn = await aiosqlite.connect(db_path)

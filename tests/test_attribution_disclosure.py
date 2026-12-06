@@ -15,7 +15,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import aiosqlite
 import pytest
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 
 from tests.conftest import make_settings
@@ -24,7 +23,7 @@ from triggarr.attribution import ensure_cutover_recorded
 from triggarr.db import OUTCOME_INSTANCE_REMOVED, init_db, insert_search_entry
 from triggarr.log_buffer import log_buffer
 from triggarr.models.config import InstanceConfig
-from triggarr.web.routes import STATIC_DIR, router
+from triggarr.web.app import install_routes
 
 
 def _renders_number(text: str, value: int) -> bool:
@@ -49,8 +48,7 @@ def _clear_log_buffer():
 async def app_env(tmp_path):
     """Build a minimal FastAPI app with a real, fully-migrated db for rendered-route tests."""
     app = FastAPI()
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(router)
+    install_routes(app)
 
     db_path = tmp_path / "test.db"
     async with aiosqlite.connect(db_path) as db:

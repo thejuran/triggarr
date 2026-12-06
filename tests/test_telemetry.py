@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import make_settings
 from triggarr.search.scheduler import create_lifespan
-from triggarr.web.routes import router
+from triggarr.web.app import install_routes
 
 
 def test_telemetry_env_vars_do_not_crash_startup(tmp_path, monkeypatch, caplog):
@@ -39,7 +39,7 @@ def test_telemetry_env_vars_do_not_crash_startup(tmp_path, monkeypatch, caplog):
     settings = make_settings(radarr_enabled=False, sonarr_enabled=False, lidarr_enabled=False)
     lifespan_fn = create_lifespan(settings, tmp_path / "state.json", tmp_path / "triggarr.toml")
     app = FastAPI(lifespan=lifespan_fn)
-    app.include_router(router)
+    install_routes(app)
 
     with caplog.at_level(logging.WARNING, logger="fastapi"), TestClient(app) as client:
         response = client.get("/health")
