@@ -197,9 +197,6 @@ def _page_states(tmp_path: Path, prefix: str):
     )
 
 
-@pytest.mark.xfail(
-    strict=True, reason="REPRODUCED M20: signed-out pages write http:// addresses behind an unlisted proxy"
-)
 @pytest.mark.parametrize("prefix", PREFIXES)
 def test_m20_sign_in_addresses_stay_on_the_page_origin(tmp_path, prefix):
     problems: list[str] = []
@@ -217,9 +214,6 @@ def test_m20_sign_in_addresses_stay_on_the_page_origin(tmp_path, prefix):
     assert not problems, "; ".join(problems)
 
 
-@pytest.mark.xfail(
-    strict=True, reason="REPRODUCED M20: handler redirects write http:// addresses behind an unlisted proxy"
-)
 @pytest.mark.parametrize("prefix", PREFIXES)
 def test_m20_redirects_stay_on_the_page_origin(tmp_path, prefix):
     mismatches: list[str] = []
@@ -270,7 +264,6 @@ def test_m20_redirects_stay_on_the_page_origin(tmp_path, prefix):
 _SCANNED_TEMPLATES = ("login.html", "reset.html", "setup.html", "base-auth.html")
 
 
-@pytest.mark.xfail(strict=True, reason="REPRODUCED M20: handlers and signed-out templates still call url_for")
 def test_m20_handlers_and_signed_out_templates_no_longer_call_url_for():
     offenders = []
     routes = REPO / "triggarr" / "web" / "routes.py"

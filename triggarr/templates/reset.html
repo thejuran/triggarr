@@ -15,14 +15,14 @@
   {% if message %}
   <p class="text-triggarr-muted text-sm text-center mt-4" aria-live="polite">{{ message }}</p>
   <p class="text-triggarr-muted text-sm text-center mt-4">
-    <a href="{{ request.url_for('reset_confirm_page') }}" class="hover:underline">Enter reset token</a>
+    <a href="{{ app_path(request, 'reset_confirm_page') }}" class="hover:underline">Enter reset token</a>
   </p>
   {% else %}
   <p class="text-triggarr-muted text-sm text-center mt-4">
     Request a password reset token. The token will be written to the application logs
     and to <code>reset-token.txt</code> in the config volume.
   </p>
-  <form method="post" action="{{ request.url_for('reset_request_post') }}" class="mt-6">
+  <form method="post" action="{{ app_path(request, 'reset_request_post') }}" class="mt-6">
     <button type="submit"
             class="w-full bg-triggarr-green hover:bg-triggarr-green-dark text-white text-sm font-medium rounded py-2 transition-colors cursor-pointer">
       Request Reset Token
@@ -33,7 +33,7 @@
   <p class="text-triggarr-muted text-sm text-center mt-4">
     Enter the token from the application logs or <code>reset-token.txt</code>, then choose a new password.
   </p>
-  <form method="post" action="{{ request.url_for('reset_confirm_post') }}" class="mt-6">
+  <form method="post" action="{{ app_path(request, 'reset_confirm_post') }}" class="mt-6">
     <div class="space-y-4">
       <div>
         <label for="token" class="block text-sm font-medium text-triggarr-muted mb-1">Reset Token</label>
@@ -68,7 +68,7 @@
   </form>
   {% endif %}
   <p class="text-triggarr-muted text-sm text-center mt-4">
-    <a href="{{ request.url_for('login_page') }}" class="hover:underline">Back to login</a>
+    <a href="{{ app_path(request, 'login_page') }}" class="hover:underline">Back to login</a>
   </p>
 </div>
 {% endblock %}

@@ -82,6 +82,7 @@ from triggarr.version import get_display_version
 from triggarr.web.disconnect import watch_client_disconnect
 from triggarr.web.rate_limit import AttemptLimiter, AttemptReservation
 from triggarr.web.security import is_secure_request
+from triggarr.web.urls import app_path
 from triggarr.web.validation import safe_float, safe_int, safe_log_level, validate_arr_url, validate_instance_name
 
 _PKG_DIR = Path(__file__).resolve().parent.parent
@@ -120,6 +121,8 @@ templates.env.globals["update_info"] = update_info
 # for conditional logout link visibility (D-11).
 auth_state: dict = {"active": False}
 templates.env.globals["auth_state"] = auth_state
+# In-app addresses in pages are paths on the page's own origin (see triggarr/web/urls.py).
+templates.env.globals["app_path"] = app_path
 
 
 def _runtime_config_dir(request: Request) -> Path:
@@ -806,13 +809,13 @@ async def save_settings(request: Request) -> RedirectResponse:
         submitted_token = form.get(INSTANCE_LIST_FIELD)
         if not isinstance(submitted_token, str):
             logger.warning("Settings save refused: the form carries no instance-list fingerprint")
-            return RedirectResponse(url=str(request.url_for("settings_page")) + "?stale=1", status_code=303)
+            return RedirectResponse(url=app_path(request, "settings_page") + "?stale=1", status_code=303)
         if not secrets.compare_digest(submitted_token.encode(), _instance_list_token(current_settings).encode()):
             logger.warning("Settings save refused: the instance list changed since the settings page was loaded")
-            return RedirectResponse(url=str(request.url_for("settings_page")) + "?stale=1", status_code=303)
+            return RedirectResponse(url=app_path(request, "settings_page") + "?stale=1", status_code=303)
         new_settings = _settings_from_form(form, current_settings)
         if new_settings is None:
-            return RedirectResponse(url=str(request.url_for("settings_page")) + "?rejected=1", status_code=303)
+            return RedirectResponse(url=app_path(request, "settings_page") + "?rejected=1", status_code=303)
 
         # Config is valid -- serialize from validated model (SecretStr extraction in _settings_to_dict)
         await asyncio.get_running_loop().run_in_executor(
@@ -1004,7 +1007,7 @@ async def save_settings(request: Request) -> RedirectResponse:
                 )
         raise close_out_cancelled
 
-    return RedirectResponse(url=request.url_for("settings_page"), status_code=303)
+    return RedirectResponse(url=app_path(request, "settings_page"), status_code=303)
 
 
 @router.get("/api/tags/{app_name}/{instance_name}", response_class=HTMLResponse)
@@ -1093,7 +1096,7 @@ async def add_instance(request: Request) -> HTMLResponse | RedirectResponse:
         triggarr_state.setdefault(app_name, {})
         triggarr_state[app_name][instance_name] = _default_instance_state()
 
-    return RedirectResponse(url=request.url_for("settings_page"), status_code=303)
+    return RedirectResponse(url=app_path(request, "settings_page"), status_code=303)
 
 
 def _removal_failed_response(request: Request, instance_name: str) -> HTMLResponse:
@@ -1255,7 +1258,7 @@ async def remove_instance(request: Request, app_name: str, instance_name: str) -
                 # 4xx body, so answer exactly like a successful removal: a
                 # full navigation that drops the stale row (and binds the new
                 # CSP nonce, SEC-01). Nothing is echoed back.
-                return HTMLResponse("", headers={"HX-Redirect": str(request.url_for("settings_page"))})
+                return HTMLResponse("", headers={"HX-Redirect": app_path(request, "settings_page")})
             return HTMLResponse(f"Instance '{html.escape(instance_name)}' not found", status_code=400)
 
         # Read from server-side settings before the instance is dropped; never
@@ -1490,7 +1493,7 @@ async def remove_instance(request: Request, app_name: str, instance_name: str) -
         # been applied to live state as well, so let the cancellation through.
         raise cancelled
 
-    settings_url = str(request.url_for("settings_page"))
+    settings_url = app_path(request, "settings_page")
     if request.headers.get("HX-Request") == "true":
         # SEC-01 / codex M0: avoid HTMX body-swap inheriting old CSP nonce.
         # HX-Redirect forces a full browser navigation so the new document
@@ -1906,7 +1909,7 @@ async def setup_page(request: Request) -> HTMLResponse | RedirectResponse:
     """
     auth = request.app.state.settings.auth
     if not auth.needs_setup:
-        return RedirectResponse(url=str(request.url_for("login_page")) + "?setup=done", status_code=302)
+        return RedirectResponse(url=app_path(request, "login_page") + "?setup=done", status_code=302)
     return templates.TemplateResponse(
         request=request,
         name="setup.html",
@@ -1923,7 +1926,7 @@ async def setup_post(request: Request) -> HTMLResponse | RedirectResponse:
     """
     auth = request.app.state.settings.auth
     if not auth.needs_setup:
-        return RedirectResponse(url=str(request.url_for("login_page")) + "?setup=done", status_code=302)
+        return RedirectResponse(url=app_path(request, "login_page") + "?setup=done", status_code=302)
 
     form = await request.form()
     username = form.get("username", "").strip()
@@ -1964,7 +1967,7 @@ async def setup_post(request: Request) -> HTMLResponse | RedirectResponse:
         # Re-check inside lock to prevent race condition (Pitfall 5)
         current_settings = request.app.state.settings
         if not current_settings.auth.needs_setup:
-            return RedirectResponse(url=str(request.url_for("login_page")) + "?setup=done", status_code=302)
+            return RedirectResponse(url=app_path(request, "login_page") + "?setup=done", status_code=302)
 
         # Build new settings with auth configured
         updated = current_settings.model_copy(update={"auth": new_auth})
@@ -2013,7 +2016,7 @@ async def login_page(request: Request) -> HTMLResponse | RedirectResponse:
     cookie = request.cookies.get("triggarr_session")
     username = validate_session(cookie, auth.session_secret.get_secret_value())
     if username:
-        return RedirectResponse(url=request.url_for("dashboard"), status_code=302)
+        return RedirectResponse(url=app_path(request, "dashboard"), status_code=302)
 
     raw_next = request.query_params.get("next", "")
     next_url = _safe_next_url(raw_next, request.scope.get("root_path", "")) if raw_next else ""
@@ -2151,7 +2154,7 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Resp
         if next_url:
             redirect_url = _safe_next_url(next_url, request.scope.get("root_path", ""))
         else:
-            redirect_url = str(request.url_for("dashboard"))
+            redirect_url = app_path(request, "dashboard")
         response = RedirectResponse(url=redirect_url, status_code=303)
         response.set_cookie(
             "triggarr_session",
@@ -2182,7 +2185,7 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Resp
 @router.post("/logout")
 async def logout(request: Request) -> RedirectResponse:
     """Clear session cookie and redirect to login page (D-09)."""
-    response = RedirectResponse(url=request.url_for("login_page"), status_code=303)
+    response = RedirectResponse(url=app_path(request, "login_page"), status_code=303)
     response.delete_cookie(
         "triggarr_session",
         path="/",
@@ -2300,7 +2303,7 @@ async def save_security(request: Request) -> RedirectResponse:
 
     if auth_method not in _ALLOWED_AUTH_METHODS:
         # Reject invalid/disabled method -- redirect without change
-        return RedirectResponse(url=request.url_for("settings_page"), status_code=303)
+        return RedirectResponse(url=app_path(request, "settings_page"), status_code=303)
 
     config_path = request.app.state.config_path
     async with request.app.state.search_lock:
@@ -2318,7 +2321,7 @@ async def save_security(request: Request) -> RedirectResponse:
     _new_secrets = collect_secrets(request.app.state.settings)
     setup_logging(request.app.state.settings.general.log_level, _new_secrets)
 
-    return RedirectResponse(url=request.url_for("settings_page"), status_code=303)
+    return RedirectResponse(url=app_path(request, "settings_page"), status_code=303)
 
 
 @router.post("/settings/api-key/regenerate")
@@ -2712,8 +2715,8 @@ async def reset_confirm_post(request: Request) -> HTMLResponse:
             "Password reset applied; session secret rotated. "
             "Auto-login skipped: no username configured."
         )
-        return RedirectResponse(url=request.url_for("login_page"), status_code=303)
-    response = RedirectResponse(url=request.url_for("dashboard"), status_code=303)
+        return RedirectResponse(url=app_path(request, "login_page"), status_code=303)
+    response = RedirectResponse(url=app_path(request, "dashboard"), status_code=303)
     response.set_cookie(
         "triggarr_session",
         sign_session(refreshed_username, new_session_secret),
