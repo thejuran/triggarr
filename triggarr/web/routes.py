@@ -81,7 +81,7 @@ from triggarr.state import _default_instance_state, save_state
 from triggarr.version import get_display_version
 from triggarr.web.disconnect import watch_client_disconnect
 from triggarr.web.rate_limit import AttemptLimiter, AttemptReservation
-from triggarr.web.security import is_secure_request
+from triggarr.web.security import https_page_seen_as_http, is_secure_request
 from triggarr.web.urls import app_path
 from triggarr.web.validation import safe_float, safe_int, safe_log_level, validate_arr_url, validate_instance_name
 
@@ -2165,6 +2165,12 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Resp
             secure=is_secure_request(request),
         )
         logger.info("Login successful")
+        if https_page_seen_as_http(request):
+            logger.warning(
+                "insecure_session_cookie -- this sign-in came from an https:// page but reached Triggarr as plain "
+                "http, so the session cookie is not marked Secure and all users behind the proxy share one sign-in "
+                "limit. Add your reverse proxy's address to TRUSTED_PROXY_IPS"
+            )
         return response
 
     # Failure: the unit reserved on arrival stays in the window as this attempt's recorded failure

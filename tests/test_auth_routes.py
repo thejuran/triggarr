@@ -26,6 +26,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
+from loguru import logger
 from pydantic import SecretStr
 
 from triggarr.auth import generate_session_secret, hash_password, sign_session, validate_session
@@ -477,6 +478,46 @@ def test_login_post_https_sets_secure_session_cookie():
     set_cookie = response.headers.get("set-cookie", "")
     assert "triggarr_session" in set_cookie
     assert _set_cookie_has_secure_attribute(set_cookie)
+
+
+def _login_warnings(base_url: str, headers: dict[str, str]) -> tuple[int, list[str]]:
+    captured: list[str] = []
+    sink_id = logger.add(lambda m: captured.append(str(m)), level="WARNING")
+    try:
+        app = _make_route_app(auth_config=_configured_auth())
+        client = TestClient(app, base_url=base_url, follow_redirects=False)
+        response = client.post(
+            "/login",
+            data={"username": "admin", "password": _TEST_PASSWORD, "next": ""},
+            headers=headers,
+        )
+    finally:
+        logger.remove(sink_id)
+    return response.status_code, [line for line in captured if "insecure_session_cookie" in line]
+
+
+def test_login_from_https_page_seen_as_http_warns_cookie_not_secure():
+    """An untrusted HTTPS proxy: the sign-in works, and a warning names TRUSTED_PROXY_IPS (SA-01)."""
+    status, warnings = _login_warnings("http://testserver", {"Origin": "https://triggarr.example"})
+    assert status == 303
+    assert len(warnings) == 1
+    assert "TRUSTED_PROXY_IPS" in warnings[0]
+    assert "triggarr.example" not in warnings[0]
+
+
+@pytest.mark.parametrize(
+    ("base_url", "headers"),
+    [
+        ("https://testserver", {"Origin": "https://testserver"}),
+        ("http://testserver", {"Origin": "http://testserver"}),
+        ("http://testserver", {}),
+        ("http://testserver", {"X-Forwarded-Proto": "https"}),
+    ],
+)
+def test_login_without_https_page_seen_as_http_does_not_warn(base_url, headers):
+    status, warnings = _login_warnings(base_url, headers)
+    assert status == 303
+    assert warnings == []
 
 
 def test_login_post_invalid_credentials_shows_error():
