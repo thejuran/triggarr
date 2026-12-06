@@ -351,15 +351,14 @@ def test_slash_redirect_only_fires_for_a_real_route(prefix):
 
 @pytest.mark.parametrize("prefix", PREFIXES)
 def test_slash_redirect_keeps_an_encoded_question_mark_or_hash_in_the_path(prefix):
-    with _real_server(prefix) as server:
-        with _signed_in_http(server) as client:
-            for encoded in ("%3F", "%23"):
-                response = client.get(f"/api/tags/radarr/a{encoded}b/")
-                location = response.headers.get("location", "")
-                assert response.status_code == 307, f"{location} status {response.status_code}"
-                assert location == f"{prefix}/api/tags/radarr/a{encoded}b", f"{location} for GET a{encoded}b/"
-            query = client.get("/api/tags/radarr/a%3Fb/?x=1")
-            assert query.headers.get("location") == f"{prefix}/api/tags/radarr/a%3Fb?x=1"
+    with _real_server(prefix) as server, _signed_in_http(server) as client:
+        for encoded in ("%3F", "%23"):
+            response = client.get(f"/api/tags/radarr/a{encoded}b/")
+            location = response.headers.get("location", "")
+            assert response.status_code == 307, f"{location} status {response.status_code}"
+            assert location == f"{prefix}/api/tags/radarr/a{encoded}b", f"{location} for GET a{encoded}b/"
+        query = client.get("/api/tags/radarr/a%3Fb/?x=1")
+        assert query.headers.get("location") == f"{prefix}/api/tags/radarr/a%3Fb?x=1"
 
 
 @pytest.mark.parametrize("prefix", PREFIXES)
