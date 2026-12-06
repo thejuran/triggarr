@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import asyncio
 import re
+from dataclasses import dataclass
+from html import unescape
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import urlsplit
 
 import aiosqlite
@@ -19,10 +21,12 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.routing import Mount
 
 from tests.realserver import RealServer, build_production_app, raw_request
 from tests.test_auth_routes import _TEST_PASSWORD, _TEST_SESSION_SECRET, _configured_auth, auth_state
 from triggarr.auth import sign_session
+from triggarr.clients.base import Tag
 from triggarr.db import init_db, insert_search_entry
 from triggarr.models.config import AuthConfig, InstanceConfig
 from triggarr.web import routes as routes_module
@@ -52,11 +56,15 @@ def collect_addresses(html: str) -> list[str]:
     return values
 
 
-def address_problems(html: str, prefix: str) -> list[str]:
-    """Collected values that are not paths on the page's own origin under ``prefix``."""
+def address_problems(html: str, prefix: str, extra_allowed_prefixes: tuple[str, ...] = ()) -> list[str]:
+    """Collected values that are not paths on the page's own origin under ``prefix``.
+
+    ``extra_allowed_prefixes`` lets a caller name further external addresses for one page; the
+    default allows only what every page may link to.
+    """
     problems = []
     for value in collect_addresses(html):
-        if value in _ALLOWED_EXACT or value.startswith(_ALLOWED_PREFIXES):
+        if value in _ALLOWED_EXACT or value.startswith(_ALLOWED_PREFIXES + tuple(extra_allowed_prefixes)):
             continue
         if value.startswith(prefix + "/") and not value.startswith("//") and "://" not in value:
             continue
@@ -383,13 +391,14 @@ def dashboard_client(
     sonarr: dict[str, bool | None] | None = None,
     migrated: bool = False,
     searches: int = 1,
+    auth: AuthConfig | None = None,
 ) -> TestClient:
     """A signed-in client for the production app with the state the dashboard reads.
 
     ``radarr`` and ``sonarr`` map an instance name to its connection state (True, False or None for
     not yet known). Everything else a dashboard render needs is filled in.
     """
-    app = _app(tmp_path, name, _configured_auth())
+    app = _app(tmp_path, name, auth or _configured_auth())
     state: dict = {"radarr": {}, "sonarr": {}, "lidarr": {}, "search_log": []}
     instances: dict[str, dict[str, InstanceConfig]] = {"radarr": {}, "sonarr": {}, "lidarr": {}}
     for app_name, wanted in (("radarr", radarr or {}), ("sonarr", sonarr or {})):
@@ -626,3 +635,440 @@ def test_m20_dashboard_templates_no_longer_call_url_for():
         lines = (REPO / "triggarr" / "templates" / name).read_text().splitlines()
         offenders.extend(f"{name}:{number}" for number, line in enumerate(lines, start=1) if "url_for(" in line)
     assert not offenders, "url_for still called at " + ", ".join(offenders)
+
+
+# ---------------------------------------------------------------------------
+# Settings, History and the password form
+# ---------------------------------------------------------------------------
+
+_NEW_PASSWORD = "a-brand-new-password"
+
+
+def _count_addresses(addresses: list[str], want: str) -> int:
+    """How many collected addresses are the path ``want``, or start with it when ``want`` carries a query.
+
+    Only the path and query of an address are compared, so this finds an address whatever scheme and host it
+    is written with; whether it may be written that way is the address check's question.
+    """
+    addresses = [urlsplit(unescape(a))._replace(scheme="", netloc="").geturl() for a in addresses]
+    if "?" in want:
+        return sum(1 for address in addresses if address.startswith(want))
+    return sum(1 for address in addresses if address.split("?", 1)[0] == want)
+
+
+def settings_client(
+    tmp_path: Path, name: str, root_path: str, *, auth: AuthConfig | None = None, **instances: dict[str, bool | None]
+) -> TestClient:
+    """A signed-in client for the Settings page; ``radarr=`` and ``sonarr=`` name the instances it shows."""
+    return dashboard_client(tmp_path, name, root_path, searches=0, auth=auth, **instances)
+
+
+async def _add_history(db, instance_ids: list[str]) -> None:
+    for number, instance in enumerate(instance_ids):
+        await insert_search_entry(db, "Radarr", "missing", f"Test Movie {number}", instance_id=instance)
+
+
+def history_client(tmp_path: Path, name: str, root_path: str, instance_ids: list[str]) -> TestClient:
+    """A signed-in client whose history holds one entry per item of ``instance_ids`` (the entry's instance)."""
+    client = dashboard_client(tmp_path, name, root_path, radarr={"Default": True}, searches=0)
+    asyncio.run(_add_history(client.app.state.db, instance_ids))
+    return client
+
+
+_SETTINGS_TWO_INSTANCES = {"radarr": {"Default": True, "4K Movies": True}, "sonarr": {"Default": None}}
+
+
+def _settings_states(tmp_path: Path, prefix: str):
+    """Yield (state, response, wanted, marker): each state of Settings and of the password form."""
+    counter = iter(range(1000))
+    p = prefix
+    frame = [f"{p}/settings", f"{p}/settings/security", f"{p}/settings/password", f"{p}/api/instance/add"]
+    frame.append(f"{p}/settings/api-key/regenerate")
+
+    def fresh(**kw):
+        return settings_client(tmp_path, f"st{next(counter)}", prefix, **kw)
+
+    yield "settings with no instance", fresh().get("/settings"), frame, "No instances configured"
+    two = [
+        f"{p}/api/instance/remove/radarr/Default",
+        f"{p}/api/instance/remove/radarr/4K Movies",
+        f"{p}/api/instance/remove/sonarr/Default",
+        (f"{p}/api/tags/radarr/Default", 2),
+        (f"{p}/api/tags/radarr/4K Movies", 2),
+        (f"{p}/api/tags/sonarr/Default", 2),
+    ]
+    several = fresh(**_SETTINGS_TWO_INSTANCES).get("/settings")
+    yield "settings with several instances", several, [*frame, *two], "4K Movies"
+    yield "settings after a save refused as stale", fresh(radarr={"Default": True}).get("/settings?stale=1"), [
+        *frame,
+        f"{p}/api/instance/remove/radarr/Default",
+    ], "An instance was added or removed since that page was loaded"
+    yield "settings after a save refused as invalid", fresh(radarr={"Default": True}).get(
+        "/settings?rejected=1"
+    ), frame, "A submitted value was rejected"
+    off = fresh(auth=_configured_auth(method="Disabled"))
+    yield "settings with sign-in turned off", off.get("/settings"), frame, "Authentication is disabled"
+    yield "settings with sign-in by form", fresh().get("/settings"), frame, "Authentication Method"
+    password = [f"{p}/settings/password"]
+    yield "password form, fields missing", fresh().post("/settings/password", data={}), password, (
+        "Current password is required"
+    )
+    yield "password form, passwords differ", fresh().post(
+        "/settings/password",
+        data={"current_password": "x", "new_password": "a", "confirm_password": "b"},
+    ), password, "Passwords do not match"
+    yield "password form, wrong current password", fresh().post(
+        "/settings/password",
+        data={"current_password": "wrong", "new_password": _NEW_PASSWORD, "confirm_password": _NEW_PASSWORD},
+    ), password, "Current password is incorrect"
+    yield "password form, password changed", fresh().post(
+        "/settings/password",
+        data={"current_password": _TEST_PASSWORD, "new_password": _NEW_PASSWORD, "confirm_password": _NEW_PASSWORD},
+    ), password, "Password updated"
+
+
+def _history_states(tmp_path: Path, prefix: str):
+    """Yield (state, response, wanted, marker): each state of the History page and of its results fragment."""
+    counter = iter(range(1000))
+    p = prefix
+    results = f"{p}/partials/history-results"
+
+    def fresh(rows):
+        return history_client(tmp_path, f"h{next(counter)}", prefix, rows)
+
+    empty = "No search history yet"
+    filters = [f"{results}?page=1&app=Radarr&queue=&outcome=&instance=&search=", results]
+    yield "history page with no entries", fresh([]).get("/history"), filters, empty
+    yield "history fragment with no entries", fresh([]).get("/partials/history-results"), filters, empty
+    yield "history page with entries", fresh(["Default"] * 3).get("/history"), filters, "Test Movie 0"
+    several = ["Default", "Default", "4K Movies", "4K Movies"]
+    both = [
+        f"{results}?page=1&app=&queue=&outcome=&instance=Default&search=",
+        f"{results}?page=1&app=&queue=&outcome=&instance=4K%20Movies&search=",
+    ]
+    yield "history page with several instances", fresh(several).get("/history"), [*filters, *both], "Instance:"
+    yield "history fragment with several instances", fresh(several).get("/partials/history-results"), [
+        *filters,
+        *both,
+    ], "Instance:"
+    active = "app=Radarr&queue=missing&outcome=searched&instance=Default&search=Movie"
+    yield "history fragment with every filter on", fresh(several).get(f"/partials/history-results?{active}"), [
+        f"{results}?page=1&app=&queue=missing&outcome=searched&instance=Default&search=Movie",
+        f"{results}?page=1&app=Radarr&queue=&outcome=searched&instance=Default&search=Movie",
+        f"{results}?page=1&app=Radarr&queue=missing&outcome=&instance=Default&search=Movie",
+        f"{results}?page=1&app=Radarr&queue=missing&outcome=searched&instance=&search=Movie",
+        results,
+    ], "Showing 1-2 of 2 results"
+    many = ["Default"] * 101
+    yield "history page, first of several pages", fresh(many).get("/history"), [
+        *filters,
+        (f"{results}?page=2&app=&queue=&outcome=&instance=&search=", 2),
+    ], "Showing 1-50 of 101 results"
+    yield "history fragment, middle page of several", fresh(many).get("/partials/history-results?page=2"), [
+        *filters,
+        (f"{results}?page=1&app=&queue=&outcome=&instance=&search=", 2),
+        (f"{results}?page=3&app=&queue=&outcome=&instance=&search=", 2),
+    ], "Showing 51-100 of 101 results"
+
+
+@pytest.mark.parametrize("states", [_settings_states, _history_states], ids=["settings", "history"])
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_settings_and_history_states_render_their_own_addresses(tmp_path, prefix, states):
+    missing: list[str] = []
+    for state, response, wanted, marker in states(tmp_path, prefix):
+        assert response.status_code == 200, f"{state}: answered {response.status_code}"
+        assert marker in response.text, f"{marker!r} not shown: the {state} did not render"
+        addresses = collect_addresses(response.text)
+        for want in wanted:
+            address, count = (want, None) if isinstance(want, str) else want
+            found = _count_addresses(addresses, address)
+            if (count is None and not found) or (count is not None and found != count):
+                missing.append(f"{address} found {found} times on the {state}")
+    assert not missing, "state did not show its address: " + "; ".join(missing)
+
+
+@pytest.mark.xfail(strict=True, reason="REPRODUCED M20: Settings and History carry http:// addresses")
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_m20_settings_and_history_addresses_stay_on_the_page_origin(tmp_path, prefix):
+    problems: list[str] = []
+    for states in (_settings_states, _history_states):
+        for state, response, _wanted, _marker in states(tmp_path, prefix):
+            assert response.status_code == 200, f"{state}: answered {response.status_code}"
+            problems.extend(f"{problem} on the {state}" for problem in address_problems(response.text, prefix))
+    assert not problems, "; ".join(dict.fromkeys(problems))
+
+
+# ---------------------------------------------------------------------------
+# Every GET route, from the route table
+# ---------------------------------------------------------------------------
+
+_DOCS_EXTERNAL = ("https://cdn.jsdelivr.net/", "https://fastapi.tiangolo.com/", "https://fonts.googleapis.com/")
+_VERSION_HEADING = r"<h[1-3][^>]*>\s*\[?v?\d+\.\d+"
+
+
+@dataclass(frozen=True)
+class Probe:
+    """One request to a route and what its answer must show.
+
+    ``kind`` 1: HTML that carries addresses; ``wanted`` is a path that must be among them.
+    ``kind`` 2: HTML that carries none; ``wanted`` is a pattern its content must match.
+    ``kind`` 3: a redirect; ``wanted`` is the path (without root path) of its Location.
+    ``kind`` 4: generated documentation, judged by its own test.
+    """
+
+    kind: int
+    who: str
+    path: str
+    wanted: str | None = None
+
+    @property
+    def label(self) -> str:
+        return f"GET {self.path} ({self.who})"
+
+
+_PROBES: dict[str, list[Probe]] = {
+    "/": [Probe(1, "rich", "/", "/settings")],
+    "/history": [Probe(1, "rich", "/history", "/partials/history-results")],
+    "/settings": [Probe(1, "rich", "/settings", "/settings/password")],
+    "/partials/history-results": [Probe(1, "rich", "/partials/history-results", "/partials/history-results")],
+    "/partials/app-card/{app_name}/{instance_name}": [
+        Probe(1, "rich", "/partials/app-card/radarr/Default", "/api/search-now/radarr/Default")
+    ],
+    "/partials/activity-rail": [Probe(1, "rich", "/partials/activity-rail", "/history")],
+    "/partials/health-summary": [Probe(1, "rich", "/partials/health-summary", "/partials/health-summary")],
+    "/partials/connection-pill": [Probe(1, "rich", "/partials/connection-pill", "/partials/connection-pill")],
+    "/partials/stats-row": [Probe(1, "rich", "/partials/stats-row", "/partials/stats-row")],
+    "/partials/log-viewer": [Probe(1, "rich", "/partials/log-viewer", "/partials/log-viewer")],
+    "/login": [Probe(1, "signed_out", "/login", "/login"), Probe(3, "rich", "/login", "/")],
+    "/reset/request": [Probe(1, "signed_out", "/reset/request", "/reset/request")],
+    "/reset/confirm": [Probe(1, "signed_out", "/reset/confirm", "/reset/confirm")],
+    "/setup": [Probe(1, "needs_setup", "/setup", "/setup"), Probe(3, "signed_out", "/setup", "/login?setup=done")],
+    "/changelog": [Probe(2, "rich", "/changelog", _VERSION_HEADING)],
+    "/api/tags/{app_name}/{instance_name}": [
+        Probe(2, "rich", "/api/tags/radarr/Default", r'<option value="wanted">.*<option value="upgrade">')
+    ],
+    "/docs": [Probe(4, "rich", "/docs")],
+    "/docs/oauth2-redirect": [Probe(4, "rich", "/docs/oauth2-redirect")],
+    "/redoc": [Probe(4, "rich", "/redoc")],
+    "/openapi.json": [Probe(4, "rich", "/openapi.json")],
+}
+
+# Kind 5: not HTML pages and not documentation. Each is skipped for the reason given, not by omission.
+_SKIPPED_GET: dict[str, str] = {
+    "/health": "JSON liveness answer for probes, not an HTML page",
+    "/static": "mount of static files (CSS, scripts, images), not pages",
+}
+
+
+@dataclass(frozen=True)
+class _Found:
+    path: str
+    name: str
+    is_get: bool
+
+
+def walk_routes(routes, prefix: str = "") -> list[_Found]:
+    """Every route the application serves, nested routers included, from the route table itself."""
+    found: list[_Found] = []
+    for route in routes:
+        if hasattr(route, "original_router"):
+            nested = prefix + getattr(route.include_context, "prefix", "")
+            found.extend(walk_routes(route.original_router.routes, nested))
+        elif isinstance(route, Mount):
+            found.append(_Found(prefix + route.path, route.name or "", True))
+        else:
+            methods = getattr(route, "methods", None) or set()
+            found.append(_Found(prefix + route.path, getattr(route, "name", ""), "GET" in methods))
+    return found
+
+
+def classify_routes(app: FastAPI) -> dict[str, list[Probe]]:
+    """Put every GET route into a kind; a route that fits none fails by name."""
+    walked = walk_routes(app.routes)
+    unknown = sorted({r.path for r in walked if r.is_get and r.path not in _PROBES and r.path not in _SKIPPED_GET})
+    assert not unknown, "GET route not classified for the address test: " + ", ".join(unknown)
+    return {r.path: _PROBES[r.path] for r in walked if r.is_get and r.path in _PROBES}
+
+
+_MUST_FIND = frozenset(_PROBES) | frozenset(_SKIPPED_GET)
+_PARTIAL_NAMES = frozenset(
+    {
+        "partial_history_results",
+        "partial_app_card",
+        "partial_activity_rail",
+        "partial_health_summary",
+        "partial_connection_pill",
+        "partial_stats_row",
+        "partial_log_viewer",
+    }
+)
+
+
+class World:
+    """The clients one run of the every-page test uses, each built once."""
+
+    def __init__(self, tmp_path: Path, prefix: str) -> None:
+        self.tmp_path = tmp_path
+        self.prefix = prefix
+        self._clients: dict[str, TestClient] = {}
+
+    def client(self, who: str) -> TestClient:
+        if who not in self._clients:
+            if who == "rich":
+                self._clients[who] = self._rich()
+            elif who == "signed_out":
+                self._clients[who] = configured_client(self.tmp_path, "world-out", self.prefix)
+            else:
+                self._clients[who] = needs_setup_client(self.tmp_path, "world-setup", self.prefix)
+        return self._clients[who]
+
+    def _rich(self) -> TestClient:
+        """Signed in, two instances of one app, history rows, the migration notice and a tag lookup."""
+        client = dashboard_client(
+            self.tmp_path,
+            "world-rich",
+            self.prefix,
+            radarr={"Default": True, "4K Movies": True},
+            sonarr={"Default": None},
+            migrated=True,
+            searches=0,
+        )
+        asyncio.run(_add_history(client.app.state.db, ["Default", "4K Movies", "Default"]))
+        arr = MagicMock()
+        arr.get_tags = AsyncMock(return_value=[Tag(id=1, label="wanted"), Tag(id=2, label="upgrade")])
+        client.app.state.radarr_clients = {"Default": arr}
+        return client
+
+
+def judge_probe(probe: Probe, response, prefix: str) -> list[str]:
+    """Everything wrong with one answer; every address the answer carries is judged, whatever the kind."""
+    label = probe.label
+    if probe.kind == 3:
+        if response.status_code not in (302, 303, 307):
+            return [f"status {response.status_code} on {label}, expected a redirect"]
+        location = response.headers.get("location")
+        expected = prefix + (probe.wanted or "")
+        return [] if location == expected else [f"{location} on {label} (expected {expected})"]
+    if response.status_code != 200:
+        return [f"status {response.status_code} on {label}"]
+    problems = [f"{problem} on {label}" for problem in address_problems(response.text, prefix)]
+    if probe.kind == 1:
+        if not _count_addresses(collect_addresses(response.text), prefix + (probe.wanted or "")):
+            problems.append(f"{prefix}{probe.wanted} missing on {label}")
+    elif probe.kind == 2 and not re.search(probe.wanted or "", response.text, re.DOTALL):
+        problems.append(f"{probe.wanted!r} not in the content of {label}")
+    return problems
+
+
+def run_probes(world: World, probes: list[Probe]) -> list[str]:
+    problems: list[str] = []
+    for probe in probes:
+        problems.extend(judge_probe(probe, world.client(probe.who).get(probe.path), world.prefix))
+    return problems
+
+
+def _signed_out_pages() -> list[Probe]:
+    return [p for probes in _PROBES.values() for p in probes if p.kind == 1 and p.who != "rich"]
+
+
+@pytest.mark.xfail(strict=True, reason="REPRODUCED M20: Settings and History carry http:// addresses")
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_m20_every_page_address_stays_on_the_page_origin(tmp_path, prefix):
+    world = World(tmp_path, prefix)
+    app = world.client("rich").app
+    walked = {r.path: r for r in walk_routes(app.routes) if r.is_get}
+    absent = sorted(_MUST_FIND - set(walked))
+    assert not absent, "the walk did not find: " + ", ".join(absent)
+    assert {r.name for r in walked.values() if r.name.startswith("partial_")} == _PARTIAL_NAMES
+    classified = classify_routes(app)
+    probes = [p for route_probes in classified.values() for p in route_probes]
+    assert sum(1 for p in probes if p.kind == 4) == 4, "the four documentation routes were not all classified"
+    problems = run_probes(world, [p for p in probes if p.kind != 4])
+    assert not problems, "; ".join(dict.fromkeys(problems))
+
+
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_framework_docs_pages_keep_internal_addresses_on_the_page_origin(tmp_path, prefix):
+    client = signed_in_client(tmp_path, "docs", prefix)
+    schema = f"{prefix}/openapi.json"
+    for path, pattern in (("/docs", r"url:\s*'([^']*)'"), ("/redoc", r'spec-url="([^"]*)"')):
+        response = client.get(path)
+        assert response.status_code == 200, f"{path} answered {response.status_code}"
+        assert re.findall(pattern, response.text) == [schema], f"schema address on {path}"
+        assert address_problems(response.text, prefix, _DOCS_EXTERNAL) == [], f"address on {path}"
+        external = {a for a in collect_addresses(response.text) if "://" in a}
+        assert external, f"{path} no longer loads anything external; the allow-list may be stale"
+        assert all(a.startswith(_DOCS_EXTERNAL) for a in external), f"external address on {path}"
+    redirect = client.get("/docs/oauth2-redirect")
+    assert redirect.status_code == 200, f"/docs/oauth2-redirect answered {redirect.status_code}"
+    assert collect_addresses(redirect.text) == [], "/docs/oauth2-redirect carries an address"
+    spec = client.get("/openapi.json")
+    assert spec.status_code == 200, f"/openapi.json answered {spec.status_code}"
+    assert all(s["url"] == prefix for s in spec.json().get("servers", [])), "schema server address"
+
+
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_documentation_allow_list_does_not_apply_to_other_pages(prefix):
+    page = _clean_page(prefix) + '<script src="https://cdn.jsdelivr.net/npm/x.js"></script>'
+    problems = address_problems(page, prefix)
+    assert [p.split(" ")[0] for p in problems] == ["https://cdn.jsdelivr.net/npm/x.js"]
+    assert address_problems(page, prefix, _DOCS_EXTERNAL) == []
+
+
+def _replace_app_path(monkeypatch, route_name: str, change) -> None:
+    real = routes_module.templates.env.globals["app_path"]
+
+    def replacement(request, name, /, **path_params):
+        path = real(request, name, **path_params)
+        return change(path) if name == route_name else path
+
+    monkeypatch.setitem(routes_module.templates.env.globals, "app_path", replacement)
+
+
+def test_every_page_check_catches_an_absolute_address(tmp_path, monkeypatch):
+    world = World(tmp_path, "")
+    assert run_probes(world, _signed_out_pages()) == []
+    _replace_app_path(monkeypatch, "login_post", lambda path: "http://testserver" + path)
+    problems = run_probes(world, _signed_out_pages())
+    assert any(p.startswith("http://testserver/login ") and "/login (signed_out)" in p for p in problems), problems
+
+
+def test_every_page_check_catches_a_dropped_prefix(tmp_path, monkeypatch):
+    world = World(tmp_path, "/triggarr")
+    assert run_probes(world, _signed_out_pages()) == []
+    _replace_app_path(monkeypatch, "login_post", lambda path: path.removeprefix("/triggarr"))
+    problems = run_probes(world, _signed_out_pages())
+    assert any(p.startswith("/login ") and "/login (signed_out)" in p for p in problems), problems
+
+
+def test_every_page_check_rejects_an_unclassified_route(tmp_path):
+    app = World(tmp_path, "").client("signed_out").app
+    assert classify_routes(app)
+    app.get("/brand-new-page")(lambda: "new")
+    with pytest.raises(AssertionError, match="/brand-new-page"):
+        classify_routes(app)
+
+
+# ---------------------------------------------------------------------------
+# No call to the framework's absolute-address builder is left
+# ---------------------------------------------------------------------------
+
+
+def _comment_free(path: Path) -> list[tuple[int, str]]:
+    lines = path.read_text().splitlines()
+    if path.suffix == ".py":
+        return [(n, line) for n, line in enumerate(lines, start=1) if not line.lstrip().startswith("#")]
+    return list(enumerate(lines, start=1))
+
+
+@pytest.mark.xfail(strict=True, reason="REPRODUCED M20: Settings and History templates still call url_for")
+def test_m20_templates_and_handlers_no_longer_call_url_for():
+    sources = [p for p in (REPO / "triggarr" / "templates").rglob("*") if p.is_file()]
+    sources += [p for p in (REPO / "triggarr" / "web").rglob("*.py") if p.name != "urls.py"]
+    offenders = [
+        f"{path.relative_to(REPO / 'triggarr')}:{number}"
+        for path in sources
+        for number, line in _comment_free(path)
+        if "url_for(" in line or "request.base_url" in line
+    ]
+    assert not offenders, "url_for or request.base_url still used at " + ", ".join(offenders)
