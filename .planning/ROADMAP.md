@@ -369,7 +369,7 @@ Follow-up from the Phase 93 review (owner decision 2026-12-01, item SA-01): abor
   3. Automated tests against a real running server cover direct access over plain HTTP, nginx with and without Host rewriting, Traefik, Caddy, SWAG-style nginx and a sub-path deployment. For each, browser-style login, a state-changing request, the Secure cookie flag over HTTPS and the client address seen by the rate limiter behave as documented, and any setup that needs a specific proxy setting has it written in the docs.
   4. After merge, how production is reached is re-confirmed (D-04) and a recorded live walkthrough of the owner's deployment shows login and logout, the cookie's flags over plain HTTP on the LAN, a state-changing request from the browser and continuing scheduled cycles; any defect found is fixed or recorded with an owner decision.
 
-**Plans**: 16 plans
+**Plans**: 18 plans
 
 Plans:
 
@@ -383,8 +383,10 @@ Plans:
 - [ ] 95-06-PLAN.md — Traefik, Caddy and sub-path rows with tested example configs
 - [ ] 95-07-PLAN.md — Required `compat-matrix` CI job wired into CI ready, release policy and guard tests
 - [ ] 95-08-PLAN.md — Record matrix outcomes and classify reproduced items; owner decides only minor items that need a large change
-- [ ] 95-15-PLAN.md — M20 fix, part 1 (runs after 95-08, before the 95-09 gate): one helper for same-origin addresses; redirects and the sign-in, setup and reset pages; regression test that failed first
-- [ ] 95-16-PLAN.md — M20 fix, part 2 (runs after 95-15, before the 95-09 gate): signed-in pages and live-update fragments; every-page same-origin test; browser sign-in behind an unlisted HTTPS proxy passes for nginx, Traefik and Caddy
+- [ ] 95-15-PLAN.md — M20 fix, part 1 of 4 (after 95-08, before the 95-09 gate): one helper for same-origin addresses; handler redirects and the sign-in, setup and reset pages; regression tests that failed first
+- [ ] 95-16-PLAN.md — M20 fix, part 2 of 4 (after 95-15): the trailing-slash redirect answers with a same-origin path; real-proxy coverage behind unlisted nginx, Traefik and Caddy; R11 records updated
+- [ ] 95-17-PLAN.md — M20 fix, part 3 of 4 (after 95-16): shared page frame, dashboard and its live-update fragments, tested in each conditional state
+- [ ] 95-18-PLAN.md — M20 fix, part 4 of 4 (after 95-17): Settings and History; every-page same-origin test with mutation tests; browser sign-in behind an unlisted HTTPS proxy passes for nginx, Traefik and Caddy; M20 recorded as fixed
 - [ ] 95-09-PLAN.md — Fix gate: route each item that must be fixed to its own fix plan; pass only when each is fixed with a regression test
 - [ ] 95-10-PLAN.md — Reverse-proxy guide and README section tied to the tested example files
 - [ ] 95-11-PLAN.md — Only if the owner sent an item to the backlog: required jobs accept exactly those recorded expected failures and no other skip
@@ -425,7 +427,7 @@ Notes: any Phase 94 verdict row marked "needs deployment evidence" is settled by
 | 92. Built-Image Recovery Demonstration | 4/4 | Complete (merged PR #69; image-smoke F/G green on main) | 2026-12-01 |
 | 93. Password Hashing Off the Event Loop | 5/5 | Executed; PR #72 open for review (merge held for Phase 94) | - |
 | 94. Auth-Boundary Review, Reproduce Then Fix | 12/12 | Executed and reviewed; PR #75 open, in review (CI evidence pending; merge held behind #72) | - |
-| 95. Compatibility Verification | 0/14 | Planned (14 plans; execution stops at the pre-merge boundary after 95-12) | - |
+| 95. Compatibility Verification | 8/18 | In progress (18 plans; 95-01 to 95-08 executed; M20 fix plans 95-15 to 95-18 run next, then the 95-09 gate; execution stops at the pre-merge boundary after 95-12) | - |
 
 ## Next milestone: UI Redesign
 
