@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "Phase 95 executing (8 of 18 plans; M20 fix plans 95-15 to 95-18 next); Phase 94 PR #75 open, in review (merge held behind #72; not merged or deployed)"
-stopped_at: "Phase 95: plans 95-01 to 95-08 executed; owner reclassified M20 (browser sign-in behind an unlisted HTTPS proxy) as fix-here and approved the full fix (2026-12-06); fix plans 95-15 to 95-18 written and plan-checked (e0972eea); next 95-15, then 95-16..95-18, then 95-09 gate re-run, 95-10..95-12, then the pre-merge checkpoint review. Phase 94 PR #75 owner acceptance pending; merge held behind PR #72"
-last_updated: "2026-12-06T12:00:00.000Z"
-last_activity: 2026-12-06 -- Phase 95 plans 95-01..95-08 executed; M20 fixed-in-phase per owner; fix plans 95-15..95-18 planned
+status: "Phase 95 at the pre-merge boundary (16 of 18 plans executed; M20 fixed) — pre-merge checkpoint review next; Phase 94 PR #75 open, in review (merge held behind #72)"
+stopped_at: "Phase 95 pre-merge boundary reached at 97a4bc0c (SUMMARY bceb1b38): plans 95-01..95-12 and fix plans 95-15..95-18 executed; FIX_GATE passed (M20 fixed, plan 95-18; R11 fixed, plan 95-16). Next: pre-merge checkpoint review (/bm:code-review over everything the phase changed, paired Codex pass, risk assessment and vibe-check if high, classification, checkpoint record), /deep-review offer, then one push and the Phase 95 PR. 95-13/95-14 only after #72, #75 and the Phase 95 PR merge"
+last_updated: "2026-12-06T23:00:00.000Z"
+last_activity: 2026-12-06 -- Phase 95 executed to the pre-merge boundary; M20 fixed across 4 fix plans; docs written; records settled
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 35
-  completed_plans: 25
+  completed_plans: 33
   percent: 0
 ---
 
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 95 (compatibility-verification) — EXECUTING
-Plan: 8 of 18 executed (95-01 to 95-08); next 95-15 (M20 fix, 1 of 4)
-Status: Matrix built and run locally (direct, API-key/Basic, burst, nginx, Traefik, Caddy, sub-path); compat-matrix is a required CI job (first GitHub run on the phase PR). One reproduced item, M20: a browser cannot sign in behind an HTTPS proxy not listed in TRUSTED_PROXY_IPS. Owner decided 2026-12-06 it is a supported setup (fix-here) and approved the full fix (all internal links and redirects same-origin, including the slash redirect): fix plans 95-15 to 95-18 (waves 5-8), then 95-09 gate (wave 9), 95-10/95-11 (wave 10), 95-12 pre-merge boundary (wave 11). 95-13 and 95-14 (COMPAT-04 live walkthrough) start only after #72, #75 and the Phase 95 PR merge.
-Last activity: 2026-12-06 -- M20 reclassified and fix plans written (plan check passed round 3, e0972eea)
+Phase: 95 (compatibility-verification) — EXECUTING, AT PRE-MERGE BOUNDARY
+Plan: 16 of 18 executed (95-01 to 95-12, fix plans 95-15 to 95-18); 95-13 and 95-14 run after merge
+Status: Matrix green locally on the built image (tests/compat 81 passed; credential e2e 11 passed; boundary suite 7 passed in each of Chromium, Firefox, WebKit; default suite 5063 passed, 1 skipped). M20 (browser sign-in behind an unlisted HTTPS proxy) fixed in-phase per owner decision 2026-12-06: all internal links and redirects are same-origin, including the slash redirect. Docs written (docs/reverse-proxy/README.md, README, SECURITY.md). compat-matrix is a required CI job (min 81; first GitHub run on the phase PR). Pre-merge boundary commit 97a4bc0c. Not yet reviewed, pushed or PR'd.
+Last activity: 2026-12-06 -- 95-12 settled R3, R7, R11 in 94-VERDICTS.md and marked the pre-merge boundary
 
 Previous phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTED, IN REVIEW. PR #75 open (head 5da2afc0), owner acceptance pending; merge held behind PR #72.
 
