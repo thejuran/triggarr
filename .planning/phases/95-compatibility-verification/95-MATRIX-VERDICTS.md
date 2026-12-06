@@ -64,3 +64,31 @@ Product files changed since the Phase 95 baseline (`git diff --stat 7e5175ecbb3c
 ## Sent to the owner (D-02)
 
 none: no item was classed `owner`, so the owner was not interrupted (`M_ESCALATIONS: none`).
+
+## State at phase end
+
+Commit the runs were made on: a4357c4b972a714f5f7d3a3eb1c8a206aa8281dd (the record sections below were added on top of it). Image: `triggarr:local` freshly built from that tree, id sha256:2bbd19b7cbb4c9005eb65c9c222fbc4cd736109537edb95a47f09bd8e3edcc76.
+
+Complete local runs made on 2026-12-06:
+
+- `tests/compat` (whole package, chromium, built image): 81 passed, 0 failed, 0 errors, 0 skipped.
+- `tests/e2e -m credential_pages` (built image, chromium): 11 passed, 1 deselected.
+- `uv run python -m tests.browser_boundary.run_engines` (three-engine boundary suite): exit 0; chromium 7, firefox 7, webkit 7 passed.
+- `uv run ruff check triggarr/ tests/`: all checks passed.
+- Default suite (`uv run pytest tests/ -q`): 5060 passed, 1 skipped, 3 failed on the first run, taken before these final sections existed; the three failures are the boundary-record tests that this section satisfies. The rerun after the sections is in the plan 95-12 SUMMARY.
+
+Product files changed since the baseline, with the fixing plan for each: the 19 files under `triggarr/` listed under "Fixed in this phase (D-02)" above, all by the M20 fix plans 95-15 to 95-18. Nothing else under `triggarr/` changed.
+
+## Pre-merge boundary
+
+PRE_MERGE_BOUNDARY: plans 95-01 to 95-12 and fix plans 95-15, 95-16, 95-17, 95-18
+
+COMPAT-04: open
+
+Everything that changes code, tests, docs or CI in this phase is on the branch. The next step is a pre-merge checkpoint review of everything this phase changed before this boundary (plans 95-01 to 95-12 and the fix plans named on the line above), on one exact commit. It consists of a BM code review, the paired read-only Codex pass on that same commit, the vibe-check if the checkpoint's risk is assessed high (this phase changes CI gating and tests of the sign-in boundary, so risk is assessed, not assumed), the PR classification against that exact head, and the checkpoint record. Then come the `/deep-review` offer, one push and one pull request for the phase opened ready for review, the required checks on that head (the first CI run of `compat-matrix` is on this pull request), and the owner's acceptance of that exact head.
+
+PHASE_EXECUTION_REVIEW: after plan 95-14
+
+The standing phase-execution review is not replaced by the pre-merge checkpoint: it fires once, after plans 95-13 and 95-14 have completed, covers what changed after the checkpoint commit, and pairs its Codex pass then, on that exact commit.
+
+Merging is the owner's instruction, in the order PR #72, PR #75, then the Phase 95 PR; nothing is merged to make a later step possible. Plans 95-13 and 95-14 start only after the owner has merged all three, and they change only records under `.planning/`. Phase 95 and COMPAT-04 stay open until the live walkthrough is recorded by plan 95-14.
