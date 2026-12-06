@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from starlette._utils import get_route_path
+from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import RedirectResponse
 from starlette.routing import Match, Router
@@ -67,7 +68,7 @@ def _same_origin_not_found(router: Router, original: ASGIApp) -> ASGIApp:
     return handler
 
 
-def install_same_origin_slash_redirect(app: Any) -> None:
+def install_same_origin_slash_redirect(app: Starlette) -> None:
     """Replace the framework's trailing-slash redirect with one that answers with a same-origin path.
 
     The framework builds an absolute address from the scheme and Host the server believes it has, which
