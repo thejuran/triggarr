@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "Phase 94 executed — PR #75 open, in review (merge held behind #72; not merged or deployed); Phase 95 planned (14 plans), ready to execute"
-stopped_at: "Phase 95 planned (14 plans, 9 waves; plan check passed after an owner-approved 4th round); next /bm:execute-phase 95, which stops at the pre-merge boundary after 95-12. Phase 94 PR #75 head 5da2afc0 owner acceptance pending; merge held behind PR #72"
-last_updated: "2026-12-03T01:54:16.000Z"
-last_activity: 2026-12-02 -- Phase 95 planned: 14 plans (95-01..95-12 before merge, 95-13..95-14 after merge); PR #75 owner acceptance still pending (merge held behind #72)
+status: "Phase 95 executing (8 of 18 plans; M20 fix plans 95-15 to 95-18 next); Phase 94 PR #75 open, in review (merge held behind #72; not merged or deployed)"
+stopped_at: "Phase 95: plans 95-01 to 95-08 executed; owner reclassified M20 (browser sign-in behind an unlisted HTTPS proxy) as fix-here and approved the full fix (2026-12-06); fix plans 95-15 to 95-18 written and plan-checked (e0972eea); next 95-15, then 95-16..95-18, then 95-09 gate re-run, 95-10..95-12, then the pre-merge checkpoint review. Phase 94 PR #75 owner acceptance pending; merge held behind PR #72"
+last_updated: "2026-12-06T12:00:00.000Z"
+last_activity: 2026-12-06 -- Phase 95 plans 95-01..95-08 executed; M20 fixed-in-phase per owner; fix plans 95-15..95-18 planned
 progress:
   total_phases: 3
   completed_phases: 0
-  total_plans: 31
-  completed_plans: 17
+  total_plans: 35
+  completed_plans: 25
   percent: 0
 ---
 
@@ -29,12 +29,12 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTED, IN REVIEW
-Plan: 12 of 12 executed (94-01 to 94-12)
-Status: Plans executed; review rounds closed under the owner stopping rule; verification human_needed (first browser-boundary and browser-e2e CI runs on the PR); PR #75 open, in review; owner acceptance pending; merge held behind PR #72 (Phase 93 D-01..D-03)
-Last activity: 2026-12-02 -- Review fix rounds 1-3, verification, PR #75 opened
+Phase: 95 (compatibility-verification) — EXECUTING
+Plan: 8 of 18 executed (95-01 to 95-08); next 95-15 (M20 fix, 1 of 4)
+Status: Matrix built and run locally (direct, API-key/Basic, burst, nginx, Traefik, Caddy, sub-path); compat-matrix is a required CI job (first GitHub run on the phase PR). One reproduced item, M20: a browser cannot sign in behind an HTTPS proxy not listed in TRUSTED_PROXY_IPS. Owner decided 2026-12-06 it is a supported setup (fix-here) and approved the full fix (all internal links and redirects same-origin, including the slash redirect): fix plans 95-15 to 95-18 (waves 5-8), then 95-09 gate (wave 9), 95-10/95-11 (wave 10), 95-12 pre-merge boundary (wave 11). 95-13 and 95-14 (COMPAT-04 live walkthrough) start only after #72, #75 and the Phase 95 PR merge.
+Last activity: 2026-12-06 -- M20 reclassified and fix plans written (plan check passed round 3, e0972eea)
 
-Next phase: 95 (compatibility-verification) — PLANNED, 14 plans in 9 waves; not yet executed. Execution stops at the pre-merge boundary (95-12); 95-13 and 95-14 (COMPAT-04 live walkthrough) start only after the owner merges #72, #75 and the Phase 95 PR.
+Previous phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTED, IN REVIEW. PR #75 open (head 5da2afc0), owner acceptance pending; merge held behind PR #72.
 
 ### v2.15 milestone shape
 
