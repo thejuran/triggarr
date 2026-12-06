@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
 import pytest
 
 from tests.browser_boundary import run_engines
-from tests.browser_boundary.engines import ENGINES, MIN_TESTS_PER_ENGINE
+from tests.browser_boundary.engines import ENGINES, EXPECTED_TESTS
 from tests.browser_boundary.run_engines import check_junit, plan_run
 
 ALL_UP: dict[str, str | None] = {"chromium": None, "firefox": None, "webkit": None}
@@ -15,8 +16,11 @@ COMPAT = "COMPAT-01 (browser flows on the built image, run in webkit)"
 
 
 def _junit(cases: dict[str, int], *, extra: str = "") -> str:
+    """Passing cases for the first ``n`` expected tests in each engine."""
     body = "".join(
-        f'<testcase classname="t" name="test_x{i}[{engine}]"/>' for engine, n in cases.items() for i in range(n)
+        f'<testcase classname="t" name="{name}[{engine}]"/>'
+        for engine, n in cases.items()
+        for name in EXPECTED_TESTS[:n]
     )
     return f'<?xml version="1.0"?><testsuites><testsuite name="pytest">{body}{extra}</testsuite></testsuites>'
 
@@ -65,8 +69,39 @@ def test_plan_with_no_engine_is_never_green():
     assert problems
 
 
+_ALL = len(EXPECTED_TESTS)
+
+
 def test_junit_complete_run_has_no_problems():
-    assert check_junit(_junit({"chromium": 6, "firefox": 6}), ("chromium", "firefox"), 6) == []
+    assert check_junit(_junit({"chromium": _ALL, "firefox": _ALL}), ("chromium", "firefox"), EXPECTED_TESTS) == []
+
+
+def test_expected_tests_are_exactly_the_suite_tests():
+    """Adding, renaming or removing a boundary test must update EXPECTED_TESTS, or evidence would drift."""
+    source = (Path(run_engines.__file__).parent / "test_browser_boundary.py").read_text()
+    names = [
+        node.name
+        for node in ast.parse(source).body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")
+    ]
+    assert sorted(names) == sorted(EXPECTED_TESTS)
+    assert len(set(EXPECTED_TESTS)) == len(EXPECTED_TESTS)
+
+
+def test_junit_missing_one_distinct_test_is_a_problem_even_with_enough_passes():
+    """Greptile 4764909830: six passing cases are not evidence when the seventh test never ran."""
+    dropped = EXPECTED_TESTS[-1]
+    extra = f'<testcase classname="t" name="{EXPECTED_TESTS[0]}[chromium]"/>'
+    problems = check_junit(_junit({"chromium": _ALL - 1}, extra=extra), ("chromium",), EXPECTED_TESTS)
+    assert any(dropped in p and "chromium" in p for p in problems)
+
+
+def test_evidence_run_drops_an_inherited_pytest_addopts_filter(monkeypatch, tmp_path):
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-k not framed")
+    calls, _ = _capture(monkeypatch, junit=_junit({e: _ALL for e in ENGINES}))
+    assert run_engines.main(["--junitxml", str(tmp_path / "r.xml")]) == 0
+    _, env = calls[0]
+    assert "PYTEST_ADDOPTS" not in env
 
 
 @pytest.mark.parametrize(
@@ -78,16 +113,17 @@ def test_junit_complete_run_has_no_problems():
     ],
 )
 def test_junit_skip_failure_or_error_is_a_problem(extra):
-    assert check_junit(_junit({"chromium": 6, "firefox": 6}, extra=extra), ("chromium", "firefox"), 6)
+    junit = _junit({"chromium": _ALL, "firefox": _ALL}, extra=extra)
+    assert check_junit(junit, ("chromium", "firefox"), EXPECTED_TESTS)
 
 
 def test_junit_too_few_cases_for_one_engine_is_a_problem():
-    problems = check_junit(_junit({"chromium": 6, "firefox": 5}), ("chromium", "firefox"), 6)
+    problems = check_junit(_junit({"chromium": _ALL, "firefox": _ALL - 1}), ("chromium", "firefox"), EXPECTED_TESTS)
     assert any("firefox" in p for p in problems)
 
 
 def test_junit_cases_of_an_unrequested_engine_do_not_count():
-    problems = check_junit(_junit({"chromium": 6, "webkit": 12}), ("chromium", "firefox"), 6)
+    problems = check_junit(_junit({"chromium": _ALL, "webkit": _ALL}), ("chromium", "firefox"), EXPECTED_TESTS)
     assert any("firefox" in p for p in problems)
 
 
@@ -125,7 +161,7 @@ def test_smoke_runs_chromium_only_and_says_so(monkeypatch, capsys):
 
 def test_evidence_run_passes_with_a_complete_junit(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("TRIGGARR_BROWSER_BOUNDARY_ALLOW_SUBSET", "1")
-    calls, _ = _capture(monkeypatch, junit=_junit({e: MIN_TESTS_PER_ENGINE for e in ENGINES}))
+    calls, _ = _capture(monkeypatch, junit=_junit({e: _ALL for e in ENGINES}))
     assert run_engines.main(["--junitxml", str(tmp_path / "r.xml")]) == 0
     args, env = calls[0]
     assert "TRIGGARR_BROWSER_BOUNDARY_ALLOW_SUBSET" not in env
@@ -134,7 +170,7 @@ def test_evidence_run_passes_with_a_complete_junit(monkeypatch, tmp_path, capsys
     assert args[args.index("--screenshot") + 1] == "off"
     assert args[args.index("--video") + 1] == "off"
     assert [args[i + 1] for i, a in enumerate(args) if a == "--browser"] == list(ENGINES)
-    assert "chromium: evidence (6 passed)" in capsys.readouterr().out
+    assert f"chromium: evidence ({_ALL} passed)" in capsys.readouterr().out
 
 
 def test_evidence_run_fails_on_a_plan_problem_even_if_pytest_would_pass(monkeypatch, tmp_path):
@@ -144,7 +180,7 @@ def test_evidence_run_fails_on_a_plan_problem_even_if_pytest_would_pass(monkeypa
 
 
 def test_evidence_run_fails_when_junit_is_incomplete(monkeypatch, tmp_path):
-    _capture(monkeypatch, junit=_junit({"chromium": 6, "firefox": 6, "webkit": 3}))
+    _capture(monkeypatch, junit=_junit({"chromium": _ALL, "firefox": _ALL, "webkit": 3}))
     assert run_engines.main(["--junitxml", str(tmp_path / "r.xml")]) != 0
 
 
