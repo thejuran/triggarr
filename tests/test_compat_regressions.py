@@ -596,3 +596,41 @@ def test_nav_highlight_is_the_same_with_and_without_a_sub_path(tmp_path, prefix,
     assert response.status_code == 200, f"GET {prefix}{path} answered {response.status_code}"
     expected = {"/": "Dashboard", "/history": "History", "/settings": "Settings"}[path]
     assert _active_nav_entries(response.text) == [expected], f"active navigation entry on {path}"
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="REPRODUCED M20: the dashboard, its fragments and the page frame write http:// addresses",
+)
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_m20_dashboard_addresses_stay_on_the_page_origin(tmp_path, prefix, monkeypatch):
+    problems: list[str] = []
+    for state, path, _wanted, response in _dashboard_states(tmp_path, prefix, monkeypatch):
+        assert response.status_code == 200, f"{state}: GET {path} answered {response.status_code}"
+        problems.extend(f"{problem} on the {state}" for problem in address_problems(response.text, prefix))
+    assert not problems, "; ".join(dict.fromkeys(problems))
+
+
+_DASHBOARD_TEMPLATES = (
+    "base.html",
+    "dashboard.html",
+    "partials/activity_rail.html",
+    "partials/app_card.html",
+    "partials/connection_pill.html",
+    "partials/health_summary.html",
+    "partials/log_viewer.html",
+    "partials/migration_banner.html",
+    "partials/stats_row.html",
+)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="REPRODUCED M20: the dashboard templates still build addresses with request.url_for",
+)
+def test_m20_dashboard_templates_no_longer_call_url_for():
+    offenders = []
+    for name in _DASHBOARD_TEMPLATES:
+        lines = (REPO / "triggarr" / "templates" / name).read_text().splitlines()
+        offenders.extend(f"{name}:{number}" for number, line in enumerate(lines, start=1) if "url_for(" in line)
+    assert not offenders, "url_for still called at " + ", ".join(offenders)
