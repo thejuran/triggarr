@@ -12,7 +12,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
-from triggarr.auth import COOKIE_MAX_AGE, sign_session, validate_session, verify_password
+from triggarr.auth import COOKIE_MAX_AGE, sign_session, validate_session, verify_password_async
 from triggarr.models.config import AuthConfig
 from triggarr.web.security import is_secure_request
 
@@ -190,7 +190,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
                         status_code=401,
                         headers={"WWW-Authenticate": 'Basic realm="Triggarr"'},
                     )
-                if secrets.compare_digest(username, auth.username) and verify_password(
+                if secrets.compare_digest(username, auth.username) and await verify_password_async(
                     password, auth.password_hash.get_secret_value()
                 ):
                     response = await call_next(request)

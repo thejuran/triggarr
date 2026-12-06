@@ -1,17 +1,17 @@
 ---
 gsd_state_version: 1.0
-milestone: v2.14
-milestone_name: Reliability
-status: "Awaiting next milestone: v2.14 Reliability closed 2026-12-01; v2.14.0 release PR #70 under review (not merged, not tagged)"
-stopped_at: "v2.14.0 release PR #70 open (branch release-v2.14.0): version bump, CHANGELOG, Dependabot #61, state.json startup-crash fix. Local rounds: last BM 0 critical/0 warning (info only), Codex complete 0 findings; Greptile P2 (archived roadmap links) fixed. Next: per-head reviews, owner acceptance, merge, tag"
-last_updated: "2026-12-01T02:26:08Z"
-last_activity: 2026-12-01 -- release PR #70 opened; Greptile P2 fixed
+milestone: v2.15
+milestone_name: Authentication Safety & Responsiveness
+status: "executing: Phase 93 PR #72 open for review (re-verified 15/15; merge held for Phase 94)"
+stopped_at: "Phase 93 re-verified on 5e02c9de (passed, 15/15), branch pushed, PR #72 opened ready for review; next: CI, checkpoint record and owner acceptance on the PR head (merge held for Phase 94)"
+last_updated: "2026-12-06T22:45:00.000Z"
+last_activity: 2026-12-01 — Phase 93 re-verified on 5e02c9de (passed, 15/15) and PR #72 opened ready for review (merge held for Phase 94)
 progress:
-  total_phases: 6
-  completed_phases: 6
-  total_plans: 26
-  completed_plans: 26
-  percent: 100
+  total_phases: 3
+  completed_phases: 0
+  total_plans: 5
+  completed_plans: 5
+  percent: 0
 ---
 
 # Project State
@@ -21,20 +21,35 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** between milestones. v2.14 Reliability closed 2026-12-01; next agreed milestone is Authentication Safety & Responsiveness (start with `/bm:new-milestone`)
+**Current focus:** v2.15 Authentication Safety & Responsiveness: roadmap created (Phases 93-95); Phase 93 executed, review fixes applied, final review round clean, re-verified, PR #72 open for review (merge held for Phase 94)
 
-> **Releases:** latest release v2.12.1 (2026-11-15, tag on `3cede40`, PR #60): security updates, the Refresh-counts and card-label fixes, lockfile-installed image dependencies. Production runs `main` at `80665224` since 2026-11-30 (PR #67; Phases 87-90 included); the compose service tracks the `:main` tag. The latest tagged release is still v2.12.1. v2.13 closed as a milestone on 2026-11-14; its work shipped to users in v2.12.1, there is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
+> **Releases:** latest release **v2.14.0** (published 2026-12-01, tag on `f94a3aa8`, PR #70): the v2.14 Reliability fixes, Dependabot #61 and the state.json startup-crash fixes. Production runs the `:main` image (owner decision 2026-11-15). Before that: v2.12.1 (2026-11-15, tag on `3cede40`, PR #60). There is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
 **Published-history note (2026-10-21):** before the first push, this unpushed branch's history was rewritten to remove private infrastructure and credential details from planning text and commit messages. Code, tests and config are byte-identical in every commit (checked commit by commit). Planning docs still cite pre-rewrite hashes; map them as follows: `b35470b` (sandbox build, revision label on `triggarr:phase81-b35470b66f`) → `69f5733`; `a2b8c1c` (full deep review) → `1915a7d`; `d14b71e` → `06519aa`; `9a1d423` (frozen deep-review commit) → `3e19e48`; `363060e` → `c2fb07a`; `b498475` → `91b7992`. The review and live evidence apply unchanged, because the code trees are identical.
 
 ## Current Position
 
-Phase: — (v2.14 complete; no phase active)
-Plan: —
-Status: Awaiting next milestone. v2.14 Reliability closed 2026-12-01: Phases 87-92 all merged (PRs #62-#65, #67, #68, #69; #66 was the libzstd1 CVE image fix), 26 plans, 24/24 requirements, milestone audit `tech_debt` with no blockers. Archives: [roadmap](milestones/v2.14-ROADMAP.md), [requirements](milestones/v2.14-REQUIREMENTS.md), [audit](milestones/v2.14-MILESTONE-AUDIT.md). No git tag: v2.14 is not a versioned release; the latest tag is still v2.12.1 and production runs `main`. Local planning commits (`abf62a2e`, `4ebd9d49`, `6b7a2d44`, `f088bc12` and the closeout commits) are held and ride with the next substantive push (no docs-only PRs).
-Last activity: 2026-12-01 -- v2.14 milestone closed and archived
+Phase: 93 (password-hashing-off-event-loop) — EXECUTED, REVIEWED, RE-VERIFIED; PR #72 OPEN FOR REVIEW
+Plan: 5 of 5 executed
+Status: executing: Phase 93 PR #72 open for review (re-verified 15/15; merge held for Phase 94)
+Last activity: 2026-12-01 — Phase 93 re-verified (passed, 15/15) and PR #72 opened ready for review (merge held for Phase 94)
 
-Previous milestone: v2.13 CI & Review Workflow closed 2026-11-14: 6 phases (82-86 incl. 85.1), 65 plans, 31/31 requirements, audit `tech_debt` ([audit](milestones/v2.13-MILESTONE-AUDIT.md)). Its results shipped in v2.12.1.
+### v2.15 milestone shape
+
+Three phases (owner-approved split) derived from this milestone's 15 requirements (HASH, RLIM, BNDRY, COMPAT), continuing phase numbering from v2.14's Phase 92 (starts at 93, not reset to 1). Order follows `.planning/research/SUMMARY.md` (2026-11-30): the offload first, with the login limiter's reservation rules in the same phase because the offload is what opens the race; the boundary review second, reproduce before fix; compatibility last on the final code and a built image. Flat phase layout (`.planning/phases/<N>-<slug>/`); no phase directories created at roadmap time.
+
+| Phase | Goal | Requirements | Depends on |
+|-------|------|--------------|------------|
+| 93 — Password Hashing Off the Event Loop | Checking or hashing a password no longer stalls other requests or scheduled searches; sign-in results unchanged; the login form's limit holds under simultaneous guesses | HASH-01..03, RLIM-01 | — (first phase) |
+| 94 — Auth-Boundary Review, Reproduce Then Fix | Every boundary item has a tested verdict; reproduced defects are fixed; Basic-auth limit, wrong-username counting and cross-site rejection are in place (owner decisions D-01..D-03) | BNDRY-01..05, RLIM-02..03 | Phase 93 (async password check and reservation helper) |
+| 95 — Compatibility Verification | Browser, API-key, Basic and reverse-proxy access proven on the built image; production checked live after merge | COMPAT-01..04 | Phases 93-94 (final code, built image); COMPAT-04 after merge |
+
+**Key v2.15 Phasing Rationale**
+
+- RLIM-01 sits in Phase 93, not with the other rate-limit requirements, because moving the hash off the event loop is what makes simultaneous guesses able to slip past the limit; shipping one without the other would weaken the limit.
+- RLIM-02 and RLIM-03 sit in Phase 94 because they change what clients see (a new Basic-auth limit, wrong usernames counted), while Phase 93 keeps sign-in results unchanged. They reuse the reservation helper built in Phase 93.
+- Phase 94 is planned as a reproduce plan (verdict table, no production edits) followed by a fix plan for reproduced items only. BNDRY-02, RLIM-02 and RLIM-03 are built regardless of verdicts, as owner decisions D-03, D-01 and D-02.
+- Phase 95 is last because it needs the final code and a built image; COMPAT-04 (the live production check) can only run after merge.
 
 ### v2.14 milestone shape (closed 2026-12-01; kept as the record)
 
@@ -119,6 +134,8 @@ v2.13 roadmap created 2026-10-21 from the owner-confirmed review blueprint (`doc
 
 v2.14 roadmap created 2026-11-15 from the owner-confirmed scope in PROJECT.md and the build order recommended in `.planning/research/SUMMARY.md` (2026-11-15). 24 requirements across 6 phases (87-92, continuing from v2.13's Phase 86 — not reset to 1). 100% coverage, no orphans, no double-mapping. LIFE and DELIV each kept in one phase per the roadmapping instruction; RMINST sequenced after CONSIST for the shared instance-removal route; the built-image smoke-test phase (92) depends on all five fix phases. Flat phase layout (`.planning/phases/<N>-<slug>/`) per the v2.7+ convention; no phase directories created yet.
 
+v2.15 roadmap created 2026-11-30 from the owner-confirmed scope and product decisions D-01..D-04 in REQUIREMENTS.md and the research in `.planning/research/SUMMARY.md` (2026-11-30). 15 requirements across 3 phases (93-95, continuing from Phase 92). 100% coverage. Owner-approved split: 93 hashing offload with reservation-based limiter (the offload creates the race), 94 boundary review as reproduce-then-fix, 95 compatibility on the built image plus a live check after merge. Empty 999.4/999.10 backlog dirs removed (folded into this milestone).
+
 ### Cross-cutting thread
 
 For v2.13: Phase 83 is the shared substrate for Phase 86 (the paired review workflow Pilot exercises); Phase 82 is the shared substrate Phase 85 extends (CI baseline → follow-on CI improvements). Phase 84 (PLANCHK) is deliberately cross-cutting to nothing — it is isolated by owner instruction and touches no other v2.13 phase's deliverables.
@@ -127,14 +144,15 @@ For v2.14: Phase 87 is the shared substrate for Phase 90 (both touch the instanc
 
 ### Blockers/Concerns
 
+- 2026-12-01 (owner decision, Phase 93 D-01..D-03): **Phase 93 merge hold.** The Phase 93 PR is reviewed and accepted as normal but is NOT merged to `main` until Phase 94 (Basic-auth failure limit, RLIM-02) has also passed its checks; then merge 93, then 94, then redeploy production. Reason: production follows `:main`, and 93 alone would leave the offloaded Basic path without a failure limit. Accepting 93 does not lift this hold. Wording for the PR description, checkpoint records and this file is in [93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md).
 - 2026-11-13 (resolved the same day): CI on main failed after the PR #54 merge for three date-driven reasons (a new `opentelemetry-api` advisory, review-tooling tests that read the real clock, and two HIGH `zlib1g` findings in the base image). PR #57 fixed all three; main CI passes at `aeead4b`. The temporary Dockerfile step it added is tracked for removal in backlog/MAINTENANCE.md.
 - _[Security-sensitive detail removed before publication; the full record is kept privately.]_
 
 ### Future Milestones
 
-Organized 2026-10-18 following SeedSyncarr's structure; CI & Review Workflow became the active milestone (v2.13) on 2026-10-21. Reliability became the active milestone (v2.14) on 2026-11-15. ROADMAP.md defines the further future milestones; release versions and phase numbers will be assigned during their planning.
+Organized 2026-10-18 following SeedSyncarr's structure; CI & Review Workflow became the active milestone (v2.13) on 2026-10-21. Reliability became the active milestone (v2.14) on 2026-11-15. Authentication Safety & Responsiveness became the active milestone (v2.15) on 2026-11-30. ROADMAP.md defines the further future milestones; release versions and phase numbers will be assigned during their planning.
 
-1. **Authentication Safety & Responsiveness:** bcrypt offloading (999.4), evidence-backed auth-boundary review (999.10), and compatibility checks for changed paths.
+1. **UI Redesign:** clearer status and actions on every screen and a phone layout, per the mockups in `docs/design/ui-redesign`.
 
 Routine maintenance and the after-v2.12 owner-confirmed review-workflow proposal are in [maintenance](backlog/MAINTENANCE.md). [Earlier backlog and closed decisions](backlog/archive/2026-10-18/README.md) are archived rather than carried forward as pending tasks.
 
@@ -180,13 +198,13 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 
 ## Session Continuity
 
-Last session: 2026-11-30T04:44:51.302Z
-Stopped at: v2.14 milestone closed and archived 2026-12-01; awaiting the release decision and the next milestone
-Resume file: none
+Last session: 2026-12-06T22:45:00Z
+Stopped at: Phase 93 PR #72 open for review; next: CI, checkpoint record and owner acceptance on the PR head (merge held for Phase 94)
+Resume file: .planning/phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md
 
 ## Operator Next Steps
 
-- v2.14.0 release (owner approved 2026-11-30, incl. Dependabot #61): PR #70 open on `release-v2.14.0`; review record in `.planning/phases/92-built-image-recovery-demonstration/92-RELEASE-v2.14.0-REVIEW-EVIDENCE.md` and per-head PR comments. Next: owner acceptance of the current head, merge on the owner's instruction, then tag `v2.14.0` on the main merge commit after main CI passes; close Dependabot #61 if it does not close itself
-- Start the next milestone with `/bm:new-milestone` (Authentication Safety & Responsiveness: 999.4 bcrypt offload, 999.10 auth-boundary review)
+- v2.15 Phase 93: executed, reviewed and re-verified; PR #72 open for review. Next: CI, the checkpoint record and owner acceptance on the PR head. Phase 94 follow-up SA-01 is recorded in `.planning/backlog/MAINTENANCE.md`. MERGE HOLD: do not merge the Phase 93 PR on its own; acceptance does not lift the hold. Build Phase 94 on the Phase 93 branch, merge 93 then 94 once both have passed their checks, redeploy only after both are merged. See [93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md)
+- v2.14.0 released 2026-12-01 (PR #70 merged as `f94a3aa8`, tag `v2.14.0`). Post-release closeout (STATE release record, held 92 review evidence, backlog IN-05) rides with the Phase 93 PR
 - Push the held planning commits on `phase-92-built-image-recovery-demonstration` (and the held `planning/post-v2.12.1` branch) with the next substantive PR, not on their own. Production compose tracks `:main`; whether the NAS has been recreated on the `98bed220` image has not been checked
 - `.planning/` is excluded locally (`.git/info/exclude`): tracked planning files are carried by Git, new ones need `git add -f`

@@ -24,6 +24,7 @@ Triggarr is a single-process automation daemon that cycles through Radarr, Sonar
 - ✅ v2.12 Search Correctness & Trustworthy Feedback -- Phases 77-81 (shipped 2026-10-21) -- [archive](milestones/v2.12-ROADMAP.md)
 - ✅ v2.13 CI & Review Workflow -- Phases 82-86 (shipped 2026-11-14) -- [archive](milestones/v2.13-ROADMAP.md)
 - ✅ v2.14 Reliability -- Phases 87-92 (shipped 2026-12-01) -- [archive](milestones/v2.14-ROADMAP.md)
+- 🔨 v2.15 Authentication Safety & Responsiveness -- Phases 93-95 (in progress)
 
 ## Phases
 
@@ -248,6 +249,86 @@ Full phase details: [milestones/v2.14-ROADMAP.md](milestones/v2.14-ROADMAP.md) �
 
 </details>
 
+### 🔨 v2.15 Authentication Safety & Responsiveness (Phases 93-95, in progress)
+
+- [ ] **Phase 93: Password Hashing Off the Event Loop** - Checking a password no longer stalls other requests or scheduled searches, and the login limit holds under simultaneous guesses
+- [ ] **Phase 94: Auth-Boundary Review, Reproduce Then Fix** - Each boundary item gets an evidence-backed verdict; reproduced defects and the three owner-decided protections are fixed with regression tests
+- [ ] **Phase 95: Compatibility Verification** - Browser, API-key, Basic and reverse-proxy access proven on the built image, then production checked live after merge
+
+### Phase 93: Password Hashing Off the Event Loop
+
+**Goal**: Checking or hashing a password no longer stalls other web requests or scheduled searches, sign-in results stay exactly as they are today, and the login form's failed-attempt limit still holds when many guesses arrive at once.
+**Depends on**: Nothing (first phase of this milestone)
+**Requirements**: HASH-01, HASH-02, HASH-03, RLIM-01
+**Success Criteria** (what must be TRUE):
+
+  1. While a password is being checked or hashed on any path (login, first-run setup, password change, password reset, Basic-auth request), a concurrent `/health` request completes and scheduled searches keep running; the responsiveness test fails on the pre-change code and passes after.
+  2. Sign-in results are unchanged: a password hash created before this milestone still verifies, new hashes keep the same format and cost, passwords longer than 72 bytes behave exactly as today on every path, wrong passwords are still rejected on every path, password change and reset keep their protection against two concurrent changes, and the existing auth test suite passes unmodified.
+  3. Never more than 2 password checks run at once (fewer on a single-core host); extra requests wait their turn instead of being rejected; a cancelled or disconnected request keeps its slot until its hash has actually finished and then always releases it, so full capacity is back after a burst with disconnects.
+  4. 25-30 simultaneous wrong passwords from one client address lead to at most 10 password checks; the rest are refused immediately with the existing "too many attempts" response without running a check, and a request that disconnects before its result is known still counts as a failure.
+  5. A successful login releases only its own reservation and never erases other requests' failures: 9 failures, then a success, then a failure is not refused, and the existing rate-limit unit tests pass.
+
+**Plans**: 5 plans
+
+Plans:
+
+**Wave 1**
+
+- [x] 93-01-PLAN.md — async password hashing wrappers: 2-slot cap, queueing, slot kept until the hash finishes on cancellation
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [x] 93-02-PLAN.md — attempt limiter with atomic reserve and own-entry release; login limiter helpers delegate to it
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [x] 93-03-PLAN.md — request-level tests committed alone and recorded failing on the pre-change handlers
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [x] 93-04-PLAN.md — login reserves before an off-loop check; setup, change, reset and Basic auth await the wrappers
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [x] 93-05-PLAN.md — acceptance evidence on the final code and the merge-hold record
+
+Notes: the reservation helper is built reusable here so Phase 94 can apply it to Basic auth; Basic-auth limiting itself is Phase 94 (RLIM-02). Lock scope for password change and reset is unchanged. Merge held: this phase's PR is not merged to `main` on its own; it merges immediately before Phase 94's PR, once both have passed their checks, and production is redeployed only after both are merged (93-CONTEXT D-01..D-03).
+
+### Phase 94: Auth-Boundary Review, Reproduce Then Fix
+
+**Goal**: Every auth-boundary review item has a written verdict backed by tests, reproduced defects are fixed with regression tests, and the three owner-decided protections (a Basic-auth failed-attempt limit, wrong usernames counted like wrong passwords, cross-site browser requests rejected) are in place without breaking API-key, Basic or correctly proxied browser access.
+**Depends on**: Phase 93 (reuses the async password check and the reservation helper); built on the Phase 93 branch, whose PR stays unmerged until this phase has also passed its checks (merge held, 93-CONTEXT D-01..D-03)
+**Requirements**: BNDRY-01, BNDRY-02, BNDRY-03, BNDRY-04, BNDRY-05, RLIM-02, RLIM-03
+**Success Criteria** (what must be TRUE):
+
+  1. A verdict table in the phase directory gives each review item (no Origin/Referer, exempt-path matching, sub-path deployment, the rate-limit client address with and without a trusted proxy, cookie flags, CSP) a verdict of reproduced, ruled out or needs deployment evidence, with its test or evidence. The verdicts are written before any production change for these items, real-server items are checked against a real uvicorn server, every reproduced defect has a regression test that fails on the unfixed code, and every "needs deployment evidence" row names the Phase 95 check that settles it.
+  2. Basic-auth requests allow at most 10 failed attempts per 5 minutes per client address on a counter separate from the login form's: an ordinary wrong credential still gets 401 with `WWW-Authenticate: Basic realm="Triggarr"`, a limited client gets 429 with `Retry-After` and is unlocked when the window passes even if it kept retrying, and neither path's flood can use up the other's allowance. A wrong username uses up the same allowance as a wrong password on both paths, and the security documentation states the accepted username-timing difference.
+  3. A state-changing request carrying `Sec-Fetch-Site: cross-site` is rejected with 403 in Forms, Basic, External and Disabled modes, including when Origin and Referer are both absent; requests carrying none of these headers (API-key scripts, Basic clients, curl) and same-origin or same-site browser requests, including htmx, keep working; the documentation states that a header-less request is a known limitation, not proof of safety.
+  4. Legitimate browser access through a correctly configured reverse proxy is not wrongly rejected: a same-origin request with an explicit default port, a mixed-case host or a trusted proxy is accepted, while a foreign origin, including look-alike hosts, is rejected. The documentation explains how to trust a proxy running in another Docker container and warns against trusting every address; if the shared rate-limit bucket behind an untrusted proxy reproduces, a single rate-limited warning names the untrusted peer and nothing else.
+  5. Paths that skip sign-in match exactly: the probe matrix (`/loginx`, `/login/`, `/healthz`, `/static/../settings`, encoded and doubled slashes, `/resetx`) behaves as specified, and a test pins the full list of routes reachable without signing in. If the sub-path defect reproduces, then under a sub-path sign-in, setup, reset, health and static files stay reachable without signing in, protected pages stay protected, and the post-login return address stays inside the app.
+
+**Plans**: TBD
+
+Plan shape: a reproduce plan first (characterization tests and the verdict table, no production edits), then a fix plan covering reproduced items only. Built regardless of the verdicts, because they are owner decisions: the `Sec-Fetch-Site` rule (D-03, BNDRY-02), the Basic-auth limit (D-01, RLIM-02) and wrong-username counting with documented timing (D-02, RLIM-03). Items that do not reproduce are recorded as ruled out with their evidence. If the review finds an active credential exposure or exploitable bypass, its fix is pulled forward into its own early plan.
+
+Follow-up from the Phase 93 review (owner decision 2026-12-01, item SA-01): abort a login request whose client has disconnected while it is still queued for a hash slot, still counting it as a failed attempt. Details in `.planning/backlog/MAINTENANCE.md`. This is a follow-up note and does not change the committed scope above.
+
+### Phase 95: Compatibility Verification
+
+**Goal**: Every supported way of reaching and signing in to Triggarr still works on the built image after this milestone's changes, and the owner's production deployment is checked live after merge as one real-world sample.
+**Depends on**: Phases 93 and 94 (needs the final code and a built image); COMPAT-04 runs after merge
+**Requirements**: COMPAT-01, COMPAT-02, COMPAT-03, COMPAT-04
+**Success Criteria** (what must be TRUE):
+
+  1. On the built image, browser first-run setup, login, logout, password change and password reset work: the existing browser end-to-end suite passes, and so does a run that starts from a settings file whose password hash predates v2.15.
+  2. Against the built image, API-key requests with no Origin/Referer succeed, Basic requests get 200 with valid credentials and 401 plus `WWW-Authenticate` with invalid ones, and a scheduled search cycle completes on time while a burst of sign-in attempts is in progress.
+  3. Automated tests against a real running server cover direct access over plain HTTP, nginx with and without Host rewriting, Traefik, Caddy, SWAG-style nginx and a sub-path deployment. For each, browser-style login, a state-changing request, the Secure cookie flag over HTTPS and the client address seen by the rate limiter behave as documented, and any setup that needs a specific proxy setting has it written in the docs.
+  4. After merge, how production is reached is re-confirmed (D-04) and a recorded live walkthrough of the owner's deployment shows login and logout, the cookie's flags over plain HTTP on the LAN, a state-changing request from the browser and continuing scheduled cycles; any defect found is fixed or recorded with an owner decision.
+
+**Plans**: TBD
+
+Notes: any Phase 94 verdict row marked "needs deployment evidence" is settled by a named check in this phase. COMPAT-03 is the release guarantee for all users and does not depend on how the owner's deployment is reached; COMPAT-04 is an extra sample, follows the repository's live-check rules, and can only run after the phase's PR is merged, so the phase is not finished until that walkthrough is recorded.
+
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
@@ -274,20 +355,11 @@ Full phase details: [milestones/v2.14-ROADMAP.md](milestones/v2.14-ROADMAP.md) �
 | 90. Removed-Instance Pending-Search Lifecycle | 8/8 | Complete (merged PR #65; UAT fix F2 merged PR #67) | 2026-11-30 |
 | 91. Search-Command Delivery Confidence | 7/7 | Complete (merged PR #68) | 2026-12-01 |
 | 92. Built-Image Recovery Demonstration | 4/4 | Complete (merged PR #69; image-smoke F/G green on main) | 2026-12-01 |
+| 93. Password Hashing Off the Event Loop | 5/5 | Executed; PR #72 open for review (merge held for Phase 94) | - |
+| 94. Auth-Boundary Review, Reproduce Then Fix | 0/TBD | Not started | - |
+| 95. Compatibility Verification | 0/TBD | Not started | - |
 
-## Next milestone: Authentication Safety & Responsiveness
-
-**Goal:** Keep authentication responsive and close demonstrated boundary defects without redesigning the authentication system.
-
-- [ ] **Password hashing (999.4):** move synchronous bcrypt work off the shared event loop across async login/setup/password/reset and Basic-auth paths, preserving authentication and rate limiting. Verify other requests and scheduled work can progress during hashing.
-- [ ] **Auth-boundary review (999.10, narrowed):** validate missing-Origin/Referer mutation handling, auth-exempt path matching, trusted-proxy/rate-limit behavior, and cookie/CSP behavior in supported deployments. Reproduce issues and establish prerequisites before choosing fixes; older proposals are not requirements.
-- [ ] **Compatibility verification:** verify browser login/setup/reset/logout and existing API-key/Basic clients, plus supported reverse-proxy deployments, for the boundaries changed. No new auth modes or speculative security settings; HX-Request alone is not proof of CSRF protection.
-
-**Done when:** demonstrated defects have focused regression tests, authentication remains compatible, bcrypt work no longer stalls unrelated async work, and relevant deployed browser checks pass. If review finds an active credential exposure or exploitable bypass, fix it promptly rather than waiting for this milestone.
-
-**Sequence:** follows Reliability; release version and phase numbers assigned during planning.
-
-## Following milestone: UI Redesign
+## Next milestone: UI Redesign
 
 **Goal:** Make every screen answer "is it working, and what's next?" at a glance. Do this by removing repeated and unexplained labels, making status and actions clearer, and making the app usable at phone width. Keep the current dark look, the htmx + Tailwind v4 stack and all existing behavior.
 
@@ -305,7 +377,7 @@ Full phase details: [milestones/v2.14-ROADMAP.md](milestones/v2.14-ROADMAP.md) �
 
 **Done when:** every item above is complete with its own check. The full suite and ruff pass. A browser walkthrough at 1280 px and 390 px is recorded against the design canvas, and any intentional differences from the mockups are written down. Behavior, config format and API responses are unchanged, except for the timestamp fix if item 5 confirms it.
 
-**Sequence:** follows Authentication Safety & Responsiveness unless the owner reorders it. Release version and phase numbers are assigned during milestone planning. This entry starts no implementation and doesn't change v2.12 scope.
+**Sequence:** follows v2.15 Authentication Safety & Responsiveness unless the owner reorders it. Release version and phase numbers are assigned during milestone planning. This entry starts no implementation and doesn't change v2.12 scope.
 
 ## Backlog
 

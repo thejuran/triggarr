@@ -10,9 +10,9 @@ Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-
 
 ## Current State
 
-v2.14 Reliability closed 2026-12-01 (Phases 87-92, PRs #62-#69 merged to `main`). It has **not been released**: the latest tagged release is still v2.12.1 (2026-11-15, tag on `3cede40`), and production runs the `:main` image (owner decision 2026-11-15), so it already carries the merged v2.14 fixes. Cutting a release (planned as v2.14.0) is a separate owner decision. 4087 Python tests collected, ruff clean. 93 phases, 304 plans completed across 20 milestones.
+v2.14 Reliability closed 2026-12-01 (Phases 87-92, PRs #62-#69) and was released as **v2.14.0** (PR #70, tag on `f94a3aa8`, published 2026-12-01). Production runs the `:main` image (owner decision 2026-11-15). Milestone v2.15 Authentication Safety & Responsiveness started 2026-11-30 (defining requirements). 4087 Python tests collected, ruff clean. 93 phases, 304 plans completed across 20 milestones.
 
-**Latest milestone delivered (v2.14, merged, not yet released):**
+**Latest milestone delivered (v2.14, released as v2.14.0):**
 - Settings and state-file safety: a failed settings write while removing an instance leaves the instance and its schedule working, with a plain error; a non-object state file resets to defaults and is set aside instead of crashing startup.
 - Bounded pre-upgrade backups (original plus the 3 most recent retries) and a regression test that startup survives `FASTAPI_OTEL_AUTO_CONFIGURE`; telemetry export documented as unsupported.
 - Startup and shutdown cleanup: a partial startup closes what it opened and stops the scheduler; one failed connection close no longer blocks the rest.
@@ -71,21 +71,27 @@ v2.14 Reliability closed 2026-12-01 (Phases 87-92, PRs #62-#69 merged to `main`)
 - Security hardening: login rate limiter, CSP headers, SSRF IPv6 hardening, log sanitization
 - 109 auth-specific tests covering all middleware paths, session lifecycle, and edge cases
 
-## Next Milestone Goals
+## Current Milestone: v2.15 Authentication Safety & Responsiveness
 
-No milestone is active. The next step is `/bm:new-milestone`.
+**Goal:** Keep authentication responsive and close demonstrated auth-boundary defects without redesigning the authentication system.
+
+**Target features:**
+- **Password hashing off the event loop (999.4):** login, setup, password change, reset and Basic-auth requests no longer stall other requests or scheduled searches while bcrypt runs; authentication results and rate limiting are unchanged.
+- **Evidence-backed auth-boundary review (999.10, narrowed):** reproduce, or rule out, defects in missing-Origin/Referer mutation handling, auth-exempt path matching, trusted-proxy/rate-limit behavior, and cookie/CSP behavior in supported deployments; fix only what reproduces, each with a focused regression test.
+- **Compatibility verification:** browser login/setup/reset/logout, existing API-key and Basic clients, and supported reverse-proxy deployments keep working for every boundary changed.
+
+**Key context:** started 2026-11-30 (owner confirmed the ROADMAP scope and the v2.15 label; research first). Phase numbering continues from Phase 92. Out of scope: new auth modes, cookie-based CSRF tokens, speculative security settings; HX-Request alone is not proof of CSRF protection. If review finds an active credential exposure or exploitable bypass, fix it promptly rather than waiting for its phase.
 
 ### Agreed upcoming milestones
 
 Agreed in ROADMAP.md; versions and phase numbers are assigned at planning.
 
-- **Authentication Safety & Responsiveness:** bcrypt off the event loop (999.4), evidence-backed auth-boundary review (999.10).
 - **UI Redesign:** clearer status and actions on every screen and a phone layout, per the mockups in `docs/design/ui-redesign`.
 
 v2.12.1 (2026-11-15) closed the pre-release items: the CHANGELOG states that wheel/sdist are no longer release assets and covers the security fixes, and Dependabot #58 was rolled in. Production was redeployed to v2.12.1 and walked through on 2026-11-15 with no defects.
 
 <details>
-<summary>Shipped milestone: v2.14 Reliability (closed 2026-12-01, not yet released)</summary>
+<summary>Shipped milestone: v2.14 Reliability (closed 2026-12-01, released as v2.14.0)</summary>
 
 **Goal:** Keep scheduled searching and saved state correct through failed writes, ambiguous network responses, partial startup and shutdown.
 
@@ -313,7 +319,9 @@ v2.12.1 (2026-11-15) closed the pre-release items: the CHANGELOG states that whe
 
 ### Active
 
-None. Requirements for the next milestone are defined by `/bm:new-milestone`.
+- [ ] Password hashing and checking no longer block the shared event loop (v2.15)
+- [ ] Demonstrated auth-boundary defects are fixed with regression tests; undemonstrated ones are recorded as ruled out (v2.15)
+- [ ] Browser, API-key, Basic and reverse-proxy clients stay compatible (v2.15)
 
 ### Out of Scope
 
@@ -338,7 +346,7 @@ None. Requirements for the next milestone are defined by `/bm:new-milestone`.
 
 ## Context
 
-Closed v2.14 (Reliability) on 2026-12-01, merged to `main` and running in production via `:main` but not released; it added no runtime dependency and no schema version, and its new search-history outcomes ("Instance removed", "unconfirmed") reuse the existing tables. Debt carried in .planning/backlog/MAINTENANCE.md: save-settings close loop cancellation safety, removing retry backups after a successful upgrade, re-validating queued Refresh counts after a removal, stale db.py docstrings. Closed v2.13 (CI & Review Workflow) on 2026-11-14; latest release is v2.12.1 (2026-11-15), the first release built from the lockfile and the first tag-triggered publication through the reworked pipeline. At v2.13 close: 3282 Python tests and 613 review/CI script tests. v2.13 added no runtime dependency (dev-only: pytest-cov, Playwright); the image now installs from `uv.lock` with hash checks. Known debt: a temporary `zlib1g` upgrade step in the Dockerfile to remove once the base image carries the fix. The lockfile's runtime libraries were set to the versions the unpinned v2.12.0 image had shipped, so v2.12.1 moved nothing backwards. v2.12 added one runtime dependency, `tomlkit` (comment-preserving stable-ID backfill), and database schema v10 (forward-only; see docs/operations/upgrade-sonarr-attribution-v10.md). Earlier: v2.8 shipped 2026-06-01 with 961 tests.
+Closed v2.14 (Reliability) on 2026-12-01 and released it as v2.14.0 the same day; it added no runtime dependency and no schema version, and its new search-history outcomes ("Instance removed", "unconfirmed") reuse the existing tables. Debt carried in .planning/backlog/MAINTENANCE.md: save-settings close loop cancellation safety, removing retry backups after a successful upgrade, re-validating queued Refresh counts after a removal, stale db.py docstrings. Closed v2.13 (CI & Review Workflow) on 2026-11-14; latest release is v2.12.1 (2026-11-15), the first release built from the lockfile and the first tag-triggered publication through the reworked pipeline. At v2.13 close: 3282 Python tests and 613 review/CI script tests. v2.13 added no runtime dependency (dev-only: pytest-cov, Playwright); the image now installs from `uv.lock` with hash checks. Known debt: a temporary `zlib1g` upgrade step in the Dockerfile to remove once the base image carries the fix. The lockfile's runtime libraries were set to the versions the unpinned v2.12.0 image had shipped, so v2.12.1 moved nothing backwards. v2.12 added one runtime dependency, `tomlkit` (comment-preserving stable-ID backfill), and database schema v10 (forward-only; see docs/operations/upgrade-sonarr-attribution-v10.md). Earlier: v2.8 shipped 2026-06-01 with 961 tests.
 Tech stack: Python 3.13, FastAPI, httpx, Pydantic, pydantic-settings, APScheduler, aiosqlite, Jinja2, htmx, Tailwind CSS v4, loguru, ruff, bcrypt, itsdangerous, Phosphor Icons (vendored regular weight).
 Docker: multi-stage build with pytailwindcss builder, python:3.13-slim production, PUID/PGID entrypoint.
 CI/CD: GitHub Actions (pytest, ruff, Docker build validation) with uv caching + GHCR release workflow with BuildKit cache. `:main`/`:dev` tags on main push, `:latest` + version tag on release.
@@ -445,4 +453,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-01 after closing milestone v2.14 Reliability*
+*Last updated: 2026-11-30 after starting milestone v2.15 Authentication Safety & Responsiveness*
