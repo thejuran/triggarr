@@ -112,15 +112,14 @@ def test_nginx_untrusted_cookie_is_not_secure(
     flows.check_row_secure_cookie(nginx_untrusted, credentials, sensitive_registry, expect_secure=False)
 
 
-def test_nginx_untrusted_login_form_posts_to_plain_http(nginx_untrusted: RowEnv) -> None:
-    """Pins the cause of M20: the form's action is built from the scheme Triggarr detected, which is http."""
+def test_nginx_untrusted_login_form_posts_to_the_page_origin(nginx_untrusted: RowEnv) -> None:
+    """With an unlisted proxy Triggarr still believes the connection is plain http, and the form stays on the
+    page's own origin regardless: its action is a path, with no scheme and no host."""
     with flows.http_client() as client:
         response = client.get(f"{nginx_untrusted.base_url}/login")
     match = re.search(r'<form[^>]*\saction="([^"]*)"', response.text)
     assert match, "the sign-in page has no form action"
-    action = urlsplit(match.group(1))
-    assert action.scheme == "http", match.group(1)
-    assert action.netloc == urlsplit(nginx_untrusted.base_url).netloc, match.group(1)
+    assert match.group(1) == "/login", match.group(1)
 
 
 def test_nginx_untrusted_slash_redirect_observation(nginx_untrusted: RowEnv) -> None:
@@ -161,20 +160,21 @@ def test_nginx_host_rewrite_login_page_loads(nginx_host_rewrite: RowEnv) -> None
 def test_nginx_host_rewrite_browser_sign_in_default_behavior(
     page: Page, nginx_host_rewrite: RowEnv, credentials: Credentials
 ) -> None:
-    """nginx's default sends the upstream name as Host. The sign-in page loads, but its form points at that name
-    (https://triggarr:8484/login), which a browser outside the Docker network cannot reach: submitting fails in
-    the browser, the person stays signed out and the application never sees the request."""
+    """nginx's default sends the upstream name as Host. The sign-in page loads and its form stays on the page's
+    own origin (/login), but the browser's Origin is the public address while the application sees the upstream
+    name as Host: the form's POST is refused with 403, the person stays signed out, and the application logs one
+    cross-site refusal."""
     env = nginx_host_rewrite
     before = flows.app_log_count(env.app.name, _BLOCKED_BY_ORIGIN)
     page.goto(f"{env.base_url}/login")
-    assert page.get_attribute("form", "action") == f"https://{proxies.UPSTREAM_ALIAS}:8484/login"
+    assert page.get_attribute("form", "action") == "/login"
     page.fill("#username", credentials.username)
     page.fill("#password", credentials.password)
-    with page.expect_event("requestfailed", lambda r: r.method == "POST") as info:
+    with page.expect_response(lambda r: r.request.method == "POST") as info:
         page.click("button[type=submit]")
-    assert urlsplit(info.value.url).netloc == f"{proxies.UPSTREAM_ALIAS}:8484"
+    assert info.value.status == 403, info.value.status
     assert not _browser_cookies(page)
-    assert flows.app_log_count(env.app.name, _BLOCKED_BY_ORIGIN) == before
+    assert flows.app_log_count(env.app.name, _BLOCKED_BY_ORIGIN) == before + 1
 
 
 def test_nginx_host_rewrite_forged_forwarded_host_does_not_change_the_outcome(
@@ -275,19 +275,18 @@ def test_swag_style_standard_port_cross_site_post_is_refused(swag_style: RowEnv,
 def test_swag_style_default_file_on_a_nonstandard_port_browser_sign_in_behavior(
     page: Page, swag_style: RowEnv, credentials: Credentials
 ) -> None:
-    """Negative case: ``Host $host`` drops the port, so on a port other than 443 Triggarr builds its form target
-    without it (https://127.0.0.1/login, the standard port, where nothing listens) and the browser's own Origin
-    carries the port. The browser cannot sign in: the form's POST fails in the browser, the person stays signed
-    out, and a direct POST with the browser's Origin is refused with 403."""
+    """Negative case: ``Host $host`` drops the port, so on a port other than 443 the browser's own Origin carries
+    the port while the application sees a Host without it. The form stays on the page's own origin (/login), but
+    its POST is refused with 403 and the person stays signed out; a direct POST with the browser's Origin is
+    refused with 403 too."""
     env = swag_style
     page.goto(f"{env.base_url}/login")
-    host = urlsplit(env.base_url).hostname
-    assert page.get_attribute("form", "action") == f"https://{host}/login"
+    assert page.get_attribute("form", "action") == "/login"
     page.fill("#username", credentials.username)
     page.fill("#password", credentials.password)
-    with page.expect_event("requestfailed", lambda r: r.method == "POST") as info:
+    with page.expect_response(lambda r: r.request.method == "POST") as info:
         page.click("button[type=submit]")
-    assert urlsplit(info.value.url).netloc == host
+    assert info.value.status == 403, info.value.status
     assert not _browser_cookies(page)
     with flows.http_client() as client:
         refused = flows.sign_in_response(client, env.base_url, credentials)

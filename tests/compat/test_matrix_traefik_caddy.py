@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
-from urllib.parse import urlsplit
 
 import pytest
 from playwright.sync_api import Page
@@ -110,15 +109,14 @@ def test_untrusted_cookie_is_not_secure(
     flows.check_row_secure_cookie(untrusted_env, credentials, sensitive_registry, expect_secure=False)
 
 
-def test_untrusted_login_form_posts_to_plain_http(untrusted_env: RowEnv) -> None:
-    """Pins the cause of M20: the form's action is built from the scheme Triggarr detected, which is http."""
+def test_untrusted_login_form_posts_to_the_page_origin(untrusted_env: RowEnv) -> None:
+    """With an unlisted proxy Triggarr still believes the connection is plain http, and the form stays on the
+    page's own origin regardless: its action is a path, with no scheme and no host."""
     with flows.http_client() as client:
         response = client.get(f"{untrusted_env.base_url}/login")
     match = re.search(r'<form[^>]*\saction="([^"]*)"', response.text)
     assert match, "the sign-in page has no form action"
-    action = urlsplit(match.group(1))
-    assert action.scheme == "http", match.group(1)
-    assert action.netloc == urlsplit(untrusted_env.base_url).netloc, match.group(1)
+    assert match.group(1) == "/login", match.group(1)
 
 
 def test_untrusted_clients_share_one_allowance(untrusted_env: RowEnv, net_client) -> None:
