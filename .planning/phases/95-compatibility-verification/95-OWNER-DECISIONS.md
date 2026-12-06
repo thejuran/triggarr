@@ -12,4 +12,8 @@ With nginx's default Host handling the sign-in page loads but its form points at
 
 M_ESCALATIONS: none
 
-No reproduced item is both minor and in need of a large change, so nothing is the owner's to decide here. The one reproduced item, M20 (a browser cannot sign in behind an HTTPS proxy that is not listed in TRUSTED_PROXY_IPS), is recorded as a documented setting: listing the proxy fixes it, the shipped example files and the README already tell the operator to do so, and the unlisted default is not unsafe (nothing is exposed).
+No reproduced item is both minor and in need of a large change, so no item is of class `owner` and no `M_DECISION:` line is needed.
+
+## M20 classification (owner product decision, 2026-12-06)
+
+Plan 95-08 first recorded M20 (a browser cannot sign in behind an HTTPS proxy that is not listed in TRUSTED_PROXY_IPS) as a documented setting. Because that was a judgment about which setups are supported, it was put to the owner, who chose "Fix it": an HTTPS proxy that is not listed is a supported, degraded setup (one shared sign-in limit, session cookie not marked Secure, as the README describes), and browser sign-in must work in it. M20 therefore blocks sign-in in a supported setup and is classed `fix-here` (D-02, mandatory in this phase). The docs still tell operators to list their proxy, for the Secure cookie and per-user limits.
