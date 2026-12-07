@@ -710,7 +710,7 @@ def test_browser_e2e_install_step_was_not_widened() -> None:
     ]
 
 
-COMPAT_MATRIX_MIN_TESTS = 81
+COMPAT_MATRIX_MIN_TESTS = 84
 
 
 def _compat_matrix_job() -> dict:
