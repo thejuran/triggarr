@@ -25,13 +25,16 @@ from fastapi.testclient import TestClient
 from httpx import ASGITransport
 from loguru import logger
 from pydantic import SecretStr
+from starlette.requests import Request
 
 from tests.conftest import make_settings
+from tests.test_auth_routes import _configured_auth
 from triggarr.config import _atomic_toml_write, _settings_to_dict
 from triggarr.db import _retire_connection, init_db, insert_search_entry, is_connection_retired
 from triggarr.log_buffer import LogEntry, log_buffer
 from triggarr.logging import create_buffer_sink, create_redacting_sink
 from triggarr.models.config import APP_TYPES, GeneralConfig, InstanceConfig, Settings
+from triggarr.web import credential_basis
 from triggarr.web.routes import STATIC_DIR, router
 
 
@@ -46,6 +49,29 @@ def _with_list_token(client, data: dict) -> dict:
 
     app = client.app if hasattr(client, "app") else client._transport.app
     return {**data, INSTANCE_LIST_FIELD: _instance_list_token(app.state.settings)}
+
+
+class _SignedInSession:
+    """Stands in for AuthMiddleware: every request is a signed-in browser session under the live auth config.
+
+    Routes that change settings or credentials re-check, under search_lock, the credential that admitted the
+    request (triggarr/web/credential_basis.py) and refuse a request with none recorded. Pure ASGI, so a
+    route's cancellation reaches the test unchanged (BaseHTTPMiddleware would turn it into "No response").
+    """
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http":
+            request = Request(scope)
+            credential_basis.record(request, "session", request.app.state.settings.auth)
+        await self.app(scope, receive, send)
+
+
+def _sign_in(app: FastAPI) -> None:
+    app.state.settings.auth = _configured_auth()
+    app.add_middleware(_SignedInSession)
 
 
 @pytest.fixture
@@ -144,6 +170,7 @@ async def test_app(tmp_path):
         # RES-03: tag cache (read by search_now resolver, popped by
         # save_settings / remove_instance invalidation).
         app.state.tag_cache = {}
+        _sign_in(app)
 
         yield app
 
@@ -1159,6 +1186,7 @@ async def multi_instance_app(tmp_path):
         # save_settings / remove_instance invalidation).
         app.state.tag_cache = {}
 
+        _sign_in(app)
         yield app
 
 
@@ -2425,6 +2453,7 @@ async def test_remove_instance_cancelled_through_middleware_stack_still_closes_c
     runs must still finish closing the removed instance's client before the
     cancellation propagates, so its connection is not leaked.
     """
+
     from starlette.middleware.base import BaseHTTPMiddleware
 
     class Passthrough(BaseHTTPMiddleware):
@@ -3303,6 +3332,7 @@ def test_save_settings_preserves_non_edited_instances(test_app, tmp_path):
     # Configure 2 radarr instances: Default (first) and 4K
     test_app.state.settings = Settings(
         general=GeneralConfig(skip_unreleased=True, tracking_delay_seconds=90),
+        auth=_configured_auth(),
         radarr={
             "Default": InstanceConfig(
                 url="http://radarr:7878", api_key="default-key", enabled=True,
@@ -3385,6 +3415,7 @@ def test_save_settings_preserves_tag_fields(test_app, tmp_path):
     """POST /settings preserves missing_tag and cutoff_tag on non-edited instances (BUG-05)."""
     test_app.state.settings = Settings(
         general=GeneralConfig(skip_unreleased=True, tracking_delay_seconds=90),
+        auth=_configured_auth(),
         radarr={
             "Default": InstanceConfig(
                 url="http://radarr:7878", api_key="default-key", enabled=True,
@@ -3454,6 +3485,7 @@ def test_save_settings_preserves_id_with_instance_fields(test_app, tmp_path):
     sonarr_id = "b" * 32
     test_app.state.settings = Settings(
         general=GeneralConfig(skip_unreleased=True, tracking_delay_seconds=90),
+        auth=_configured_auth(),
         radarr={
             "Default": InstanceConfig(
                 url="http://radarr:7878", api_key="default-key", enabled=True, id=radarr_id,
@@ -3511,6 +3543,7 @@ def test_save_settings_preserves_id_without_instance_fields(test_app, tmp_path):
     sonarr_id = "b" * 32
     test_app.state.settings = Settings(
         general=GeneralConfig(skip_unreleased=True, tracking_delay_seconds=90),
+        auth=_configured_auth(),
         radarr={
             "Default": InstanceConfig(
                 url="http://radarr:7878", api_key="default-key", enabled=True, id=radarr_id,
@@ -3553,6 +3586,7 @@ def test_save_settings_refuses_form_naming_unknown_instance(test_app, tmp_path):
     sonarr_id = "b" * 32
     test_app.state.settings = Settings(
         general=GeneralConfig(skip_unreleased=True, tracking_delay_seconds=90),
+        auth=_configured_auth(),
         radarr={},
         sonarr={
             "Default": InstanceConfig(

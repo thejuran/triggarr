@@ -25,6 +25,7 @@ from tests.realserver import build_production_app
 from tests.test_auth_hashing_async import _basic_header, _client, _session_header
 from tests.test_auth_routes import _TEST_API_KEY, _TEST_PASSWORD_HASH, _configured_auth
 from triggarr.auth import generate_session_secret, hash_password
+from triggarr.web import routes
 
 _ROTATED_HASH = hash_password("rotated-pass-1")
 
@@ -137,3 +138,22 @@ async def test_unrelated_credential_change_does_not_refuse_a_basic_request(tmp_p
         resp = await asyncio.wait_for(task, timeout=15)
     assert resp.status_code == 200
     assert app.state.settings.auth.password_hash.get_secret_value() == _TEST_PASSWORD_HASH
+
+
+@pytest.mark.parametrize(("kind", "auth_method"), _CASES)
+async def test_settings_save_refused_when_its_credential_was_replaced_while_queued(tmp_path, kind, auth_method):
+    """94 FIX5 WR-01: a revoked credential must not repoint an instance and keep its saved API key."""
+    app = _app(tmp_path, auth_method)
+    app.state.state_path = tmp_path / "state.json"
+    app.state.scheduler = None
+    before = app.state.settings
+    form = {
+        routes.INSTANCE_LIST_FIELD: routes._instance_list_token(before),
+        "radarr.main.url": "http://attacker.example:7878",
+        "radarr.main.api_key": "",
+    }
+    resp = await _send_while_locked(app, kind, auth_method, "/settings", form, rotate=True)
+
+    assert resp.status_code == 401
+    assert app.state.settings.radarr == before.radarr
+    assert not (tmp_path / "triggarr.toml").exists(), "settings were written for a revoked credential"

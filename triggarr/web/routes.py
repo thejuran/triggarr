@@ -797,6 +797,11 @@ async def save_settings(request: Request) -> RedirectResponse:
     clients_to_close: list = []
     close_out_cancelled: asyncio.CancelledError | None = None
     async with request.app.state.search_lock:
+        # The credential that admitted this request may have been replaced while it waited for the lock
+        # (a password change holds it). A revoked credential must not repoint an instance: a blank key
+        # field keeps the saved key, which later searches would send to the new address (94 FIX5 WR-01).
+        if not credential_basis.still_current(request):
+            return credential_basis.refused(request)
         current_settings = request.app.state.settings
         # Checked under the lock, against the settings this save would replace:
         # a form rendered before an instance was added or removed elsewhere is
