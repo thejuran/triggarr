@@ -627,3 +627,15 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   outside redirect values (the redirect rule covers redirects themselves). It also scans the whole package, so a
   harmless `client.base_url` in `triggarr/clients/` would fail it. The one-line X-Forwarded-For pin cannot see
   `headers["x-forwarded-for"]` or a name held in a variable. Not scheduled.
+- **Phase 94 FIX10 WR-01/WR-02 (owner 2026-12-06: stop the loop, backlog): the redirect rule in
+  `tests/test_same_origin_redirects.py` can be fooled by unusual code.** It follows variables only through
+  plain `=` assignments, so function parameters, `x: str =`, `+=`, walrus, loop and unpacking assignments slip
+  past. It also never finds `module.RedirectResponse` or aliased imports, `headers.append`, `setdefault` or
+  `update`, header names held in constants, `Response(headers=dict(location=...))`, or helpers outside
+  `triggarr/web/*.py`. The product code has none of these today. Candidate fix: a runtime check (render
+  every route through an upstream http host and assert each Location is a path), instead of more AST cases.
+  Not scheduled.
+- **Phase 94 FIX10 IN-01/IN-02/IN-03: the redirect rule's limits.** The `seen >= 15` floor allows 5 of 20
+  redirects to drop out; pin the exact set. The safe helpers are trusted by name, so a redefined `app_path`,
+  any `root_path`-named variable, or text after `app_path(...)` (for example a `//host` suffix) passes. The
+  template scan can be dodged with `{% set r = request %}` or `|attr`. Not scheduled.

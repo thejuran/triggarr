@@ -156,4 +156,4 @@ _Depth: standard_
 - **WR-01:** fixed in `00c89598`. The check now reads every X-Forwarded-For line. Real-server tests cover a trusted and an untrusted peer sending two lines, under both parsers. Without the change the trusted case fails.
 - **WR-02:** fixed in `5fb1367f`. The new tests check that the login, logout and reset-confirm redirects are same-origin paths, with and without a sub-path. A source scan also checks that no handler or template builds an absolute in-app address. All 7 tests fail on the 215d100e routes and templates.
 - **IN-01, IN-02:** backlogged in `.planning/backlog/MAINTENANCE.md` under the stopping rule.
-- **SA-01 (trailing-slash redirect, 95-16):** stays in Phase 95 as planned. It is presented to the owner for confirmation with the #75 acceptance request.
+- **SA-01 (trailing-slash redirect, 95-16):** stays in Phase 95 as planned. Owner confirmed 2026-12-06: it stays in Phase 95.

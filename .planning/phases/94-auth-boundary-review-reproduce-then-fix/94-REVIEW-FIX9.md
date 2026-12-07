@@ -130,4 +130,4 @@ _Depth: standard_
 - **WR-01:** fixed in `852ceb0b`. An AST rule now requires every `RedirectResponse` URL and every `HX-Redirect`/`Location` value in `triggarr/web` to come from `app_path`, `_safe_next_url` or the root path. The template scan now also refuses `request.headers`, `request.scope` and any use of `request.url` other than `.path`. All seven mutations in `fix9_mutate.py` are caught (m1-m7).
 - **IN-01:** the template part is fixed by the same commit, and the redirect values are covered by the AST rule. The general-construct gap in the first Python scan is backlogged.
 - **IN-02, IN-03:** backlogged under the stopping rule.
-- **SA-01:** unchanged. It stays in Phase 95 and is presented to the owner with the acceptance request.
+- **SA-01:** unchanged. Owner confirmed 2026-12-06: it stays in Phase 95.
