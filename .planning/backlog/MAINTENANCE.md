@@ -680,3 +680,6 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   `SECURITY.md`. Not scheduled.
 - **95-REVIEW-FIX2 IN-01: the comment in `triggarr/web/urls.py` `_slash_redirect_target` says "printable ASCII as
   is", but space (0x20) is also percent-encoded.** The behavior is correct; only the comment needs rewording. Not scheduled.
+- **Process note (Phase 95, 2026-12-06): a local commit (`477844d7`) was made while one test failed.** The
+  commit command checked `tail`'s exit status instead of pytest's. It was fixed forward in `f529b995` before
+  any push. Run gating suites with their own exit status checked before committing.

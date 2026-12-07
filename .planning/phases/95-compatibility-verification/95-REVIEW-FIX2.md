@@ -91,3 +91,8 @@ _Depth: standard_
 ## Dispositions (2026-12-06)
 
 - **IN-01:** backlogged in `.planning/backlog/MAINTENANCE.md` under the stopping rule. The round has no blocker or warning, so the review loop for this fix ends here.
+
+## Paired Codex pass on 0aa4181a (contract run, pre-merge a1)
+
+- **Status:** complete on `0aa4181a70f4477880b2d89a268b993fa87dbf2b` (base `6212e471`), trusted mode. Evidence: `codex/0aa4181a70f4-pre-merge-a1.*`; the transcript is withheld.
+- **Codex `0aa4181a70f4:a1:F001` (medium): the nginx sub-path example's bare-prefix redirect drops the published port.** Fixed in `477844d7` (`absolute_redirect off`, plus a new matrix check across all three sub-path rows) and `f529b995` (pinned minimum 84). The new check was run against the locally built image: it fails without the fix (`https://127.0.0.1/triggarr/`), and the full 84-test matrix passes with it.
