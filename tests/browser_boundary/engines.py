@@ -14,8 +14,18 @@ from __future__ import annotations
 
 ENGINES: tuple[str, ...] = ("chromium", "firefox", "webkit")
 
-# Every engine must contribute at least this many passing results.
-MIN_TESTS_PER_ENGINE: int = 6
+# Every one of these tests must pass in every engine that runs; a count of passes is not enough, because
+# a filtered-out test would leave the count looking complete (Greptile 4764909830).
+# tests/test_browser_boundary_runner.py checks this list against the suite's test functions.
+EXPECTED_TESTS: tuple[str, ...] = (
+    "test_r1_cross_site_post_carries_origin_and_is_rejected",
+    "test_r1_origin_present_even_without_referrer",
+    "test_r1b_cross_site_post_has_sec_fetch_site_cross_site",
+    "test_same_origin_baseline_sign_in_and_htmx",
+    "test_r5_session_cookie_flags_and_samesite_lax",
+    "test_r6a_csp_blocks_unnonced_inline_script",
+    "test_r6a_page_cannot_be_framed_by_another_site",
+)
 
 # Engine name -> the Phase 95 check that will settle it,
 # e.g. "COMPAT-01 (browser flows on the built image, run in webkit)".

@@ -24,13 +24,16 @@ from fastapi.testclient import TestClient
 from httpx import ASGITransport
 from loguru import logger
 from pydantic import SecretStr
+from starlette.requests import Request
 
 from tests.conftest import make_settings
+from tests.test_auth_routes import _configured_auth
 from triggarr.config import _atomic_toml_write, _settings_to_dict
 from triggarr.db import _retire_connection, init_db, insert_search_entry, is_connection_retired
 from triggarr.log_buffer import LogEntry, log_buffer
 from triggarr.logging import create_buffer_sink, create_redacting_sink
 from triggarr.models.config import APP_TYPES, GeneralConfig, InstanceConfig, Settings
+from triggarr.web import credential_basis
 from triggarr.web.app import install_routes
 
 
@@ -45,6 +48,29 @@ def _with_list_token(client, data: dict) -> dict:
 
     app = client.app if hasattr(client, "app") else client._transport.app
     return {**data, INSTANCE_LIST_FIELD: _instance_list_token(app.state.settings)}
+
+
+class _SignedInSession:
+    """Stands in for AuthMiddleware: every request is a signed-in browser session under the live auth config.
+
+    Routes that change settings or credentials re-check, under search_lock, the credential that admitted the
+    request (triggarr/web/credential_basis.py) and refuse a request with none recorded. Pure ASGI, so a
+    route's cancellation reaches the test unchanged (BaseHTTPMiddleware would turn it into "No response").
+    """
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http":
+            request = Request(scope)
+            credential_basis.record(request, "session", request.app.state.settings.auth)
+        await self.app(scope, receive, send)
+
+
+def _sign_in(app: FastAPI) -> None:
+    app.state.settings.auth = _configured_auth()
+    app.add_middleware(_SignedInSession)
 
 
 @pytest.fixture
@@ -142,6 +168,7 @@ async def test_app(tmp_path):
         # RES-03: tag cache (read by search_now resolver, popped by
         # save_settings / remove_instance invalidation).
         app.state.tag_cache = {}
+        _sign_in(app)
 
         yield app
 
@@ -1156,6 +1183,7 @@ async def multi_instance_app(tmp_path):
         # save_settings / remove_instance invalidation).
         app.state.tag_cache = {}
 
+        _sign_in(app)
         yield app
 
 
@@ -3300,6 +3328,7 @@ def test_save_settings_preserves_non_edited_instances(test_app, tmp_path):
     # Configure 2 radarr instances: Default (first) and 4K
     test_app.state.settings = Settings(
         general=GeneralConfig(skip_unreleased=True, tracking_delay_seconds=90),
+        auth=_configured_auth(),
         radarr={
             "Default": InstanceConfig(
                 url="http://radarr:7878", api_key="default-key", enabled=True,
@@ -3382,6 +3411,7 @@ def test_save_settings_preserves_tag_fields(test_app, tmp_path):
     """POST /settings preserves missing_tag and cutoff_tag on non-edited instances (BUG-05)."""
     test_app.state.settings = Settings(
         general=GeneralConfig(skip_unreleased=True, tracking_delay_seconds=90),
+        auth=_configured_auth(),
         radarr={
             "Default": InstanceConfig(
                 url="http://radarr:7878", api_key="default-key", enabled=True,
@@ -3451,6 +3481,7 @@ def test_save_settings_preserves_id_with_instance_fields(test_app, tmp_path):
     sonarr_id = "b" * 32
     test_app.state.settings = Settings(
         general=GeneralConfig(skip_unreleased=True, tracking_delay_seconds=90),
+        auth=_configured_auth(),
         radarr={
             "Default": InstanceConfig(
                 url="http://radarr:7878", api_key="default-key", enabled=True, id=radarr_id,
@@ -3508,6 +3539,7 @@ def test_save_settings_preserves_id_without_instance_fields(test_app, tmp_path):
     sonarr_id = "b" * 32
     test_app.state.settings = Settings(
         general=GeneralConfig(skip_unreleased=True, tracking_delay_seconds=90),
+        auth=_configured_auth(),
         radarr={
             "Default": InstanceConfig(
                 url="http://radarr:7878", api_key="default-key", enabled=True, id=radarr_id,
@@ -3550,6 +3582,7 @@ def test_save_settings_refuses_form_naming_unknown_instance(test_app, tmp_path):
     sonarr_id = "b" * 32
     test_app.state.settings = Settings(
         general=GeneralConfig(skip_unreleased=True, tracking_delay_seconds=90),
+        auth=_configured_auth(),
         radarr={},
         sonarr={
             "Default": InstanceConfig(
@@ -5627,3 +5660,19 @@ async def test_history_unconfirmed_detail_tooltip_is_escaped(test_app):
         text = tc.get("/partials/history-results").text
     assert "<script>x</script>" not in text
     assert "&#34;&gt;&lt;script&gt;" in text
+
+
+@pytest.mark.parametrize("root_path", ["", "/triggarr"])
+@pytest.mark.parametrize("path", ["/settings", "/", "/history"])
+async def test_signed_in_pages_use_same_origin_paths(test_app, path, root_path):
+    """Greptile 4764909827: behind an unlisted HTTPS proxy the app sees http and the upstream host.
+
+    Settings posts stored API keys; none of its forms, links or htmx requests may carry that address.
+    """
+    from tests.test_same_origin_pages import assert_same_origin
+
+    transport = ASGITransport(app=test_app, root_path=root_path)
+    async with httpx.AsyncClient(transport=transport, base_url="http://triggarr-upstream:9696") as client:
+        resp = await client.get(root_path + path)
+    assert resp.status_code == 200, resp.text[:200]
+    assert_same_origin(resp.text, root_path)

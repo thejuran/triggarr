@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "Phase 95 at the pre-merge boundary (16 of 18 plans executed; M20 fixed) — pre-merge checkpoint review next; Phase 94 PR #75 open, in review (merge held behind #72)"
-stopped_at: "Phase 95 pre-merge boundary reached at 97a4bc0c (SUMMARY bceb1b38): plans 95-01..95-12 and fix plans 95-15..95-18 executed; FIX_GATE passed (M20 fixed, plan 95-18; R11 fixed, plan 95-16). Next: pre-merge checkpoint review (/bm:code-review over everything the phase changed, paired Codex pass, risk assessment and vibe-check if high, classification, checkpoint record), /deep-review offer, then one push and the Phase 95 PR. 95-13/95-14 only after #72, #75 and the Phase 95 PR merge"
-last_updated: "2026-12-06T23:00:00.000Z"
-last_activity: 2026-12-06 -- Phase 95 executed to the pre-merge boundary; M20 fixed across 4 fix plans; docs written; records settled
+status: "executing: Phase 95 at the pre-merge boundary (16 of 18 plans executed); main merged in after PR #72 and PR #75; pre-merge review rerun next"
+stopped_at: "PR #75 (Phase 94) merged 2026-12-06 as 6212e471 and main merged into Phase 95. Next: fix the login race (Phase 95 Codex F001), then BM + Codex + vibe-check on the new Phase 95 head, /deep-review offer, push and open the Phase 95 PR"
+last_updated: "2026-12-07T02:30:00.000Z"
+last_activity: 2026-12-06 -- PR #75 (Phase 94) merged; main merged into Phase 95; production redeploy of :main approved by the owner once main CI is green
 progress:
   total_phases: 3
-  completed_phases: 0
+  completed_phases: 2
   total_plans: 35
   completed_plans: 33
-  percent: 0
+  percent: 67
 ---
 
 # Project State
@@ -34,7 +34,7 @@ Plan: 16 of 18 executed (95-01 to 95-12, fix plans 95-15 to 95-18); 95-13 and 95
 Status: Matrix green locally on the built image (tests/compat 81 passed; credential e2e 11 passed; boundary suite 7 passed in each of Chromium, Firefox, WebKit; default suite 5063 passed, 1 skipped). M20 (browser sign-in behind an unlisted HTTPS proxy) fixed in-phase per owner decision 2026-12-06: all internal links and redirects are same-origin, including the slash redirect. Docs written (docs/reverse-proxy/README.md, README, SECURITY.md). compat-matrix is a required CI job (min 81; first GitHub run on the phase PR). Pre-merge boundary commit 97a4bc0c. Not yet reviewed, pushed or PR'd.
 Last activity: 2026-12-06 -- 95-12 settled R3, R7, R11 in 94-VERDICTS.md and marked the pre-merge boundary
 
-Previous phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTED, IN REVIEW. PR #75 open (head 5da2afc0), owner acceptance pending; merge held behind PR #72.
+Previous phases: 93 merged as PR #72 (8a832f57) and 94 merged as PR #75 (6212e471), both on 2026-12-06. Phase 94 brought in the M20 same-origin commits from 95-15, 95-17 and 95-18 (Greptile 4764909827); 95-16 (trailing-slash redirect) stays here.
 
 ### v2.15 milestone shape
 
@@ -204,14 +204,15 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 
 ## Session Continuity
 
-Last session: 2026-12-01T20:07:20.211Z
-Stopped at: Completed 94-09-PLAN.md; next 94-10
-Resume file: .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-CONTEXT.md
+Last session: 2026-12-07T02:30:00Z
+Stopped at: PR #75 (Phase 94) merged; main merged into Phase 95; next: fix the login race (Phase 95 Codex F001), then the pre-merge review rerun on the new head
+Resume file: .planning/phases/95-compatibility-verification/95-REVIEW.md
 
 ## Operator Next Steps
 
-- v2.15 Phase 94: planned (12 plans, 10 waves); next is `/bm:execute-phase 94` on branch `phase-94-auth-boundary-review`. Owner decisions OD-1..OD-5 (scheme ignored, X-Forwarded-For detection-only warning, required browser-boundary CI job with D-06 fallback, Basic large-body disconnect exception, limiter eviction residual) are recorded by plan 94-05. Plan 94-11 pauses for the owner only if an item is escalated
-- v2.15 Phase 93: executed, review fixes applied (HEAD 2115e298); next is the final BM review, Codex pass and vibe-check on the final head, then the PR. Phase 94 follow-up SA-01 is recorded in `.planning/backlog/MAINTENANCE.md`. MERGE HOLD: do not merge the Phase 93 PR on its own; acceptance does not lift the hold. Build Phase 94 on the Phase 93 branch, merge 93 then 94 once both have passed their checks, redeploy only after both are merged. See [93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md)
+- v2.15 Phase 95: at the pre-merge boundary (16 of 18 plans). Main (PR #72 and PR #75) merged in on 2026-12-06. Next: fix the login race (Codex F001 on `e5ac0daa`: `login_post` does not re-check the credentials after the password check), then BM code review, Codex and vibe-check (high risk) on the new head, the /deep-review offer, push and open the Phase 95 PR. The held Phase 94 evidence commit `46ac728d` and the uncommitted Codex evidence (92, 93, 94, 95) ride with it, after the secret checks. 95-13 and 95-14 (live production check) run after the PR merges
+- v2.15 Phase 94: merged as PR #75 (`6212e471`, 2026-12-06), accepted at `79bc99f8`. It brought in 95-15, 95-17 and 95-18 (same-origin paths, Greptile 4764909827). Deferred items are in `.planning/backlog/MAINTENANCE.md`; FIX5 SA-01 (a password change does not rotate the API key) awaits an owner decision
+- v2.15 Phase 93: merged as PR #72 (`8a832f57`, 2026-12-06), together with the PR #76 OpenSSL 3.5.10 fix (`40d8c37c`). The merge hold ended when PR #75 merged. Production redeploy of `:main` is approved by the owner once main CI on `6212e471` is green
 - v2.14.0 released 2026-12-01 (PR #70 merged as `f94a3aa8`, tag `v2.14.0`). Post-release closeout (STATE release record, held 92 review evidence, backlog IN-05) rides with the Phase 93 PR
 - Push the held planning commits on `phase-92-built-image-recovery-demonstration` (and the held `planning/post-v2.12.1` branch) with the next substantive PR, not on their own. Production compose tracks `:main`; whether the NAS has been recreated on the `98bed220` image has not been checked
 - `.planning/` is excluded locally (`.git/info/exclude`): tracked planning files are carried by Git, new ones need `git add -f`

@@ -77,6 +77,45 @@ def test_trusted_peer_gets_no_warning(http):
 
 
 @pytest.mark.parametrize("http", PARSERS)
+@pytest.mark.parametrize(
+    "forwarded", ["[2001:db8::1]", "[2001:db8::1]:443", "203.0.113.7:54321", "198.51.100.9, 203.0.113.7:54321"]
+)
+def test_trusted_peer_with_port_or_bracketed_ipv6_gets_no_warning(http, forwarded):
+    """Codex 59d777e4 F001 / Greptile 4819469670: uvicorn accepts these forms from a trusted proxy.
+
+    It strips the brackets and the port before it sets the client address, so the check must compare
+    the same normalized host, or a correctly configured proxy is reported as untrusted.
+    """
+    with _Captured() as cap, _server(http, _TRUSTED) as srv, httpx.Client(base_url=srv.base_url) as client:
+        client.get("/health", headers={"X-Forwarded-For": forwarded})
+        assert cap.warnings() == []
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_trusted_peer_sending_two_header_lines_gets_no_warning(http):
+    """94 FIX8 WR-01: uvicorn joins every X-Forwarded-For line, so the check must read them all."""
+    headers = [("X-Forwarded-For", "198.51.100.9"), ("X-Forwarded-For", "203.0.113.7:54321")]
+    with _Captured() as cap, _server(http, _TRUSTED) as srv, httpx.Client(base_url=srv.base_url) as client:
+        client.get("/health", headers=headers)
+        assert cap.warnings() == []
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_untrusted_peer_sending_two_header_lines_still_gets_a_warning(http):
+    headers = [("X-Forwarded-For", "198.51.100.9"), ("X-Forwarded-For", "203.0.113.7")]
+    with _Captured() as cap, _server(http, _UNTRUSTED) as srv, httpx.Client(base_url=srv.base_url) as client:
+        client.get("/health", headers=headers)
+        assert len(cap.warnings()) == 1, cap.messages
+
+
+@pytest.mark.parametrize("http", PARSERS)
+def test_untrusted_peer_with_port_form_still_gets_a_warning(http):
+    with _Captured() as cap, _server(http, _UNTRUSTED) as srv, httpx.Client(base_url=srv.base_url) as client:
+        client.get("/health", headers={"X-Forwarded-For": "203.0.113.7:54321"})
+        assert len(cap.warnings()) == 1, cap.messages
+
+
+@pytest.mark.parametrize("http", PARSERS)
 def test_no_forwarded_header_gets_no_warning(http):
     with _Captured() as cap, _server(http, _UNTRUSTED) as srv, httpx.Client(base_url=srv.base_url) as client:
         for _ in range(5):
@@ -198,7 +237,7 @@ def test_source_reads_x_forwarded_for_on_exactly_one_line():
     for path in _ROOT.rglob("*.py"):
         for line in _code_lines(path):
             lowered = line.lower()
-            if "x-forwarded-for" in lowered and "headers.get(" in lowered:
+            if "x-forwarded-for" in lowered and "headers.get" in lowered:  # .get( and .getlist(
                 hits.append((path, line))
             if "x-forwarded-host" in lowered:
                 host_hits.append((path, line))
