@@ -1,0 +1,183 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "1d8cb5879e8583d0a162658e5ae401a3394e01cd",
+  "inspected_base_sha": "40d8c37ca27278183435f8720f57b111306aeb9c",
+  "pr_url": "https://github.com/thejuran/triggarr/pull/72",
+  "scope": "Full requested base-to-head diff, including tests, dependencies, deleted planning placeholders, and all five changed Phase 93 PLAN.md files.",
+  "verdict": "findings",
+  "summary": "One reproduced security finding: stale Basic-auth verification can authorize API-key regeneration after password rotation, preserving access. Independently ran 52 focused tests successfully; harness evidence reports 4162 passed and 1 skipped at the inspected head.",
+  "coverage": [
+    "Inspected all 10 files in the non-markdown diff and all five added phase plans; revisited truncated output through targeted reads.",
+    "Traced all five password paths: setup, form login, password change, password reset, and Basic authentication.",
+    "Reviewed hash-slot acquisition, queued cancellation, running cancellation, detached exceptions, capacity restoration, and per-loop state.",
+    "Reviewed reservation counting, expiration, eviction, refund isolation, retry timing, and disconnect handling.",
+    "Inspected all 1476 lines of new tests, including fixtures, gates, assertions, compatibility pins, and production middleware scenarios.",
+    "Traced concurrent authentication changes through middleware, password/reset persistence, API-key regeneration, and API-key authentication.",
+    "Reviewed plan acceptance gates, evidence requirements, and the Phase 94 merge hold. No CI or publication workflow files changed.",
+    "Confirmed head and base objects; git diff --check succeeded."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    ".planning/**/*.md except the explicitly included changed *-PLAN.md files",
+    "Live GitHub state and external files, per the working-copy-only restriction."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "First command: confirm inspected head."
+    },
+    {
+      "command": "git cat-file -e 40d8c37ca27278183435f8720f57b111306aeb9c",
+      "exit_code": 0,
+      "purpose": "Confirm requested base exists."
+    },
+    {
+      "command": "git diff 40d8c37ca27278183435f8720f57b111306aeb9c..1d8cb5879e8583d0a162658e5ae401a3394e01cd -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inspect requested code diff; truncated portions subsequently read separately."
+    },
+    {
+      "command": "git diff 40d8c37ca27278183435f8720f57b111306aeb9c..1d8cb5879e8583d0a162658e5ae401a3394e01cd -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect plan diff; truncated portions subsequently read separately."
+    },
+    {
+      "command": "git diff --stat 40d8c37ca27278183435f8720f57b111306aeb9c..HEAD -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory all in-scope non-markdown changes."
+    },
+    {
+      "command": "git diff --name-only 40d8c37ca27278183435f8720f57b111306aeb9c..HEAD -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inventory changed plans."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt; git diff 40d8c37ca27278183435f8720f57b111306aeb9c..HEAD -- triggarr/ pyproject.toml uv.lock",
+      "exit_code": 0,
+      "purpose": "Read harness evidence and complete production/dependency diff."
+    },
+    {
+      "command": "sed -n '1,280p' .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review hashing implementation plan."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review reservation limiter plan."
+    },
+    {
+      "command": "sed -n '1850,2017p' triggarr/web/routes.py; sed -n '2150,2270p' triggarr/web/routes.py; sed -n '2490,2695p' triggarr/web/routes.py; cat triggarr/web/middleware.py",
+      "exit_code": 0,
+      "purpose": "Inspect surrounding authentication, persistence, locking, and middleware."
+    },
+    {
+      "command": "sed -n '350,750p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Review limiter tests and request helpers."
+    },
+    {
+      "command": "sed -n '750,1120p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Review raw ASGI, responsiveness, and burst tests."
+    },
+    {
+      "command": "sed -n '1121,1500p' tests/test_auth_hashing_async.py; ls -d .venv .venv/bin/python",
+      "exit_code": 0,
+      "purpose": "Review remaining tests and locate available interpreter."
+    },
+    {
+      "command": "sed -n '210,400p' .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md; sed -n '1,95p' .planning/phases/93-password-hashing-off-the-event-loop/93-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Recover plan sections omitted by output truncation."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review test and red-evidence instructions."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review handler implementation and security assumptions."
+    },
+    {
+      "command": "sed -n '1,135p' .planning/phases/93-password-hashing-off-the-event-loop/93-05-PLAN.md; sed -n '185,210p' .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md; sed -n '180,195p' .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md; sed -n '155,177p' .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review acceptance plan and recover remaining truncated sections."
+    },
+    {
+      "command": "rg -n 'api.key|api_key|regenerate' triggarr/web/routes.py triggarr/templates/settings.html triggarr/templates/partials/security*; sed -n '1,125p' tests/test_auth_routes.py; cat .venv/pyvenv.cfg",
+      "exit_code": 0,
+      "purpose": "Trace protected credential endpoints and inspect test app configuration."
+    },
+    {
+      "command": "sed -n '2260,2320p' triggarr/web/routes.py; cat triggarr/templates/partials/security_apikey.html; rg -n 'reveal|api-key' triggarr/web/routes.py; git diff --numstat 40d8c37ca27278183435f8720f57b111306aeb9c..HEAD -- ':(glob).planning/**/*-PLAN.md'; sed -n '138,150p' .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Verify API-key disclosure path, plan sizes, and remaining test-plan text."
+    },
+    {
+      "command": ".venv/bin/python -B -m pytest --version",
+      "exit_code": 0,
+      "purpose": "Confirm pytest availability."
+    },
+    {
+      "command": ".venv/bin/python -B -m pytest tests/test_auth_hashing_async.py -q -p no:cacheprovider -k 'cancel or reserv or burst or disconnect or hash_cap or async_parity'",
+      "exit_code": 1,
+      "purpose": "Initial focused test attempt; pytest capture could not create temporary files in the read-only sandbox."
+    },
+    {
+      "command": ".venv/bin/python -B - <<'PY'\nimport asyncio, threading\nfrom unittest.mock import patch\nfrom pydantic import SecretStr\nfrom tests.test_auth_hashing_async import _basic_app, _client, _basic_header\nimport triggarr.auth as auth\nimport triggarr.web.routes as routes\nfrom triggarr.models.config import Settings\n\nasync def main():\n    app = _basic_app()\n    started, release = threading.Event(), threading.Event()\n    real = auth.bcrypt.checkpw\n    def gated(*args):\n        started.set()\n        assert release.wait(5)\n        return real(*args)\n    persisted = {}\n    def write(path, data):\n        persisted.update(data)\n    with patch.object(auth.bcrypt, 'checkpw', gated), patch.object(routes, '_atomic_toml_write', write), patch.object(routes.os, 'chmod', lambda *a: None), patch.object(routes, 'load_settings', lambda p: Settings(**persisted)), patch.object(routes, 'setup_logging', lambda *a: None):\n        async with _client(app) as client:\n            pending = asyncio.create_task(client.post('/settings/api-key/regenerate', headers=_basic_header()))\n            while not started.is_set():\n                await asyncio.sleep(.001)\n            old = app.state.settings.auth\n            app.state.settings = app.state.settings.model_copy(update={'auth': old.model_copy(update={'password_hash': SecretStr(auth.hash_password('replacement-password')), 'session_secret': SecretStr('replacement-secret')})})\n            release.set()\n            response = await pending\n            key = app.state.settings.auth.api_key.get_secret_value()\n            assert response.status_code == 200 and key in response.text\n            client.cookies.clear()\n            followup = await client.get('/probe', headers={'X-Api-Key': key})\n            assert followup.status_code == 200\n            print('stale Basic request returned new API key; subsequent API-key request:', followup.status_code)\nasyncio.run(main())\nPY",
+      "exit_code": 1,
+      "purpose": "Initial reproduction attempt; shell could not create its heredoc temporary file."
+    },
+    {
+      "command": ".venv/bin/python -B -c 'import asyncio, threading\nfrom unittest.mock import patch\nfrom pydantic import SecretStr\nfrom tests.test_auth_hashing_async import _basic_app, _client, _basic_header\nimport triggarr.auth as auth\nimport triggarr.web.routes as routes\nfrom triggarr.models.config import Settings\n\nasync def main():\n app = _basic_app()\n started, release = threading.Event(), threading.Event()\n real = auth.bcrypt.checkpw\n def gated(*args):\n  started.set()\n  assert release.wait(5)\n  return real(*args)\n persisted = {}\n def write(path, data): persisted.update(data)\n with patch.object(auth.bcrypt, '\\''checkpw'\\'', gated), patch.object(routes, '\\''_atomic_toml_write'\\'', write), patch.object(routes.os, '\\''chmod'\\'', lambda *a: None), patch.object(routes, '\\''load_settings'\\'', lambda p: Settings(**persisted)), patch.object(routes, '\\''setup_logging'\\'', lambda *a: None):\n  async with _client(app) as client:\n   pending = asyncio.create_task(client.post('\\''/settings/api-key/regenerate'\\'', headers=_basic_header()))\n   while not started.is_set(): await asyncio.sleep(.001)\n   old = app.state.settings.auth\n   app.state.settings = app.state.settings.model_copy(update={'\\''auth'\\'': old.model_copy(update={'\\''password_hash'\\'': SecretStr(auth.hash_password('\\''replacement-password'\\'')), '\\''session_secret'\\'': SecretStr('\\''replacement-secret'\\'')})})\n   release.set()\n   response = await pending\n   key = app.state.settings.auth.api_key.get_secret_value()\n   assert response.status_code == 200 and key in response.text\n   client.cookies.clear()\n   followup = await client.get('\\''/probe'\\'', headers={'\\''X-Api-Key'\\'': key})\n   assert followup.status_code == 200\n   print('\\''stale Basic request returned new API key; subsequent API-key request:'\\'', followup.status_code)\nasyncio.run(main())'",
+      "exit_code": 0,
+      "purpose": "Reproduce F001 through real middleware, bcrypt verification, API-key regeneration, and subsequent API-key authentication, with persistence simulated in memory."
+    },
+    {
+      "command": ".venv/bin/python -B -m pytest tests/test_auth_hashing_async.py -q -s -p no:cacheprovider -k 'cancel or reserv or burst or disconnect or hash_cap or async_parity'",
+      "exit_code": 0,
+      "purpose": "Retry without file capture: 52 passed, 21 deselected in 27.32 seconds."
+    },
+    {
+      "command": "sed -n '135,240p' .planning/phases/93-password-hashing-off-the-event-loop/93-05-PLAN.md; sed -n '1,65p' triggarr/auth.py; sed -n '1,75p' tests/conftest.py; git status --short",
+      "exit_code": 0,
+      "purpose": "Finish plan coverage, inspect unchanged hashing core and fixtures, and confirm no review edits."
+    },
+    {
+      "command": "nl -ba triggarr/web/middleware.py | sed -n '185,215p'; nl -ba .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md | sed -n '252,263p'; git rev-parse HEAD; git diff --check 40d8c37ca27278183435f8720f57b111306aeb9c..HEAD",
+      "exit_code": 0,
+      "purpose": "Confirm finding locations, unchanged head, and whitespace validation."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "high",
+      "title": "Revalidate Basic credentials after the asynchronous check before authorizing protected operations",
+      "file": "triggarr/web/middleware.py",
+      "line_start": 193,
+      "line_end": 196,
+      "trigger": "A Basic-auth POST to /settings/api-key/regenerate begins with the old password, then a password change or reset rotates the password hash and session secret while verification is queued or running.",
+      "execution_path": "dispatch captures the old AuthConfig → _handle_basic_auth awaits verification of its old hash → password rotation replaces app.state.settings.auth → verification succeeds against the captured hash → call_next executes regenerate_api_key_endpoint against current settings → the response reveals a newly persisted API key → X-Api-Key authentication accepts that key on subsequent requests.",
+      "consequence": "A holder of the revoked password can obtain lasting access after password rotation. Signing the response cookie with the old secret does not contain the damage because the protected operation itself issues a fresh independent credential.",
+      "evidence": "The reproduction paused real bcrypt verification, replaced the active password hash and session secret, then resumed the request. API-key regeneration returned 200 and revealed the new key; after clearing cookies, a request using only that key returned 200. Plan 93-04 line 263 explicitly accepts this race on the incorrect premise that no lasting access or credential exposure results. Existing tests cover simultaneous password changes and simultaneous resets, but never interleave Basic authentication with rotation and a credential-issuing endpoint.",
+      "suggested_fix": "After verification returns, reject or restart authentication if the relevant current authentication state differs from the state verified. Ensure this check precedes protected-route execution. Add a gated regression test combining rotation with API-key regeneration and asserting that no new key is issued. Update the plan's T-93-24 disposition and implementation instructions accordingly.",
+      "reproduced": true,
+      "reproduction_command": "Run the successful .venv/bin/python -B -c reproduction recorded in commands_run; it prints: stale Basic request returned new API key; subsequent API-key request: 200",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "The full suite was not independently rerun. Full-suite evidence comes from the harness file at the exact inspected head: 4162 passed, 1 skipped, exit 0.",
+    "The initial focused pytest invocation failed because capture required temporary files; retrying with -s succeeded with all 52 selected tests passing.",
+    "The security reproduction used real request handlers, middleware, and bcrypt, but simulated persistence in memory and directly applied the authentication-state replacement performed by password rotation. It did not write configuration files or exercise a live server.",
+    "No built-image, browser, or network verification was performed."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

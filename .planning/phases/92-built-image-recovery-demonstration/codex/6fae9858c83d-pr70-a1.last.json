@@ -1,0 +1,113 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "6fae9858c83de2e75dcb56429bc5ffad03d5b368",
+  "inspected_base_sha": "98bed220fb3867f3848846a4c0bbbdcdd6592033",
+  "pr_url": "https://github.com/thejuran/triggarr/pull/70",
+  "scope": "Full requested diff, including release metadata, changelog, dependency lockfile, state recovery implementation and tests. Separately checked changed phase plans; none changed.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. The parser-error handler correctly recovers from UnicodeDecodeError, ValueError and RecursionError without exposing rejected contents. Harness evidence reports 4089 passed and 1 skipped on the requested head.",
+  "coverage": [
+    "Inspected every in-scope diff hunk; version declarations agree at 2.14.0.",
+    "Reviewed parser exception ordering, default state, legacy migration, diagnostic copy replacement, permissions, copy failures and subsequent saves.",
+    "Traced load_state through startup, configured-instance initialization and search-history migration; loading precedes scheduler activity.",
+    "Reviewed new regression tests: removing the handler would make all three raise. Exception-name assertions distinguish parser rejection from non-object recovery.",
+    "Reviewed existing recovery tests for malformed JSON, non-object roots, unreadable files, diagnostic-copy failures and preservation.",
+    "Reviewed all five dependency upgrades, lockfile project metadata, Docker hash-checked dependency installation and logging integration.",
+    "Checked changelog against relevant README, startup, backup and Docker code.",
+    "No CI, acceptance, audit or publication policy changes appear in the scoped diff."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed phase plans, planning JSONL transcripts and generated artifacts under .planning/**/codex/**.",
+    "External package sources and remote PR discussion."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e 98bed220fb3867f3848846a4c0bbbdcdd6592033",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff 98bed220fb3867f3848846a4c0bbbdcdd6592033..6fae9858c83de2e75dcb56429bc5ffad03d5b368 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inspect full scoped diff."
+    },
+    {
+      "command": "git diff 98bed220fb3867f3848846a4c0bbbdcdd6592033..6fae9858c83de2e75dcb56429bc5ffad03d5b368 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Check phase-plan changes; output empty."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "sed -n '1,440p' triggarr/state.py",
+      "exit_code": 0,
+      "purpose": "Inspect state persistence context."
+    },
+    {
+      "command": "cat pyproject.toml",
+      "exit_code": 0,
+      "purpose": "Inspect dependencies and test configuration; run twice."
+    },
+    {
+      "command": "rg -n 'load_state|save_state|FASTAPI_OTEL|libzstd|backup|unconfirmed' triggarr/startup.py triggarr/__main__.py Dockerfile .github/workflows README.md",
+      "exit_code": 0,
+      "purpose": "Check surrounding release behavior; run twice."
+    },
+    {
+      "command": "sed -n '1,130p' tests/test_state.py\nsed -n '650,990p' tests/test_state.py",
+      "exit_code": 0,
+      "purpose": "Inspect surrounding state tests."
+    },
+    {
+      "command": "git status --short",
+      "exit_code": 0,
+      "purpose": "Check working-copy state."
+    },
+    {
+      "command": "sed -n '265,440p' triggarr/state.py",
+      "exit_code": 0,
+      "purpose": "Read recovery and saving logic without output truncation."
+    },
+    {
+      "command": "rg -n 'load_state|save_state' triggarr\nrg -n 'libzstd|FASTAPI_OTEL|state.*recover|backup.*retention' Dockerfile .github/workflows README.md",
+      "exit_code": 0,
+      "purpose": "Locate callers and release integration."
+    },
+    {
+      "command": "sed -n '360,650p' tests/test_state.py",
+      "exit_code": 0,
+      "purpose": "Inspect recovery and diagnostic-copy regression coverage."
+    },
+    {
+      "command": "sed -n '750,855p' triggarr/search/scheduler.py\nsed -n '500,550p' triggarr/search/scheduler.py\nsed -n '1,85p' Dockerfile\nrg -n 'state|backup|mutation|publish|permissions' .github/workflows/ci.yml\nrg -n 'retention|keep|backup' triggarr/db.py\nrg -n 'logger\\.(add|configure|remove)|enqueue|serialize' triggarr/logging.py\nsed -n '1138,1215p' uv.lock",
+      "exit_code": 0,
+      "purpose": "Trace startup, persistence, packaging and release claims."
+    },
+    {
+      "command": "git diff --check 98bed220fb3867f3848846a4c0bbbdcdd6592033..6fae9858c83de2e75dcb56429bc5ffad03d5b368\nrg --files -g '*logging*' -g '*db*' -g '*ci*' -g '*AGENTS*' -g '*SKILL*' -g 'python*' -g 'pytest*' .codex-review-evidence triggarr .github tests .agents",
+      "exit_code": 0,
+      "purpose": "Locate supporting files; diff check reported only excluded planning whitespace. Exit code is for the combined shell command."
+    },
+    {
+      "command": "git diff --check 98bed220fb3867f3848846a4c0bbbdcdd6592033..6fae9858c83de2e75dcb56429bc5ffad03d5b368 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'\nsed -n '125,160p' triggarr/logging.py\ngit status --short",
+      "exit_code": 0,
+      "purpose": "Confirm scoped whitespace check, logging setup and unchanged working copy."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Did not independently run pytest in the read-only sandbox; test execution evidence comes from the harness on the verified head.",
+    "Did not download or independently validate dependency artifacts, build a Docker image or execute concurrency scenarios.",
+    "New deep-nesting and overlong-integer tests assert diagnostic-copy existence rather than exact bytes; existing shared-helper tests verify copy contents. New tests also omit an explicit Lidarr-default assertion."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

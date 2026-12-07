@@ -678,3 +678,5 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   `TRUSTED_PROXY_IPS`.** A proxy that is already trusted but does not send `X-Forwarded-Proto` causes the same
   warning, so that advice is wrong for it. Candidate fix: name both causes in the warning, `README.md` and
   `SECURITY.md`. Not scheduled.
+- **95-REVIEW-FIX2 IN-01: the comment in `triggarr/web/urls.py` `_slash_redirect_target` says "printable ASCII as
+  is", but space (0x20) is also percent-encoded.** The behavior is correct; only the comment needs rewording. Not scheduled.

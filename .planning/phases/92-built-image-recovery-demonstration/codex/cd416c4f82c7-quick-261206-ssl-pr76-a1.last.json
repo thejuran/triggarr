@@ -1,0 +1,65 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "cd416c4f82c774c97fda33a5bb5680c8d98b9530",
+  "inspected_base_sha": "f94a3aa8457f99222d9029532b9629d85e33ef4b",
+  "pr_url": "https://github.com/thejuran/triggarr/pull/76",
+  "scope": "Full requested filtered diff and changed phase-plan diff.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. All three OpenSSL packages receive targeted upgrades and minimum-version checks chained to fail the build. Harness evidence records 4089 passed and 1 skipped at the requested head.",
+  "coverage": [
+    "Inspected the complete Dockerfile diff and surrounding build stages.",
+    "Checked upgrade failure paths, unavailable fixes, already-newer packages, and minimum-version enforcement.",
+    "Inspected related CI image build, OS-scan wiring, regression assertions, and release requirements; no policy weakening was introduced.",
+    "Confirmed no changed phase-plan files.",
+    "Reviewed exact-head harness pytest evidence."
+  ],
+  "exclusions": [
+    "Planning markdown, including the quick-task BM review report, was excluded as requested.",
+    "Raw review transcripts and generated review artifacts under .planning/ were excluded."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e f94a3aa8457f99222d9029532b9629d85e33ef4b",
+      "exit_code": 0,
+      "purpose": "Confirm base object exists."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..cd416c4f82c774c97fda33a5bb5680c8d98b9530 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inspect complete scoped diff."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..cd416c4f82c774c97fda33a5bb5680c8d98b9530 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect changed phase plans; none present."
+    },
+    {
+      "command": "cat Dockerfile docs/os-scan-policy.md .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read build context, security policy, and harness evidence."
+    },
+    {
+      "command": "git status --short; git diff --name-status f94a3aa8457f99222d9029532b9629d85e33ef4b..cd416c4f82c774c97fda33a5bb5680c8d98b9530; rg -n 'openssl|libssl|dpkg|Dockerfile|os.scan' tests .github pyproject.toml",
+      "exit_code": 0,
+      "purpose": "Check worktree, changed-file inventory, and relevant tests and CI."
+    },
+    {
+      "command": "sed -n '125,245p' .github/workflows/ci.yml; sed -n '385,445p' .github/workflows/ci.yml; sed -n '160,250p' tests/test_ci_followon_wiring.py; cat .github/scripts/release-policy.cjs; rg -n 'zlib1g|libzstd1|compare-versions|3.5.10|libssl3t64' tests .github; command -v docker; command -v dpkg; command -v uv",
+      "exit_code": 0,
+      "purpose": "Inspect build and publication gates, assess assertion coverage, and identify available tools."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Did not independently run pytest in the read-only sandbox; relied on exact-head harness evidence.",
+    "Did not build or scan a Docker image, verify live package availability, or independently validate advisory version mappings.",
+    "Existing inspected tests cover scan wiring, not the new package-version thresholds directly; passing pytest does not establish installed image versions."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

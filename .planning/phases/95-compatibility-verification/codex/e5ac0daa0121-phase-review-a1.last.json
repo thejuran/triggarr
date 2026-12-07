@@ -1,0 +1,148 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "e5ac0daa01214be8d16aaf11e33c02314133268b",
+  "inspected_base_sha": "f94a3aa8457f99222d9029532b9629d85e33ef4b",
+  "pr_url": "none",
+  "scope": "Local checkpoint diff against the confirmed base, using the requested exclusions, plus changed phase PLAN.md files.",
+  "verdict": "no-findings",
+  "summary": "Incomplete review; this is not a clean-review verdict. No confirmed defect was established in the inspected portions. All 164 independently run CI/release-policy tests passed. The harness reports 5063 passed and 1 skipped on the requested head.",
+  "coverage": [
+    "Confirmed HEAD and existence of the requested base.",
+    "Inspected authentication offloading, attempt reservations, disconnect handling, current authentication and origin middleware, URL helpers, and selected request-handler surroundings.",
+    "Inspected CI workflow and release-policy changes, including required jobs and evidence-upload exceptions.",
+    "Ran CI-job-consistency and release-policy tests: 164 passed, zero failures or skips.",
+    "Inspected browser evidence runner, compatibility environment management, burst evaluation, network client, and compatibility fixtures.",
+    "Inspected app-path tests and selected redirect regression assertions; surveyed authentication and boundary test names.",
+    "Partially inspected templates, deployment documentation, proxy examples, and changed phase plans.",
+    "Read harness pytest evidence and confirmed its recorded head matches the inspected head.",
+    "Final git status showed only the supplied untracked evidence directory."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    ".planning/**/*.md except changed *-PLAN.md files",
+    "Files outside the working copy"
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Confirm inspected head."
+    },
+    {
+      "command": "git cat-file -e f94a3aa8457f99222d9029532b9629d85e33ef4b",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff --stat f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory non-plan scope."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect changed plans; output was substantially truncated."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- triggarr/auth.py triggarr/web/rate_limit.py triggarr/web/disconnect.py triggarr/web/urls.py",
+      "exit_code": 0,
+      "purpose": "Inspect authentication and URL infrastructure changes."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- triggarr/web/middleware.py triggarr/web/routes.py triggarr/__main__.py",
+      "exit_code": 0,
+      "purpose": "Inspect middleware and request-handler changes; combined output was truncated."
+    },
+    {
+      "command": "cat triggarr/web/middleware.py triggarr/web/urls.py",
+      "exit_code": 0,
+      "purpose": "Read complete current middleware and URL helper implementations."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- .github pyproject.toml uv.lock triggarr/__main__.py",
+      "exit_code": 0,
+      "purpose": "Inspect CI, release policy, dependency declaration, and application wiring."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Inspect handler changes separately."
+    },
+    {
+      "command": "rg -n 'instance_name|pattern=' triggarr/models/config.py; rg -n 'slash|encoded|percent|quote|escape' tests/test_app_path.py tests/test_compat_regressions.py tests/test_boundary_paths.py; rg --files -g '*PLAN.md' .planning",
+      "exit_code": 0,
+      "purpose": "Locate validation, redirect tests, and plan files."
+    },
+    {
+      "command": "cat tests/browser_boundary/run_engines.py tests/browser_boundary/engines.py tests/compat/burst.py tests/harness/net_client.py",
+      "exit_code": 0,
+      "purpose": "Inspect browser evidence enforcement and burst driver semantics."
+    },
+    {
+      "command": "cat triggarr/web/validation.py tests/test_app_path.py; sed -n '290,380p' tests/test_compat_regressions.py; ls -d .venv .venv/bin/python",
+      "exit_code": 0,
+      "purpose": "Inspect parameter validation and redirect assertions; check local interpreter availability."
+    },
+    {
+      "command": "node --test .github/scripts/ci-job-consistency.test.cjs .github/scripts/release-policy.test.cjs",
+      "exit_code": 0,
+      "purpose": "Independently verify CI/release-policy regression tests."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- triggarr/templates",
+      "exit_code": 0,
+      "purpose": "Inspect template URL migration; output was partially truncated."
+    },
+    {
+      "command": "rg -n 'new URL|data-base-url|dataset.baseUrl|log-level' triggarr/templates triggarr/static --glob '!*.min.js' --glob '!output.css'",
+      "exit_code": 0,
+      "purpose": "Find JavaScript consumers potentially dependent on absolute URLs."
+    },
+    {
+      "command": "sed -n '105,155p' triggarr/templates/dashboard.html; cat tests/compat/envs.py",
+      "exit_code": 0,
+      "purpose": "Trace log-viewer URL consumption and compatibility environment lifecycle."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- README.md SECURITY.md .gitleaksignore docs/reverse-proxy",
+      "exit_code": 0,
+      "purpose": "Inspect documented boundaries and proxy configurations; output was partially truncated."
+    },
+    {
+      "command": "rg -n '^async def test_|^def test_|^class Test' tests/test_auth_hashing_async.py tests/test_basic_rate_limit.py tests/test_boundary_realserver.py; sed -n '1,220p' tests/compat/conftest.py; cat tests/conftest.py",
+      "exit_code": 0,
+      "purpose": "Survey concurrency coverage and inspect collection and compatibility fixtures."
+    },
+    {
+      "command": "sed -n '1,135p' tests/realserver.py; sed -n '2075,2175p' triggarr/web/routes.py; sed -n '2210,2285p' triggarr/web/routes.py; rg -n 'stale|rotat|replac|credentials_changed' tests/test_auth_hashing_async.py",
+      "exit_code": 1,
+      "purpose": "Trace login/password-change state handling. Final search found no matching lines."
+    },
+    {
+      "command": "git diff --name-only f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- ':(glob).planning/**/*-PLAN.md'; git status --short",
+      "exit_code": 0,
+      "purpose": "Inventory changed plans and confirm working-copy status."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Pytest was not independently rerun in the read-only sandbox; the recorded result is harness evidence.",
+    "Docker, real-proxy, and browser-engine suites were not run during this review. The default pytest suite excludes those directories unless their enabling environment variables are set.",
+    "Several large tool outputs were truncated; commands returning success do not establish that their entire output was inspected."
+  ],
+  "review_complete": false,
+  "incomplete_reasons": [
+    "The full scope exceeded this review run's inspection capacity. The plan diff alone produced approximately 280,000 tokens, and its truncated output was not recovered.",
+    "None of the 35 changed plans received complete inspection: Phase 93 plans 01–05, Phase 94 plans 01–12, and Phase 95 plans 01–18.",
+    "Most changed test bodies remain uninspected, including the authentication/concurrency suites, boundary suites, compatibility matrix flows and scenarios, browser scenarios, E2E changes, and harness regression suites. Test-name searches were only a survey.",
+    "Remaining harness changes were not fully inspected, including tests/harness/stack.py, fix_routing.py, arr_stub.py, fixture changes, and the remainder of tests/realserver.py.",
+    "Template and documentation/proxy diffs were only partially inspected because their output was truncated.",
+    "Truncated combined production-code diff output was not completely reconciled against the base, although current middleware and URL helper files and substantial authentication/handler changes were inspected."
+  ]
+}
