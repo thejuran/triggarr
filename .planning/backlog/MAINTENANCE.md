@@ -622,3 +622,8 @@ vibe-check). Deferred here, all plan text or test-harness wording:
 - **Phase 94 FIX8 IN-02: gaps in the same-origin page tests.** The tests do not check the sub-path on JavaScript
   strings or `data-base-url`, and they do not render the migration banner or tag autocomplete. Phase 95's
   compatibility matrix covers more of this. Not scheduled.
+- **Phase 94 FIX9 IN-01/IN-02/IN-03: narrow scope of the address scans.** The first Python scan in
+  `tests/test_same_origin_redirects.py` does not see `request.headers['host']`, `URL(scope=...)` or `scope["server"]`
+  outside redirect values (the redirect rule covers redirects themselves). It also scans the whole package, so a
+  harmless `client.base_url` in `triggarr/clients/` would fail it. The one-line X-Forwarded-For pin cannot see
+  `headers["x-forwarded-for"]` or a name held in a variable. Not scheduled.
