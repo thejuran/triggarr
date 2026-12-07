@@ -700,3 +700,7 @@ vibe-check). Deferred here, all plan text or test-harness wording:
 - **Vibe-check 95 pass 3, sub-threshold: `tests/e2e/test_password_change_reset.py` (~119) waits only for the
   modal to close after "Reset Password",** with no positive wait for the success state. This could be flaky in
   CI. Candidate fix: wait for the post-reset page or message. Not scheduled.
+- **95-REVIEW-FIX4 IN-01: `starlette.routing.get_route_path` is an undocumented re-export of Starlette's
+  private `_utils` function.** Both `triggarr/web/urls.py` and `middleware.py` use it. A Starlette release that
+  drops it would fail loudly at import, not silently. Candidate fix: a one-line test that pins the identity, so an
+  upgrade fails with a clear message. Not scheduled.
