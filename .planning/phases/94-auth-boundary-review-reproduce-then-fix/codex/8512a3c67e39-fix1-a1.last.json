@@ -1,0 +1,256 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "8512a3c67e39dc4af63327152c58a5136570638f",
+  "inspected_base_sha": "f94a3aa8457f99222d9029532b9629d85e33ef4b",
+  "pr_url": "none",
+  "scope": "Full requested base-to-head diff, including stacked Phase 93 changes, Phase 94 auth-boundary fixes, tests, CI and release-policy changes, and all 17 changed phase PLAN.md files.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects identified. Inspected the complete in-scope diff. Independently ran 24 focused cancellation, abort-hook, and credential-replacement tests successfully. Harness evidence reports 4641 passed and 1 skipped on the requested head.",
+  "coverage": [
+    "Password hashing offload, bounded concurrency, queued cancellation, slot ownership, detached failures, and disconnect-watch cleanup.",
+    "Login and Basic authentication reservations, malformed credentials, Unicode usernames, lockouts, eviction, successful refunds, disconnects, and credential changes during verification.",
+    "Authentication exemptions, root_path handling, redirects, return-address containment, and template URLs.",
+    "Origin and Sec-Fetch-Site enforcement, cookie behavior, proxy trust detection, security headers, and generic error responses.",
+    "All changed regression tests, real-server fixtures, browser tests, engine runner, documentation assertions, and verdict consistency checks.",
+    "Required browser CI job, aggregate gate, release job requirements, and narrowly scoped evidence-upload exception.",
+    "README, SECURITY.md, dependency declarations, lockfile changes, and deleted empty planning placeholders.",
+    "All five Phase 93 plans and twelve Phase 94 plans, including acceptance gates, escalation decisions, browser-evidence requirements, and merge/publication holds.",
+    "Confirmed requested HEAD at the start and end; confirmed the base object exists. Final status showed only the harness evidence directory as untracked."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed *-PLAN.md files.",
+    "Raw review transcripts and generated review artifacts under .planning/**/codex/**.",
+    ".planning/**/*.jsonl."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Identify inspected head before reviewing."
+    },
+    {
+      "command": "git cat-file -e f94a3aa8457f99222d9029532b9629d85e33ef4b",
+      "exit_code": 0,
+      "purpose": "Confirm requested base exists."
+    },
+    {
+      "command": "git diff --stat f94a3aa8457f99222d9029532b9629d85e33ef4b..8512a3c67e39dc4af63327152c58a5136570638f -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'\ngit diff --name-only f94a3aa8457f99222d9029532b9629d85e33ef4b..8512a3c67e39dc4af63327152c58a5136570638f -- ':(glob).planning/**/*-PLAN.md'\ncat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Inventory scope and read harness test evidence."
+    },
+    {
+      "command": "git diff f94a3aa..8512a3c -- triggarr/auth.py triggarr/web/disconnect.py triggarr/web/rate_limit.py triggarr/web/routes.py triggarr/__main__.py",
+      "exit_code": 0,
+      "purpose": "Inspect authentication implementation changes."
+    },
+    {
+      "command": "git diff f94a3aa..8512a3c -- triggarr/web/middleware.py README.md SECURITY.md triggarr/templates .github pyproject.toml uv.lock",
+      "exit_code": 0,
+      "purpose": "Inspect middleware, documentation, templates, dependencies, and CI changes; truncated sections were subsequently reread."
+    },
+    {
+      "command": "cat triggarr/web/middleware.py",
+      "exit_code": 0,
+      "purpose": "Read complete middleware and surrounding control flow."
+    },
+    {
+      "command": "git diff f94a3aa..8512a3c -- SECURITY.md pyproject.toml triggarr/templates\nsed -n '1860,2005p' triggarr/web/routes.py\nsed -n '2210,2300p' triggarr/web/routes.py\nsed -n '2590,2715p' triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Trace setup, login, password changes, and reset callers."
+    },
+    {
+      "command": "sed -n '1850,1998p' triggarr/web/routes.py\ncat SECURITY.md\ngit diff f94a3aa..8512a3c -- triggarr/templates pyproject.toml tests/conftest.py tests/test_ci_gate.py tests/test_required_jobs_no_skip.py tests/test_root_path.py tests/test_github_workflows.py",
+      "exit_code": 0,
+      "purpose": "Complete surrounding-code, documentation, and existing-test diff inspection."
+    },
+    {
+      "command": "cat tests/browser_boundary/{__init__.py,engines.py,run_engines.py,conftest.py,test_browser_boundary.py} tests/test_browser_boundary_runner.py",
+      "exit_code": 0,
+      "purpose": "Inspect browser fixtures, scenarios, engine enforcement, and runner regressions."
+    },
+    {
+      "command": "cat tests/test_boundary_eviction.py tests/test_boundary_basic.py tests/test_boundary_login.py tests/test_boundary_origin.py tests/test_boundary_sec_fetch.py",
+      "exit_code": 0,
+      "purpose": "Review limiter and cross-site regression assertions."
+    },
+    {
+      "command": "cat tests/test_boundary_cookies.py tests/test_boundary_headers.py tests/test_boundary_paths.py",
+      "exit_code": 0,
+      "purpose": "Review cookie, response-header, exemption, and redirect tests."
+    },
+    {
+      "command": "cat tests/realserver.py tests/test_boundary_proxy.py tests/test_docs_accuracy.py tests/test_boundary_verdicts.py",
+      "exit_code": 0,
+      "purpose": "Review real-server infrastructure, proxy boundaries, and evidence consistency tests."
+    },
+    {
+      "command": "git diff f94a3aa..8512a3c -- tests/test_docs_accuracy.py\nsed -n '1,300p' tests/test_boundary_realserver.py",
+      "exit_code": 0,
+      "purpose": "Complete documentation-test diff and begin real-server test inspection."
+    },
+    {
+      "command": "sed -n '301,650p' tests/test_boundary_realserver.py\nsed -n '1,310p' tests/test_basic_rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Inspect real-server flows and Basic authentication tests."
+    },
+    {
+      "command": "sed -n '311,720p' tests/test_basic_rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Inspect Basic concurrency, disconnect, and body-preservation tests."
+    },
+    {
+      "command": "sed -n '721,1100p' tests/test_basic_rate_limit.py\nsed -n '1,300p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Inspect credential-replacement regressions and asynchronous hashing tests."
+    },
+    {
+      "command": "sed -n '301,760p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Review hashing cancellation, reservations, and responsiveness assertions."
+    },
+    {
+      "command": "sed -n '761,1190p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Review production-stack disconnect and request-path tests."
+    },
+    {
+      "command": "sed -n '1191,1600p' tests/test_auth_hashing_async.py\ngit diff --numstat f94a3aa..8512a3c -- ':(glob).planning/**/*-PLAN.md'\nls -d .venv 2>/dev/null",
+      "exit_code": 0,
+      "purpose": "Complete asynchronous regression-test inspection, inventory plans, and locate local test environment."
+    },
+    {
+      "command": "git diff f94a3aa..8512a3c -- .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md .planning/phases/93-password-hashing-off-the-event-loop/93-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect first two Phase 93 plans; truncated portions were subsequently reread."
+    },
+    {
+      "command": "sed -n '180,310p' .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md\nsed -n '1,105p' .planning/phases/93-password-hashing-off-the-event-loop/93-02-PLAN.md\nreadlink .venv\n.venv/bin/python -B -m pytest --version",
+      "exit_code": 0,
+      "purpose": "Complete plan sections and check pytest availability. Compound command exited 0; readlink produced no output."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -m pytest -p no:cacheprovider tests/test_auth_hashing_async.py tests/test_basic_rate_limit.py -q -k 'cancel or credentials_replaced or unrelated_settings or abort_if'",
+      "exit_code": 1,
+      "purpose": "Attempt focused regression tests; pytest capture failed at startup because no writable temporary directory was available."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect Phase 93 reservation plan."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -m pytest -s -p no:cacheprovider tests/test_auth_hashing_async.py tests/test_basic_rate_limit.py -q -k 'cancel or credentials_replaced or unrelated_settings or abort_if'",
+      "exit_code": 0,
+      "purpose": "Rerun without capture: 24 passed, 108 deselected, 1 warning in 10.12 seconds."
+    },
+    {
+      "command": "sed -n '106,165p' .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Read previously truncated plan section."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect login integration and disconnect plan."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect Phase 93 final verification plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect real-server reproduction plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect boundary reproduction plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect authentication and cross-site test plan."
+    },
+    {
+      "command": "sed -n '1,170p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect browser-evidence plan, first section."
+    },
+    {
+      "command": "sed -n '171,340p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect browser-evidence plan, remaining section."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect verdict and owner-decision recording requirements."
+    },
+    {
+      "command": "sed -n '1,190p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect Basic limiter plan, first section."
+    },
+    {
+      "command": "sed -n '191,390p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect Basic limiter plan, remaining section."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect abort-before-hashing and username-comparison plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-08-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect cross-site enforcement plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-09-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect exemption and sub-path plan; truncated portions subsequently reread."
+    },
+    {
+      "command": "sed -n '175,240p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-08-PLAN.md\nsed -n '1,108p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-09-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Complete truncated plan sections."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-10-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect security-header installation and proxy-warning plan."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-11-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect escalation and owner-decision gates."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-12-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect documentation, final evidence, and publication requirements."
+    },
+    {
+      "command": "sed -n '165,185p' .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md\nsed -n '150,175p' .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md\nsed -n '162,176p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-08-PLAN.md\ngit diff --name-status f94a3aa8457f99222d9029532b9629d85e33ef4b..8512a3c67e39dc4af63327152c58a5136570638f -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'\ngit status --short\ngit rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Complete remaining plan excerpts and verify final scope, working-tree status, and unchanged HEAD."
+    },
+    {
+      "command": "sed -n '109,145p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-09-PLAN.md\ngit diff f94a3aa..8512a3c -- .github",
+      "exit_code": 0,
+      "purpose": "Finish remaining plan excerpt and confirm the complete CI and release-policy diff."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "The full pytest suite was not independently rerun. Its result comes from the supplied harness evidence for the exact requested head: 4641 passed, 1 skipped, 43 warnings.",
+    "The initial focused pytest invocation failed before collection because output capture required a writable temporary directory. The subsequent invocation disabled capture and completed successfully.",
+    "Browser engines, live CI, Docker execution, and deployment compatibility checks were not executed during this review. Their code and acceptance gates were inspected; the default harness pytest run does not execute the browser-boundary suite.",
+    "No files were edited, committed, pushed, or published."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

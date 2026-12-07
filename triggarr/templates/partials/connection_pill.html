@@ -1,7 +1,7 @@
 {# Connection status pill -- HDR-05, D-06, D-07 #}
 {# Loaded via htmx into the header right zone on every page #}
 <div id="connection-pill"
-     hx-get="{{ request.url_for('partial_connection_pill') }}"
+     hx-get="{{ app_path(request, 'partial_connection_pill') }}"
      hx-trigger="every 30s"
      hx-swap="outerHTML">
   {% if health.disconnected > 0 %}

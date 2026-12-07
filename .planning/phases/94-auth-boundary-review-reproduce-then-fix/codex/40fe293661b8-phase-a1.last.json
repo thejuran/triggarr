@@ -1,0 +1,194 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "40fe293661b8282c662241f7a92132f43ddc6a2d",
+  "inspected_base_sha": "f94a3aa8457f99222d9029532b9629d85e33ef4b",
+  "pr_url": "none",
+  "scope": "Local checkpoint: Phase 94 auth-boundary changes stacked on Phase 93, including changed phase plans. Partial inspection of the requested base-to-head diff.",
+  "verdict": "findings",
+  "summary": "Reproduced a Basic-auth credential-revocation bypass involving a delayed request body. Targeted tests passed: 54/54. Review is incomplete; several large test files and the changed plans were not fully inspected.",
+  "coverage": [
+    "Verified HEAD and confirmed the requested base object exists.",
+    "Inspected production changes to password hashing, disconnect watching, authentication middleware, origin checks, rate limiting, auth routes, startup wiring, and templates.",
+    "Traced credential replacement through password-change and security-setting handlers, and traced the protected API-key regeneration endpoint.",
+    "Inspected Basic-auth regression tests, browser-boundary fixtures and runner, origin/cookie/header/path/proxy/fetch-metadata tests, verdict consistency tests, and browser-runner tests.",
+    "Inspected CI and release-policy changes and related test changes.",
+    "Read harness evidence reporting 4625 passed and 1 skipped on the requested head.",
+    "Ran 54 targeted tests successfully.",
+    "Reproduced stale Basic authentication through the full middleware stack using real bcrypt without mocks."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    "Planning markdown other than changed *-PLAN.md files was excluded from review scope; references encountered in tests were treated as background.",
+    "No files were edited, committed, pushed, or published."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected checkout."
+    },
+    {
+      "command": "git cat-file -e f94a3aa8457f99222d9029532b9629d85e33ef4b",
+      "exit_code": 0,
+      "purpose": "Confirm requested base exists."
+    },
+    {
+      "command": "git diff --stat f94a3aa8457f99222d9029532b9629d85e33ef4b..40fe293661b8282c662241f7a92132f43ddc6a2d -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory scoped changes."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "git diff f94a3aa..40fe293 -- triggarr/auth.py triggarr/web/middleware.py triggarr/web/rate_limit.py triggarr/web/disconnect.py triggarr/web/routes.py triggarr/__main__.py",
+      "exit_code": 0,
+      "purpose": "Inspect production changes; output was truncated."
+    },
+    {
+      "command": "git diff --stat f94a3aa..40fe293 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inventory changed plans."
+    },
+    {
+      "command": "cat triggarr/web/middleware.py triggarr/web/rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Read middleware and rate limiter."
+    },
+    {
+      "command": "git diff f94a3aa..40fe293 -- .github README.md SECURITY.md pyproject.toml uv.lock triggarr/templates tests/conftest.py tests/test_ci_gate.py tests/test_docs_accuracy.py tests/test_github_workflows.py tests/test_required_jobs_no_skip.py tests/test_root_path.py",
+      "exit_code": 0,
+      "purpose": "Inspect configuration, CI, documentation, templates, and related tests; output was truncated."
+    },
+    {
+      "command": "sed -n '1840,2005p' triggarr/web/routes.py; sed -n '1,130p' triggarr/web/rate_limit.py; ls -d .venv",
+      "exit_code": 0,
+      "purpose": "Check setup locking, limiter behavior, and interpreter availability."
+    },
+    {
+      "command": "git diff f94a3aa..40fe293 -- .github README.md SECURITY.md",
+      "exit_code": 0,
+      "purpose": "Inspect CI, release-policy, and documentation changes."
+    },
+    {
+      "command": "rg -n 'stale|rotat|change_password|session_secret|reset_confirm|setup' tests/test_auth_hashing_async.py tests/test_basic_rate_limit.py; sed -n '2210,2305p' triggarr/web/routes.py; cat tests/browser_boundary/run_engines.py",
+      "exit_code": 0,
+      "purpose": "Locate concurrency coverage, inspect password rotation, and read browser evidence runner."
+    },
+    {
+      "command": "cat tests/test_boundary_eviction.py tests/browser_boundary/engines.py tests/browser_boundary/conftest.py tests/browser_boundary/test_browser_boundary.py tests/realserver.py",
+      "exit_code": 0,
+      "purpose": "Inspect eviction tests, browser checks, and real-server infrastructure."
+    },
+    {
+      "command": "git diff --name-only f94a3aa..40fe293 -- ':(glob).planning/**/*-PLAN.md'; cat tests/test_boundary_basic.py tests/test_boundary_cookies.py tests/test_boundary_headers.py tests/test_boundary_login.py tests/test_boundary_origin.py tests/test_boundary_proxy.py tests/test_boundary_sec_fetch.py",
+      "exit_code": 0,
+      "purpose": "List changed plans and inspect boundary tests; output was partially truncated."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python - <<'PY'\nfrom unittest.mock import patch\nfrom triggarr.web.rate_limit import AttemptLimiter\nl=AttemptLimiter(max_tracked_ips=2)\nwith patch('triggarr.web.rate_limit.time.monotonic', return_value=0):\n for ip in ('locked','mostly_expired'):\n  for _ in range(9): l.reserve(ip)\nwith patch('triggarr.web.rate_limit.time.monotonic', return_value=299):\n l.reserve('mostly_expired')\nwith patch('triggarr.web.rate_limit.time.monotonic', return_value=301):\n for _ in range(10): l.reserve('locked')\n print('before', l.failures)\n l.reserve('new')\n print('after', l.failures)\n print('locked gets another attempt:', l.reserve('locked')[0] is not None)\nPY",
+      "exit_code": 1,
+      "purpose": "Attempt limiter probe; shell could not create a heredoc temporary file."
+    },
+    {
+      "command": "cat tests/test_boundary_origin.py; sed -n '70,110p' tests/test_boundary_login.py; git diff f94a3aa..40fe293 -- triggarr/web/middleware.py",
+      "exit_code": 0,
+      "purpose": "Read previously truncated tests and compare middleware against base."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'from unittest.mock import patch\nfrom triggarr.web.rate_limit import AttemptLimiter\nl=AttemptLimiter(max_tracked_ips=2)\nwith patch(\"triggarr.web.rate_limit.time.monotonic\", return_value=0):\n for ip in (\"locked\",\"mostly_expired\"):\n  for _ in range(9): l.reserve(ip)\nwith patch(\"triggarr.web.rate_limit.time.monotonic\", return_value=299):\n l.reserve(\"mostly_expired\")\nwith patch(\"triggarr.web.rate_limit.time.monotonic\", return_value=301):\n for _ in range(10): l.reserve(\"locked\")\n print(\"before\", l.failures)\n l.reserve(\"new\")\n print(\"after\", l.failures)\n print(\"locked gets another attempt:\", l.reserve(\"locked\")[0] is not None)'",
+      "exit_code": 0,
+      "purpose": "Probe eviction with expired timestamps; suspected bypass did not reproduce."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-10-PLAN.md .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-11-PLAN.md .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-12-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect final Phase 94 plans; output was substantially truncated."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'from unittest.mock import patch\nfrom triggarr.web.rate_limit import AttemptLimiter\nl=AttemptLimiter(max_tracked_ips=2)\nwith patch(\"triggarr.web.rate_limit.time.monotonic\", return_value=0):\n for _ in range(9): l.reserve(\"mostly_expired\")\nwith patch(\"triggarr.web.rate_limit.time.monotonic\", return_value=299):\n for _ in range(10): l.reserve(\"locked\")\n l.reserve(\"mostly_expired\")\nwith patch(\"triggarr.web.rate_limit.time.monotonic\", return_value=301):\n l.reserve(\"mostly_expired\")\n print(\"before\", l.failures)\n l.reserve(\"new\")\n print(\"after\", l.failures)\n print(\"locked gets another attempt:\", l.reserve(\"locked\")[0] is not None)'",
+      "exit_code": 0,
+      "purpose": "Check another eviction sequence; no bypass reproduced."
+    },
+    {
+      "command": "wc -c .planning/phases/93-*/*-PLAN.md .planning/phases/94-*/*-PLAN.md; sed -n '1,220p' tests/test_basic_rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Measure plan scope and inspect Basic-auth test infrastructure."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'import asyncio, base64\nfrom types import SimpleNamespace\nfrom unittest.mock import patch\nfrom starlette.requests import Request\nfrom starlette.responses import Response\nfrom triggarr.models.config import AuthConfig\nfrom triggarr.web.middleware import AuthMiddleware\nfrom triggarr.web.rate_limit import reset_boundary_state\nfrom triggarr.auth import hash_password\nfrom pydantic import SecretStr\nasync def main():\n reset_boundary_state()\n old=AuthConfig(method=\"Basic\",username=\"admin\",password_hash=SecretStr(hash_password(\"old\")),session_secret=SecretStr(\"x\"*32))\n app=SimpleNamespace(state=SimpleNamespace(settings=SimpleNamespace(auth=old)))\n started=asyncio.Event(); release=asyncio.Event(); calls=[]\n async def receive():\n  started.set(); await release.wait()\n  return {\"type\":\"http.request\",\"body\":b\"\", \"more_body\":False}\n scope={\"type\":\"http\",\"method\":\"POST\",\"path\":\"/settings/security\",\"headers\":[(b\"authorization\",b\"Basic \"+base64.b64encode(b\"admin:old\")),(b\"content-length\",b\"1\")],\"client\":(\"127.0.0.1\",1),\"app\":app}\n async def next_handler(request):\n  calls.append(\"protected mutation reached after rotation\")\n  return Response(\"mutated\")\n from contextlib import asynccontextmanager\n @asynccontextmanager\n async def watch(receive):\n  yield SimpleNamespace(client_gone=lambda:False)\n with patch(\"triggarr.web.middleware.watch_client_disconnect\",watch):\n  task=asyncio.create_task(AuthMiddleware(app)._handle_basic_auth(Request(scope,receive),old,next_handler))\n  await started.wait()\n  app.state.settings.auth=old.model_copy(update={\"password_hash\":SecretStr(hash_password(\"new\")),\"session_secret\":SecretStr(\"y\"*32)})\n  release.set()\n  response=await task\n  print(response.status_code,calls)\nasyncio.run(main())'",
+      "exit_code": 0,
+      "purpose": "Initial isolated reproduction of stale Basic credentials."
+    },
+    {
+      "command": "sed -n '1,240p' tests/test_boundary_paths.py; sed -n '1,190p' tests/test_boundary_verdicts.py",
+      "exit_code": 0,
+      "purpose": "Inspect route inventory, path checks, and verdict policy tests."
+    },
+    {
+      "command": "sed -n '2300,2375p' triggarr/web/routes.py; sed -n '220,560p' tests/test_basic_rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Trace protected mutations and inspect reservation/disconnect tests."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -p no:cacheprovider tests/test_boundary_basic.py tests/test_boundary_origin.py tests/test_boundary_eviction.py tests/test_browser_boundary_runner.py -q",
+      "exit_code": 1,
+      "purpose": "Targeted test attempt; pytest capture required an unavailable writable temporary directory."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -s -p no:cacheprovider tests/test_boundary_basic.py tests/test_boundary_origin.py tests/test_boundary_eviction.py -q",
+      "exit_code": 0,
+      "purpose": "Run tests without file capture: 54 passed."
+    },
+    {
+      "command": "sed -n '560,940p' tests/test_basic_rate_limit.py; sed -n '240,390p' tests/test_boundary_paths.py; sed -n '190,300p' tests/test_boundary_verdicts.py",
+      "exit_code": 0,
+      "purpose": "Finish inspecting Basic-auth, path, and verdict tests."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'import asyncio,base64\nfrom types import SimpleNamespace\nfrom fastapi import FastAPI\nfrom triggarr.auth import hash_password\nfrom triggarr.models.config import AuthConfig\nfrom triggarr.web.middleware import install_security_middleware\nasync def main():\n app=FastAPI(); install_security_middleware(app)\n old=AuthConfig(method=\"Basic\",username=\"admin\",password_hash=hash_password(\"old\"),session_secret=\"x\"*32)\n app.state.settings=SimpleNamespace(auth=old)\n reached=[]\n @app.post(\"/protected\")\n async def protected():\n  reached.append(app.state.settings.auth is not old)\n  return {\"mutated\":True}\n waiting=asyncio.Event(); resume=asyncio.Event(); messages=[]; delivered=False\n async def receive():\n  nonlocal delivered\n  if delivered: await asyncio.Future()\n  waiting.set(); await resume.wait(); delivered=True\n  return {\"type\":\"http.request\",\"body\":b\"x\",\"more_body\":False}\n async def send(message): messages.append(message)\n scope={\"type\":\"http\",\"asgi\":{\"version\":\"3.0\"},\"http_version\":\"1.1\",\"method\":\"POST\",\"scheme\":\"http\",\"path\":\"/protected\",\"raw_path\":b\"/protected\",\"root_path\":\"\",\"query_string\":b\"\",\"headers\":[(b\"host\",b\"test\"),(b\"authorization\",b\"Basic \"+base64.b64encode(b\"admin:old\")),(b\"content-length\",b\"1\")],\"client\":(\"127.0.0.1\",1),\"server\":(\"test\",80)}\n task=asyncio.create_task(app(scope,receive,send))\n await waiting.wait()\n app.state.settings.auth=AuthConfig(method=\"Basic\",username=\"admin\",password_hash=hash_password(\"new\"),session_secret=\"y\"*32)\n resume.set(); await asyncio.wait_for(task,5)\n print(\"status\",[m[\"status\"] for m in messages if m[\"type\"]==\"http.response.start\"],\"protected handler ran after credential replacement\",reached)\nasyncio.run(main())'",
+      "exit_code": 0,
+      "purpose": "Reproduce F001 through the production middleware stack with real bcrypt and no mocks."
+    },
+    {
+      "command": "nl -ba triggarr/web/middleware.py | sed -n '356,398p'; git status --short; cat tests/test_browser_boundary_runner.py",
+      "exit_code": 0,
+      "purpose": "Capture finding location, verify workspace state, and inspect runner regression tests."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "high",
+      "title": "Revalidate Basic credentials after body buffering and asynchronous verification",
+      "file": "triggarr/web/middleware.py",
+      "line_start": 363,
+      "line_end": 386,
+      "trigger": "A client possessing the old Basic password starts a protected request with a small Content-Length, withholds its body, waits for the owner to change or reset credentials, then sends the remaining body.",
+      "execution_path": "AuthMiddleware.dispatch captures the old AuthConfig. _handle_basic_auth awaits request.body(), then verifies against that captured object's password hash. Password changes replace app.state.settings and rotate the session secret, but this handler never checks the current credentials before calling the protected route.",
+      "consequence": "A revoked password can authorize a protected operation after credential replacement. For example, /settings/api-key/regenerate requires no additional password verification and can issue a fresh API key. The client-controlled body delay makes the stale-authentication window substantially longer than a bcrypt operation.",
+      "evidence": "A reproduction using install_security_middleware, real bcrypt, a delayed one-byte body, and replacement of both password hash and session secret printed: status [200] protected handler ran after credential replacement [True]. No middleware, bcrypt, or disconnect behavior was mocked in this reproduction. Existing Basic tests cover body delivery, cancellation, and disconnection, but do not rotate credentials during the body wait.",
+      "suggested_fix": "Before admitting the request, compare the verified credential generation with the current auth configuration and reject or restart authentication if it changed. Cover both the body-read wait and the asynchronous bcrypt wait. Add a regression that delays a Basic request, rotates credentials, resumes it, and asserts that the protected handler is never invoked and the attempt is not refunded.",
+      "reproduced": true,
+      "reproduction_command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'import asyncio,base64\nfrom types import SimpleNamespace\nfrom fastapi import FastAPI\nfrom triggarr.auth import hash_password\nfrom triggarr.models.config import AuthConfig\nfrom triggarr.web.middleware import install_security_middleware\nasync def main():\n app=FastAPI(); install_security_middleware(app)\n old=AuthConfig(method=\"Basic\",username=\"admin\",password_hash=hash_password(\"old\"),session_secret=\"x\"*32)\n app.state.settings=SimpleNamespace(auth=old)\n reached=[]\n @app.post(\"/protected\")\n async def protected():\n  reached.append(app.state.settings.auth is not old)\n  return {\"mutated\":True}\n waiting=asyncio.Event(); resume=asyncio.Event(); messages=[]; delivered=False\n async def receive():\n  nonlocal delivered\n  if delivered: await asyncio.Future()\n  waiting.set(); await resume.wait(); delivered=True\n  return {\"type\":\"http.request\",\"body\":b\"x\",\"more_body\":False}\n async def send(message): messages.append(message)\n scope={\"type\":\"http\",\"asgi\":{\"version\":\"3.0\"},\"http_version\":\"1.1\",\"method\":\"POST\",\"scheme\":\"http\",\"path\":\"/protected\",\"raw_path\":b\"/protected\",\"root_path\":\"\",\"query_string\":b\"\",\"headers\":[(b\"host\",b\"test\"),(b\"authorization\",b\"Basic \"+base64.b64encode(b\"admin:old\")),(b\"content-length\",b\"1\")],\"client\":(\"127.0.0.1\",1),\"server\":(\"test\",80)}\n task=asyncio.create_task(app(scope,receive,send))\n await waiting.wait()\n app.state.settings.auth=AuthConfig(method=\"Basic\",username=\"admin\",password_hash=hash_password(\"new\"),session_secret=\"y\"*32)\n resume.set(); await asyncio.wait_for(task,5)\n print(\"status\",[m[\"status\"] for m in messages if m[\"type\"]==\"http.response.start\"],\"protected handler ran after credential replacement\",reached)\nasyncio.run(main())'",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "The filesystem was read-only. A heredoc probe and the initial pytest invocation failed because temporary files could not be created; subsequent inline probes and capture-disabled targeted tests succeeded.",
+    "The full pytest suite was not rerun independently. Harness evidence reports 4625 passed and 1 skipped at the exact requested head.",
+    "Browser engines and real network-server tests were not executed independently.",
+    "F001 was reproduced through the complete middleware stack with a protected probe endpoint and in-memory credential replacement. The real password-change persistence flow and API-key mutation were traced in source, not executed end to end.",
+    "External skill files were not read because the user restricted reads to this working copy."
+  ],
+  "review_complete": false,
+  "incomplete_reasons": [
+    "The full requested inspection was not finished. All 17 changed plans remain incompletely reviewed: 93-01 through 93-05 and 94-01 through 94-12. Only portions of 94-10 through 94-12 were visible in the truncated plan read.",
+    "tests/test_auth_hashing_async.py was searched for relevant coverage but its full 1578-line addition was not inspected.",
+    "tests/test_boundary_realserver.py was not inspected.",
+    "Some combined diff outputs were truncated and were not exhaustively reconciled against the complete scoped diff; therefore complete coverage of every changed hunk cannot be claimed."
+  ]
+}

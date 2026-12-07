@@ -1,5 +1,5 @@
 <aside id="activity-rail"
-       hx-get="{{ request.url_for('partial_activity_rail') }}"
+       hx-get="{{ app_path(request, 'partial_activity_rail') }}"
        hx-trigger="every 5s"
        hx-swap="outerHTML"
        class="hidden xl:flex w-80 shrink-0 flex-col bg-triggarr-bg border-l border-triggarr-border overflow-x-hidden overflow-y-auto sticky top-[73px] h-[calc(100vh-73px)]">
@@ -110,7 +110,7 @@
 
   {# Footer — D-10 #}
   <div class="p-6 border-t border-triggarr-border mt-auto">
-    <a href="{{ request.url_for('history_page') }}" class="flex items-center justify-center gap-2 text-[13px] font-bold text-triggarr-muted hover:text-triggarr-text transition-colors group">
+    <a href="{{ app_path(request, 'history_page') }}" class="flex items-center justify-center gap-2 text-[13px] font-bold text-triggarr-muted hover:text-triggarr-text transition-colors group">
       View full history
       <i class="ph ph-arrow-right group-hover:translate-x-1 transition-transform"></i>
     </a>

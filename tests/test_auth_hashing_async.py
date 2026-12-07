@@ -43,7 +43,7 @@ from tests.test_auth_routes import (
 from tests.test_reset import _configured_reset_auth, _init_toml, _make_reset_app
 from triggarr.auth import sign_session
 from triggarr.web.disconnect import ClientDisconnectWatch
-from triggarr.web.middleware import AuthMiddleware, OriginCheckMiddleware, SecurityHeadersMiddleware
+from triggarr.web.middleware import install_security_middleware
 from triggarr.web.routes import _login_failures, _record_failure, _reset_rate_limiter, auth_state, router
 
 _PASSWORD = "correct-horse"
@@ -186,6 +186,61 @@ def test_hash_cap_limiter_is_per_event_loop():
     assert first_ok is True
     assert second_ok is True
     assert first_limiter is not second_limiter
+
+
+async def test_abort_if_true_raises_without_hashing_and_frees_the_slot(monkeypatch):
+    from triggarr.auth import PasswordCheckAborted
+
+    gate = _gate_checkpw(monkeypatch)
+    gate.release()
+    with pytest.raises(PasswordCheckAborted):
+        await auth_mod.verify_password_async(_PASSWORD, _HASH, abort_if=lambda: True)
+    assert gate.started == 0
+    assert auth_mod._get_hash_limiter().borrowed_tokens == 0
+
+
+async def test_abort_if_false_matches_no_abort_if():
+    verify = auth_mod.verify_password_async
+    assert await verify(_PASSWORD, _HASH, abort_if=lambda: False) is True
+    assert await verify("wrong", _HASH, abort_if=lambda: False) is False
+    assert auth_mod._get_hash_limiter().borrowed_tokens == 0
+
+
+async def test_abort_if_error_propagates_and_frees_the_slot():
+    def boom() -> bool:
+        raise RuntimeError("abort check failed")
+
+    with pytest.raises(RuntimeError, match="abort check failed"):
+        await auth_mod.verify_password_async(_PASSWORD, _HASH, abort_if=boom)
+    assert auth_mod._get_hash_limiter().borrowed_tokens == 0
+
+
+async def test_abort_if_is_evaluated_only_after_a_slot_is_handed_over(monkeypatch):
+    from triggarr.auth import PasswordCheckAborted
+
+    gate = _gate_checkpw(monkeypatch)
+    limiter = auth_mod._get_hash_limiter()
+    holders = [asyncio.create_task(auth_mod.verify_password_async(_PASSWORD, _HASH)) for _ in range(2)]
+    assert await _wait_until(lambda: gate.in_flight == 2)
+    calls: list[int] = []
+
+    def abort_if() -> bool:
+        calls.append(limiter.borrowed_tokens)
+        return True
+
+    third = asyncio.create_task(auth_mod.verify_password_async(_PASSWORD, _HASH, abort_if=abort_if))
+    assert await _wait_until(lambda: limiter.statistics().tasks_waiting == 1)
+    for _ in range(10):
+        await asyncio.sleep(0.005)
+    assert calls == []
+    gate.release()
+    with pytest.raises(PasswordCheckAborted):
+        await third
+    assert len(calls) == 1
+    assert calls[0] >= 1  # the handed-over slot is counted as taken when the hook runs
+    assert await asyncio.gather(*holders) == [True, True]
+    assert gate.started == 2
+    assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
 
 
 async def test_hash_cap_does_not_block_default_executor(monkeypatch):
@@ -777,12 +832,10 @@ def _config_file(tmp_path: Path) -> Path:
 
 
 def _production_stack_app() -> FastAPI:
-    """Real routes behind the three middleware layers, in the order triggarr/__main__.py adds them."""
+    """Real routes behind the three middleware layers, installed by the same function triggarr/__main__.py uses."""
     base = _make_route_app(_configured_auth())
     app = FastAPI()
-    app.add_middleware(SecurityHeadersMiddleware)
-    app.add_middleware(OriginCheckMiddleware)
-    app.add_middleware(AuthMiddleware)
+    install_security_middleware(app)
     static_dir = Path(__file__).resolve().parent.parent / "triggarr" / "static"
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
     app.include_router(router)
@@ -1180,10 +1233,59 @@ class TestRequestPathOffload:
                 assert [r.status_code for r in results] == [303, 303]
                 await raw.task
                 _assert_loop_free(gate)
+                # SA-01 (owner decision 2026-12-01): the disconnected login never gets a password check.
+                assert gate.started == 2
+                assert raw.status == 400
+                assert raw.has_session_cookie is False
                 assert len(_login_failures.get(_ADDR, [])) == 1
                 assert "8.8.8.8" not in _login_failures
                 assert gate.max_in_flight == 2
                 assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
+        finally:
+            gate.release()
+            if raw is not None:
+                await raw.finish()
+
+    async def test_login_queued_client_still_connected_is_checked_as_before(self, monkeypatch):
+        app = _make_route_app(_configured_auth())
+        gate = _gate_checkpw(monkeypatch)
+        async with _scenario(app, gate, host="8.8.8.8") as (client, tasks):
+            holders = [_spawn(tasks, _login(client)) for _ in range(2)]
+            await _wait_gate(lambda: gate.in_flight == 2, gate)
+            queued = _spawn(tasks, _login(client))
+            limiter = auth_mod._get_hash_limiter()
+            await _wait_gate(lambda: limiter.statistics().tasks_waiting == 1, gate)
+            gate.release()
+            results = await asyncio.gather(*holders, queued)
+            assert [r.status_code for r in results] == [303, 303, 303]
+            assert gate.started == 3
+            assert "8.8.8.8" not in _login_failures
+            assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
+            _assert_loop_free(gate)
+
+    async def test_login_aborted_request_hands_its_slot_to_the_next_waiter(self, monkeypatch):
+        app = _make_route_app(_configured_auth())
+        gate = _gate_checkpw(monkeypatch)
+        raw: _RawLogin | None = None
+        try:
+            async with _scenario(app, gate, host="8.8.8.8") as (client, tasks):
+                holders = [_spawn(tasks, _login(client)) for _ in range(2)]
+                await _wait_gate(lambda: gate.in_flight == 2, gate)
+                raw = _RawLogin(app)
+                limiter = auth_mod._get_hash_limiter()
+                await _wait_gate(lambda: limiter.statistics().tasks_waiting == 1, gate)
+                raw.deliver_disconnect()
+                await _wait_gate(lambda: raw.delivered >= 1, gate)
+                third = _spawn(tasks, _login(client))
+                await _wait_gate(lambda: limiter.statistics().tasks_waiting == 2, gate)
+                gate.release()
+                results = await asyncio.gather(*holders, third)
+                assert [r.status_code for r in results] == [303, 303, 303]
+                await raw.task
+                assert gate.started == 3
+                assert raw.status == 400
+                assert await _wait_until(lambda: limiter.borrowed_tokens == 0)
+                _assert_loop_free(gate)
         finally:
             gate.release()
             if raw is not None:

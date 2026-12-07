@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "executing: Phase 93 PR #72 open for review (re-verified 15/15; merge held for Phase 94)"
-stopped_at: "Phase 93 re-verified on 5e02c9de (passed, 15/15), branch pushed, PR #72 opened ready for review; next: CI, checkpoint record and owner acceptance on the PR head (merge held for Phase 94)"
-last_updated: "2026-12-06T22:45:00.000Z"
-last_activity: 2026-12-01 — Phase 93 re-verified on 5e02c9de (passed, 15/15) and PR #72 opened ready for review (merge held for Phase 94)
+status: "executing: Phase 94 PR #75 in review on its post-#72 head (Phase 93 merged as PR #72; deploy held until #75 merges)"
+stopped_at: "Phase 93 merged (PR #72, 8a832f57, 2026-12-06) with the PR #76 OpenSSL fix; main merged into Phase 94; next: Codex, vibe-check, CI, checkpoint record and owner acceptance on PR #75's new head"
+last_updated: "2026-12-06T23:59:00.000Z"
+last_activity: 2026-12-06 -- PR #76 (OpenSSL 3.5.10) and PR #72 (Phase 93) merged; main merged into Phase 94 for PR #75
 progress:
   total_phases: 3
-  completed_phases: 0
-  total_plans: 5
-  completed_plans: 5
-  percent: 0
+  completed_phases: 1
+  total_plans: 17
+  completed_plans: 17
+  percent: 33
 ---
 
 # Project State
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** v2.15 Authentication Safety & Responsiveness: roadmap created (Phases 93-95); Phase 93 executed, review fixes applied, final review round clean, re-verified, PR #72 open for review (merge held for Phase 94)
+**Current focus:** Phase 94: auth-boundary-review-reproduce-then-fix
 
 > **Releases:** latest release **v2.14.0** (published 2026-12-01, tag on `f94a3aa8`, PR #70): the v2.14 Reliability fixes, Dependabot #61 and the state.json startup-crash fixes. Production runs the `:main` image (owner decision 2026-11-15). Before that: v2.12.1 (2026-11-15, tag on `3cede40`, PR #60). There is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 93 (password-hashing-off-event-loop) — EXECUTED, REVIEWED, RE-VERIFIED; PR #72 OPEN FOR REVIEW
-Plan: 5 of 5 executed
-Status: executing: Phase 93 PR #72 open for review (re-verified 15/15; merge held for Phase 94)
-Last activity: 2026-12-01 — Phase 93 re-verified (passed, 15/15) and PR #72 opened ready for review (merge held for Phase 94)
+Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTED, IN REVIEW
+Plan: 12 of 12 executed (94-01 to 94-12)
+Status: Plans executed; review rounds closed under the owner stopping rule; Phase 93 merged as PR #72 on 2026-12-06; PR #75 updated with main and in review on its new head; owner acceptance pending; deploy held until #75 merges (Phase 93 Codex F001, fixed in #75, is on main until then)
+Last activity: 2026-12-06 -- PR #76 and PR #72 merged; main merged into Phase 94
 
 ### v2.15 milestone shape
 
@@ -121,6 +121,9 @@ Full decision log in PROJECT.md Key Decisions table. v2.12 phasing decisions are
 - [Phase 88-01]: Followed CONTEXT.md D-01..D-09 exactly: no new dependency; canonical and just-written backups are structurally excluded from the prune candidate set, not merely filtered by a rule that could be bypassed.
 - [Phase 88-02]: No code change to `triggarr/` and no new dependency (D-01); the telemetry regression test drives FastAPI's real ASGI lifespan via `TestClient` (not `async with lifespan_fn(app):`, which never reaches FastAPI's own telemetry wrapper), with an uncommitted negative control proving it would catch a regression (Run 1 FAIL, Run 2 PASS, recorded in 88-02-SUMMARY.md).
 - [Phase 91-05]: Search-command POST retries only never-sent errors (fixed allowlist); may-have-reached errors and 502/504 raise CommandDeliveryUnconfirmed; GET retry unchanged
+- [Phase 94]: 94-01: R4c limiter eviction reproduced in trusted-proxy config (F3); verdict deferred to 94-05
+- [Phase 94]: 94-12: documentation states the OD-1 scheme deviation, the OD-4 Basic disconnect exception and the OD-5 limiter residual as the owner decided; every reproduced verdict row is fixed with its commit hash and nothing was sent to the owner; BNDRY-01, BNDRY-02, BNDRY-03 stay pending until CI and Phase 95 evidence
+- [Phase 94]: 94-04: browser-boundary is a required CI job; all three engines ran locally with strict identical assertions (no ENGINE_DEVIATIONS, ENGINES_WITHOUT_CI_EVIDENCE empty); first GitHub run happens on the phase PR
 
 ### Pending Todos
 
@@ -165,6 +168,7 @@ Routine maintenance and the after-v2.12 owner-confirmed review-workflow proposal
 | 2026-10-30 | 261030-oaf: Stop Codex startup code-mode notice from failing the untrusted-path event audit (`--full`) | Not executed (owner decision). Research: disabling `code_mode` does not suppress the notice (default model is code-mode-only; `-m gpt-5.5` does). Owner kept the vibe-check fallback; no code change, no review. [261030-oaf](./quick/261030-oaf-stop-codex-startup-code-mode-notice-from/) |
 | 2026-10-26 | 261026-s2v: Activate the Codex-routed plan checker for Triggarr only (`--full`) | Needs Review (verifier human_needed item since fixed: README disable semantics). Plugin under `.claude/plugins/planchk-router` (router `agent.spawn` hook + fail-closed PreToolUse guard), switched on only in gitignored `settings.local.json`. Live smoke: checker → codex `gpt-6-astra`, orchestrator → anthropic; guard refusal proven from real registration. Final head `4d7e677`: BM quick 0 blockers, Codex complete 0 findings; records in 84-REVIEW-EVIDENCE.md. [261026-s2v](./quick/261026-s2v-activate-the-codex-routed-plan-checker-f/) |
 | Phase 91 P05 | 30min | 2 tasks | 2 files |
+| Phase 94 P01 | 15min | 3 tasks | 2 files |
 
 ### Reference Artifacts
 
@@ -198,13 +202,14 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 
 ## Session Continuity
 
-Last session: 2026-12-06T22:45:00Z
-Stopped at: Phase 93 PR #72 open for review; next: CI, checkpoint record and owner acceptance on the PR head (merge held for Phase 94)
+Last session: 2026-12-06T23:59:00Z
+Stopped at: Phase 93 merged (PR #72); PR #75 updated with main; next: review round and owner acceptance on PR #75's new head
 Resume file: .planning/phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md
 
 ## Operator Next Steps
 
-- v2.15 Phase 93: executed, reviewed and re-verified; PR #72 open for review. Next: CI, the checkpoint record and owner acceptance on the PR head. Phase 94 follow-up SA-01 is recorded in `.planning/backlog/MAINTENANCE.md`. MERGE HOLD: do not merge the Phase 93 PR on its own; acceptance does not lift the hold. Build Phase 94 on the Phase 93 branch, merge 93 then 94 once both have passed their checks, redeploy only after both are merged. See [93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md)
+- v2.15 Phase 94: PR #75 in review on its post-#72 head. Next: Codex, vibe-check (high risk), CI, the checkpoint record and owner acceptance, then merge. DEPLOY HOLD: do not redeploy production until #75 is merged; main carries Phase 93 Codex F001 (stale Basic credential after a password rotation, fixed in #75 by 9946640e) until then. See [93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md)
+- v2.15 Phase 93: merged as PR #72 (`8a832f57`, 2026-12-06), together with the PR #76 OpenSSL 3.5.10 fix (`40d8c37c`). Phase 94 follow-up SA-01 is recorded in `.planning/backlog/MAINTENANCE.md`
 - v2.14.0 released 2026-12-01 (PR #70 merged as `f94a3aa8`, tag `v2.14.0`). Post-release closeout (STATE release record, held 92 review evidence, backlog IN-05) rides with the Phase 93 PR
 - Push the held planning commits on `phase-92-built-image-recovery-demonstration` (and the held `planning/post-v2.12.1` branch) with the next substantive PR, not on their own. Production compose tracks `:main`; whether the NAS has been recreated on the `98bed220` image has not been checked
 - `.planning/` is excluded locally (`.git/info/exclude`): tracked planning files are carried by Git, new ones need `git add -f`

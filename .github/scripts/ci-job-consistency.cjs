@@ -499,7 +499,7 @@ const GITHUB_DEFAULT_PULL_REQUEST_TYPES = ['opened', 'synchronize', 'reopened'];
 const TRIGGER_FILTER_KEYS = ['paths', 'paths-ignore', 'branches-ignore', 'tags-ignore'];
 
 // These are the current reviewed step-level `if:` conditions on required
-// jobs. Both are evidence-upload steps that never gate required work.
+// jobs. All are evidence-upload steps that never gate required work.
 // Adding an entry here is a sensitive change reviewed under
 // docs/review-classification-policy.md -- it is the one place a required
 // job may skip a step without failing the no-skip detector.
@@ -508,6 +508,7 @@ const STEP_IF_ALLOWLIST = Object.freeze({
   'browser-e2e::Upload browser failure evidence':
     "failure() && hashFiles('e2e-artifacts/credential/scan-complete.json') != '' && " +
     "hashFiles('e2e-artifacts/pages/scan-complete.json') != ''",
+  'browser-boundary::Upload boundary evidence': 'always()',
 });
 // Every allowlisted entry is an evidence upload, so the step carrying it must
 // be the only step of that name in its job, use this action and have no run:

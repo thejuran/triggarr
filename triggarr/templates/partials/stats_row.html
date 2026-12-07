@@ -1,5 +1,5 @@
 <div id="stats-row"
-     hx-get="{{ request.url_for('partial_stats_row') }}"
+     hx-get="{{ app_path(request, 'partial_stats_row') }}"
      hx-trigger="every 30s"
      hx-sync="this:drop"
      hx-swap="outerHTML"

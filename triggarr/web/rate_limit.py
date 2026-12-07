@@ -6,14 +6,15 @@ added between the allowance check and the reservation in ``reserve``, because
 that single uninterrupted step is what stops simultaneous attempts from all
 taking the last unit of allowance.
 
-The login form uses one instance now. Basic auth is not yet limited here; it
-gets its own separate instance in Phase 94 (RLIM-02) so the two counters never
-mix.
+The login form and Basic auth each use their own ``AttemptLimiter`` instance so
+the two counters never mix (RLIM-02). ``WarningThrottle`` keeps lockout and
+boundary warnings from filling the log.
 """
 
 from __future__ import annotations
 
 import time
+from collections import deque
 from typing import NamedTuple
 
 
@@ -25,7 +26,15 @@ class AttemptReservation(NamedTuple):
 
 
 class AttemptLimiter:
-    """Sliding-window attempt counter with reserve-before-check semantics."""
+    """Sliding-window attempt counter with reserve-before-check semantics.
+
+    When the table of tracked addresses is full, expired attempts are pruned from
+    every record and records left empty are dropped first; otherwise the record
+    with the fewest live attempts goes (ties: the oldest live attempt), so an
+    address that used up its allowance is the
+    last to be dropped. A table in which every address is equally exhausted
+    still drops one; that residual is owner-accepted and documented (OD-5).
+    """
 
     def __init__(
         self,
@@ -59,13 +68,20 @@ class AttemptLimiter:
 
     def _append(self, ip: str, now: float) -> None:
         if ip not in self.failures:
-            # Evict oldest entry if at capacity
+            # A client that used up its allowance must not get it back because other addresses
+            # filled the table (R4c): prune expired attempts from every record and drop records left
+            # empty, then the record with the fewest live attempts (ties: the oldest live attempt).
             if len(self.failures) >= self.max_tracked_ips:
-                oldest_ip = min(
-                    self.failures,
-                    key=lambda k: self.failures[k][0] if self.failures[k] else float("inf"),
-                )
-                del self.failures[oldest_ip]
+                window = self.window_seconds
+                for key, entries in list(self.failures.items()):
+                    live = [t for t in entries if now - t < window]
+                    if live:
+                        self.failures[key] = live
+                    else:
+                        del self.failures[key]
+                if len(self.failures) >= self.max_tracked_ips:
+                    victim = min(self.failures, key=lambda k: (len(self.failures[k]), self.failures[k][0]))
+                    del self.failures[victim]
             self.failures[ip] = []
         self.failures[ip].append(now)
 
@@ -114,3 +130,64 @@ class AttemptLimiter:
     def reset(self) -> None:
         """Clear all state. Used by test fixtures."""
         self.failures.clear()
+
+
+class WarningThrottle:
+    """Allow a warning at most once per key per interval, and a bounded number per interval overall.
+
+    Synchronous and bounded: it never tracks more than ``max_keys`` keys, so neither one
+    address nor many invented addresses can fill the log.
+    """
+
+    def __init__(
+        self,
+        *,
+        interval_seconds: float = 300.0,
+        max_keys: int = 1024,
+        max_per_interval: int = 20,
+    ) -> None:
+        self.interval_seconds = interval_seconds
+        self.max_keys = max_keys
+        self.max_per_interval = max_per_interval
+        self._last: dict[str, float] = {}
+        self._times: deque[float] = deque()
+
+    def should_log(self, key: str) -> bool:
+        """True when a warning for ``key`` may be written now; records that decision."""
+        now = time.monotonic()
+        while self._times and now - self._times[0] >= self.interval_seconds:
+            self._times.popleft()
+        last = self._last.get(key)
+        if last is not None and now - last < self.interval_seconds:
+            return False
+        if len(self._times) >= self.max_per_interval:
+            return False
+        if key not in self._last and len(self._last) >= self.max_keys:
+            for stale in [k for k, t in self._last.items() if now - t >= self.interval_seconds]:
+                del self._last[stale]
+            if len(self._last) >= self.max_keys:
+                del self._last[min(self._last, key=self._last.__getitem__)]
+        self._last[key] = now
+        self._times.append(now)
+        return True
+
+    def reset(self) -> None:
+        """Clear all state. Used by test fixtures."""
+        self._last.clear()
+        self._times.clear()
+
+
+basic_auth_limiter = AttemptLimiter(max_attempts=10, window_seconds=300, max_tracked_ips=10_000)
+basic_lockout_warnings = WarningThrottle()
+cross_site_warnings = WarningThrottle()
+untrusted_proxy_warnings = WarningThrottle()
+credentials_changed_warnings = WarningThrottle()
+
+
+def reset_boundary_state() -> None:
+    """Reset the Basic limiter and the warning throttles. Used by test fixtures."""
+    basic_auth_limiter.reset()
+    basic_lockout_warnings.reset()
+    cross_site_warnings.reset()
+    untrusted_proxy_warnings.reset()
+    credentials_changed_warnings.reset()

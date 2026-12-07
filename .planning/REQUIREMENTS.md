@@ -42,13 +42,13 @@ Requirements for this milestone. Each maps to exactly one roadmap phase.
   - Reservations still in flight count against the allowance. A request that arrives when the remaining allowance is fully used by failures plus in-flight reservations is refused immediately with the existing "too many attempts" response, without running a password check. If an in-flight attempt then succeeds, its released unit becomes available again.
   - A reservation made before the check is kept as a failure if the request is cancelled or the client disconnects before the check result is known, so disconnecting cannot buy free guesses.
   - Acceptance: 25-30 concurrent wrong passwords from one address result in at most 10 password checks, with the rest refused; 9 failures, then a success, then a failure is not refused; the existing rate-limit unit tests pass.
-- [ ] **RLIM-02**: Basic-auth requests allow at most 10 failed attempts per 5 minutes per client address, on a counter separate from the login form's, with the same reservation rules as RLIM-01 (atomic reserve before check, release on success, keep on failure or cancellation, in-flight reservations count).
+- [x] **RLIM-02**: Basic-auth requests allow at most 10 failed attempts per 5 minutes per client address, on a counter separate from the login form's, with the same reservation rules as RLIM-01 (atomic reserve before check, release on success, keep on failure or cancellation, in-flight reservations count).
   - An ordinary wrong credential still gets 401 with `WWW-Authenticate: Basic realm="Triggarr"`.
   - Once limited, the client gets 429 with a `Retry-After` header giving the seconds until the oldest counted failure leaves the window.
   - Requests refused while limited do not run a password check and do not extend the lockout: the window is driven by recorded failures only.
   - A successful Basic sign-in still sets the session cookie as today.
   - Acceptance: tests show a Basic-auth flood cannot use up the login form's allowance and a login-form flood cannot use up Basic's; a limited client is unlocked when the window passes even if it kept retrying; ordinary failures stay 401.
-- [ ] **RLIM-03**: A wrong username uses up the same allowance as a wrong password, on both the login form and Basic auth. The timing difference between a wrong username (fast) and a right username with a wrong password (one hash) is accepted and documented.
+- [x] **RLIM-03**: A wrong username uses up the same allowance as a wrong password, on both the login form and Basic auth. The timing difference between a wrong username (fast) and a right username with a wrong password (one hash) is accepted and documented.
   - Acceptance: tests show wrong-username attempts are counted and limited exactly like wrong-password attempts on both paths; the security documentation states that response timing can reveal whether a username is valid and that the app relies on the password being secret, not the username, and that this is revisited if multi-user support is added.
 
 ### Auth Boundaries
@@ -67,11 +67,11 @@ Requirements for this milestone. Each maps to exactly one roadmap phase.
   - The Origin check compares scheme, host and port exactly, after normalization (case-insensitive host, default port equal to an omitted port), instead of comparing raw strings.
   - Forwarded headers are honored only through uvicorn's explicitly trusted proxy list; app code never reads `X-Forwarded-*` headers itself and never trusts `X-Forwarded-Host`.
   - Acceptance: tests show a same-origin request with an explicit default port, mixed-case host, or a trusted proxy is accepted, and a foreign origin, including look-alike hosts, is rejected.
-- [ ] **BNDRY-04**: Paths that skip sign-in match exactly: a path is exempt only if it equals the exempt path or continues with `/` after it, as `/reset` already does.
+- [x] **BNDRY-04**: Paths that skip sign-in match exactly: a path is exempt only if it equals the exempt path or continues with `/` after it, as `/reset` already does.
   - A test pins the full list of routes reachable without signing in, so a new route cannot become public by accident.
   - If the sub-path (`ROOT_PATH`) defect reproduces, it is fixed: under a sub-path, sign-in, setup, reset, health and static files stay reachable without signing in, protected pages stay protected, and the post-login return address stays inside the app.
   - Acceptance: a probe matrix (for example `/loginx`, `/login/`, `/healthz`, `/static/../settings`, encoded and doubled slashes, `/resetx`) behaves as specified; the sub-path verdict is backed by a real-server test.
-- [ ] **BNDRY-05**: The documentation explains how to trust a reverse proxy that runs in another Docker container (setting the trusted proxy address to the proxy's address on the Docker network), and warns that trusting every address lets clients fake their address and evade the rate limit.
+- [x] **BNDRY-05**: The documentation explains how to trust a reverse proxy that runs in another Docker container (setting the trusted proxy address to the proxy's address on the Docker network), and warns that trusting every address lets clients fake their address and evade the rate limit.
   - If the shared rate-limit bucket behind an untrusted proxy reproduces, the app logs a single warning when forwarded headers arrive from a peer that is not trusted. The warning never includes credentials or header values beyond the peer address.
   - Acceptance: the docs section exists; if the warning is added, a test shows it fires for an untrusted peer, stays quiet for a trusted one, and is rate-limited so it cannot flood the log.
 
@@ -119,13 +119,13 @@ Which phases cover which requirements. Filled during roadmap creation.
 | HASH-02 | Phase 93 | Pending |
 | HASH-03 | Phase 93 | Pending |
 | RLIM-01 | Phase 93 | Pending |
-| RLIM-02 | Phase 94 | Pending |
-| RLIM-03 | Phase 94 | Pending |
+| RLIM-02 | Phase 94 | Complete |
+| RLIM-03 | Phase 94 | Complete |
 | BNDRY-01 | Phase 94 | Pending |
 | BNDRY-02 | Phase 94 | Pending |
 | BNDRY-03 | Phase 94 | Pending |
-| BNDRY-04 | Phase 94 | Pending |
-| BNDRY-05 | Phase 94 | Pending |
+| BNDRY-04 | Phase 94 | Complete |
+| BNDRY-05 | Phase 94 | Complete |
 | COMPAT-01 | Phase 95 | Pending |
 | COMPAT-02 | Phase 95 | Pending |
 | COMPAT-03 | Phase 95 | Pending |

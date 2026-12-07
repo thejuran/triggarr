@@ -495,3 +495,147 @@ vibe-check). Deferred here, all plan text or test-harness wording:
 - **IN-02: no test pins that `aclose()` still surfaces a non-cancellation watch failure** (the
   `self._task.result()` line). Add a test where `receive()` raises a custom `BaseException`.
   Not scheduled.
+
+### Phase 94 review security advisories (94-REVIEW.md SA-01, SA-02; owner decision 2026-12-01: backlog)
+
+- **Phase 94 SA-01: in Basic mode a cross-site state-changing request still runs a password
+  check and gets a session cookie on its 403** (`triggarr/web/middleware.py`
+  `install_security_middleware`: AuthMiddleware runs before the cross-site check). A browser
+  with cached Basic credentials, driven by a cross-site page, takes a hash slot and runs bcrypt
+  for each request, then receives a 403 that also carries a fresh `Set-Cookie` session. No
+  state changes and no bypass; the effect is wasted CPU and a pointless cookie. Candidate fix:
+  refuse cross-site (`Sec-Fetch-Site: cross-site`) state-changing requests before Basic
+  verification. Not the same item as the Phase 93 SA-01 above.
+- **Phase 94 SA-02 (pre-existing): tracebacks of unhandled exceptions go to the standard log
+  output, not the project's redacting loguru sink** (`triggarr/web/middleware.py`
+  `_internal_error_response` re-raises; uvicorn logs the traceback through stdlib `logging`;
+  `triggarr/__main__.py` has no stdlib-to-loguru intercept). Clients see no error text. No
+  current secret leak was found, but an exception message that contained credential material
+  would be written unredacted. Candidate fix: an intercept handler that routes `uvicorn.error`
+  through the redacting sink.
+
+### Phase 94 review: instance names containing '/' (owner decision 2026-12-01: backlog)
+
+- **Pre-existing: an instance name containing `/` makes the Settings page return 500.** Only a
+  hand-edited `triggarr.toml` can produce such a name (the add-instance form rejects it through
+  `validate_instance_name`); config load does not validate instance names. `settings.html` calls
+  `request.url_for('remove_instance', instance_name=...)` (since f3845455, 2026-03-11) and, since
+  Phase 94, `request.url_for('tag_autocomplete', ...)`; Starlette's path convertor raises
+  `AssertionError: May not contain path separators`, so GET /settings fails. Reproduced in the
+  Phase 94 review fix round on both the pre-phase template (081fb8ac) and HEAD. Candidate fix:
+  validate instance names when the config file loads, or build those URLs so rendering cannot
+  raise. Not scheduled.
+
+### Phase 94 fix-round-1 security advisory (94-REVIEW-FIX1.md SA-01; owner decision 2026-12-01: backlog)
+
+- **Phase 94 fix-round-1 SA-01: session-cookie and API-key requests are authorized once at
+  request start** (`triggarr/web/middleware.py` `AuthMiddleware.dispatch`, cookie and API-key
+  steps; handlers that wait on `search_lock`). A request that is already open when the password
+  is changed or the API key is rotated still completes, for example while it uploads a slow body
+  or queues on `search_lock`; new requests are refused right after the change. Basic requests
+  are covered separately (F001 re-check, CR-01 413 for chunked or >64 KiB bodies). Candidate
+  fix: re-check the credentials before state-changing handlers act. Not the same item as the
+  Phase 94 SA-01 above.
+
+### Phase 94 fix-round-2 review leftovers (94-REVIEW-FIX2.md, Info; owner decision 2026-12-01: backlog under the stopping rule)
+
+- **Phase 94 fix-round-2 IN-01: a cookie-less Basic request that switches the sign-in method
+  away from Basic gets no session cookie** (`triggarr/web/middleware.py`, post-handler cookie
+  logic after `call_next`; `triggarr/web/routes.py` `save_security`). `_same_basic_credentials`
+  returns False once the saved method is no longer `Basic`, so a cookie-less Basic
+  `POST /settings/security` that switches to `Forms` is not given a cookie even though the
+  username, password hash and session secret are unchanged; the user has to sign in again with
+  the same password. Browsers normally already hold a cookie from `GET /settings`, so only
+  cookie-less Basic clients (cookies blocked, or a script) are affected. Candidate fix: base the
+  withhold decision on the username and password hash (plus the session-secret comparison), not
+  on the method; or record "changing the method signs the Basic client out" as intended. Not
+  scheduled.
+- **Phase 94 fix-round-2 IN-02: no test covers an unparsable or negative `Content-Length` on the
+  Basic path** (`triggarr/web/middleware.py` 413 rule; `tests/test_basic_rate_limit.py`). The 413
+  tests cover chunked bodies, bodies over the cap and the 65,536/65,537 boundary, but not
+  `content-length: abc` or `-1` (nor `int()` leniency such as `+5` or `1_000`). The production
+  server (uvicorn) rejects those headers before the app runs, so this is a coverage gap, not a
+  reachable defect. Candidate fix: one parametrized in-process refusal case. Not scheduled.
+
+### Phase 94 fix-round-3 review leftover (94-REVIEW-FIX3.md, Info; stopping rule)
+
+- **Phase 94 fix-round-3 IN-01: no test pins the `Expect: 100-continue` username signal that
+  SECURITY.md documents** (`triggarr/web/middleware.py` Basic path; `tests/test_docs_accuracy.py`
+  only checks the wording). If the middleware order changes, SECURITY.md could silently become
+  wrong. Candidate fix: one real-server test that sends a raw request with
+  `Expect: 100-continue` for a correct and a wrong username. Not scheduled.
+
+### Phase 94 verification finding (owner decision 2026-12-01: backlog)
+
+- **Pre-existing: a non-ASCII `X-Api-Key` header returns 500 in Forms and Basic modes**
+  (`triggarr/web/middleware.py` `AuthMiddleware.dispatch` step 5: `secrets.compare_digest` on
+  `str` raises `TypeError` for non-ASCII input). No access is granted; the response is the generic
+  500 page with the security headers. Same class as R9 (non-ASCII username), which Phase 94 fixed
+  for usernames only. Found by the Phase 94 verifier. Candidate fix: compare the API key as UTF-8
+  bytes, plus a regression test. Not scheduled.
+
+### Phase 94 fix-round-5 review leftovers (94-REVIEW-FIX5.md; owner 2026-12-06: stopping rule, SA-01 backlog)
+
+- **Phase 94 FIX5 SA-01: a password change or reset does not replace the API key**
+  (`triggarr/web/routes.py` `change_password`, `reset_confirm_post`). Someone who has access before the change,
+  for example through a stolen session, can create an API key, and that key keeps working after the password
+  changes. This is not new in v2.15. Options for the owner: replace the key on every password change or reset,
+  which breaks automation clients until they get the new key; show a reminder to regenerate the key after a
+  password change; or accept the behavior and document it. Today the key can be regenerated by hand on the
+  Settings page. Owner decision 2026-12-06: decide later. Not scheduled.
+- **Phase 94 FIX5 IN-01: a request refused because its sign-in changed while it waited is a dead end in the
+  browser.** Regenerating the API key through htmx does nothing visible on a 401. The sign-in method form shows
+  a bare text page. Candidate fix: send browsers a 303 to `/login?next=/settings`, plus `HX-Redirect` for htmx
+  requests. Not scheduled.
+- **Phase 94 FIX5 IN-02: gaps in the stale-credential tests.**
+  - No coverage for the disabled or external basis, a sign-in method change while a request waits,
+    `needs_setup`, or a request with no recorded basis.
+  - No passing-case test for `save_security`.
+  - `_send_while_locked` has an unused `method` parameter.
+  - When `_queued_on_lock` times out, the request task is left running.
+
+  Not scheduled.
+- **Phase 94 FIX5 IN-03 (with FIX6 IN-02): wrong return annotations.** `save_security`, `regenerate_api_key_endpoint` and `save_settings` can now
+  return the plain-text 401 from `credential_basis.refused`, which their annotations don't cover. Candidate
+  fix: union return types and `response_model=None`, as `setup_post` does. Not scheduled.
+- **Phase 94 FIX5 IN-04: the browser-boundary test list check reads only top-level functions in one file, and
+  `check_junit` matches tests by name only, not by module.** A test inside a class, or in a second test file,
+  would not be pinned. Candidate fix: build the list from `pytest --collect-only`, and match on
+  (classname, name). Not scheduled.
+- **PR #75 Codex `59d777e4` F001 and Greptile 4819469670 (low): false "untrusted proxy"
+  warnings for trusted forwarded addresses with a port or a bracketed IPv6 address**
+  (`triggarr/web/middleware.py` `_warn_untrusted_forwarder`). The header entries are only whitespace-stripped
+  before they are compared with the address uvicorn resolved, so a correctly configured proxy produces
+  misleading warnings. This is log noise only: there is no bypass. Candidate fix: normalize entries the way
+  uvicorn's parser does (brackets, optional port) before comparing, and add regression tests. Not scheduled.
+- **Phase 94 FIX6 IN-01: `remove_instance` and `add_instance` do not re-check the admitting credential under
+  `search_lock`.** A request admitted just before a password change could still remove or add an instance
+  afterwards. That can be undone and does not reveal a stored key, unlike the settings save fixed in FIX5 WR-01.
+  Candidate fix: the same `credential_basis.still_current` check, with tests. Not scheduled.
+- **Phase 94 FIX7 IN-01: no passing-case test for the settings-save race.** No test shows that the same form,
+  sent with a credential that is still valid, does repoint the instance. Without one, a change to the
+  form-field format could make the refusal test's URL assertion pass vacuously again. Candidate fix: a
+  `rotate=False` case that asserts the new URL. Not scheduled.
+- **Phase 94 FIX8 IN-01: `_forwarded_host` and uvicorn disagree on a few unusual port spellings.** The function
+  accepts a port only when it is all digits; uvicorn uses `int()`, which also accepts forms such as `+80` or
+  ` 80`. No such value can hide a warning. Not scheduled.
+- **Phase 94 FIX8 IN-02: gaps in the same-origin page tests.** The tests do not check the sub-path on JavaScript
+  strings or `data-base-url`, and they do not render the migration banner or tag autocomplete. Phase 95's
+  compatibility matrix covers more of this. Not scheduled.
+- **Phase 94 FIX9 IN-01/IN-02/IN-03: narrow scope of the address scans.** The first Python scan in
+  `tests/test_same_origin_redirects.py` does not see `request.headers['host']`, `URL(scope=...)` or `scope["server"]`
+  outside redirect values (the redirect rule covers redirects themselves). It also scans the whole package, so a
+  harmless `client.base_url` in `triggarr/clients/` would fail it. The one-line X-Forwarded-For pin cannot see
+  `headers["x-forwarded-for"]` or a name held in a variable. Not scheduled.
+- **Phase 94 FIX10 WR-01/WR-02 (owner 2026-12-06: stop the loop, backlog): the redirect rule in
+  `tests/test_same_origin_redirects.py` can be fooled by unusual code.** It follows variables only through
+  plain `=` assignments, so function parameters, `x: str =`, `+=`, walrus, loop and unpacking assignments slip
+  past. It also never finds `module.RedirectResponse` or aliased imports, `headers.append`, `setdefault` or
+  `update`, header names held in constants, `Response(headers=dict(location=...))`, or helpers outside
+  `triggarr/web/*.py`. The product code has none of these today. Candidate fix: a runtime check (render
+  every route through an upstream http host and assert each Location is a path), instead of more AST cases.
+  Not scheduled.
+- **Phase 94 FIX10 IN-01/IN-02/IN-03: the redirect rule's limits.** The `seen >= 15` floor allows 5 of 20
+  redirects to drop out; pin the exact set. The safe helpers are trusted by name, so a redefined `app_path`,
+  any `root_path`-named variable, or text after `app_path(...)` (for example a `//host` suffix) passes. The
+  template scan can be dodged with `{% set r = request %}` or `|attr`. Not scheduled.

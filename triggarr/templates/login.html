@@ -15,7 +15,7 @@
   <p class="text-red-500 text-sm text-center mt-4" aria-live="polite">{{ error }}</p>
   {% endif %}
 
-  <form method="post" action="{{ request.url_for('login_post') }}" class="mt-6">
+  <form method="post" action="{{ app_path(request, 'login_post') }}" class="mt-6">
     <input type="hidden" name="next" value="{{ next_url | default('', true) }}">
     <div class="space-y-4">
       <div>
@@ -41,7 +41,7 @@
   </form>
   {% if needs_setup is defined and not needs_setup %}
   <p class="text-triggarr-muted text-sm text-center mt-4">
-    <a href="{{ request.url_for('reset_request_page') }}" class="hover:underline">Forgot password?</a>
+    <a href="{{ app_path(request, 'reset_request_page') }}" class="hover:underline">Forgot password?</a>
   </p>
   {% endif %}
 </div>

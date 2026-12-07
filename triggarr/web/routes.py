@@ -35,6 +35,7 @@ from pydantic import SecretStr
 from triggarr.attribution import get_attribution_disclosure
 from triggarr.auth import (
     COOKIE_MAX_AGE,
+    PasswordCheckAborted,
     generate_api_key,
     generate_reset_token,
     generate_session_secret,
@@ -78,9 +79,11 @@ from triggarr.search.scheduler import (
 from triggarr.startup import collect_secrets
 from triggarr.state import _default_instance_state, save_state
 from triggarr.version import get_display_version
+from triggarr.web import credential_basis
 from triggarr.web.disconnect import watch_client_disconnect
 from triggarr.web.rate_limit import AttemptLimiter, AttemptReservation
 from triggarr.web.security import is_secure_request
+from triggarr.web.urls import app_path
 from triggarr.web.validation import safe_float, safe_int, safe_log_level, validate_arr_url, validate_instance_name
 
 _PKG_DIR = Path(__file__).resolve().parent.parent
@@ -119,6 +122,8 @@ templates.env.globals["update_info"] = update_info
 # for conditional logout link visibility (D-11).
 auth_state: dict = {"active": False}
 templates.env.globals["auth_state"] = auth_state
+# In-app addresses in pages are paths on the page's own origin (see triggarr/web/urls.py).
+templates.env.globals["app_path"] = app_path
 
 
 def _runtime_config_dir(request: Request) -> Path:
@@ -236,29 +241,47 @@ def _format_duration(seconds: float | None) -> str:
     return f"{hours}h {remaining_minutes}m"
 
 
-def _safe_next_url(next_param: str | None) -> str:
-    """Validate ?next= param, rejecting open redirects. Returns safe URL or '/'.
+def _safe_next_url(next_param: str | None, root_path: str = "") -> str:
+    """Validate ?next= param, rejecting open redirects. Returns safe URL or the app root.
 
     Rejects absolute URLs (http/https), protocol-relative URLs (//),
     backslash URLs, and paths not starting with '/'. Checks both raw and
     percent-decoded forms to prevent bypass via URL encoding.
+
+    When the app is served under a sub-path (``root_path``), the value must also equal the
+    sub-path or continue with ``/`` after it, and must not contain a ``..`` path segment in its
+    raw, once-decoded or twice-decoded form; otherwise the fallback is ``<root_path>/``. With an
+    empty ``root_path`` the fallback is ``/`` and no extra rule applies.
     """
-    if not next_param:
-        return "/"
-    # Check both raw and decoded forms to prevent percent-encoding bypass
     from urllib.parse import unquote
 
+    root_path = root_path.rstrip("/")
+    fallback = f"{root_path}/"
+    if not next_param:
+        return fallback
+    # Check both raw and decoded forms to prevent percent-encoding bypass
     decoded = unquote(next_param)
     fully_decoded = unquote(decoded)
     for value in (next_param, decoded, fully_decoded):
         if value.startswith(("http://", "https://", "//")):
-            return "/"
+            return fallback
         if "\\" in value:
-            return "/"
+            return fallback
         if "\x00" in value:
-            return "/"
+            return fallback
     if not next_param.startswith("/"):
-        return "/"
+        return fallback
+    if root_path:
+        if next_param != root_path and not next_param.startswith(root_path + "/"):
+            return fallback
+        # Judge only the path: split off the query/fragment at the RAW '?'/'#' only -- an encoded
+        # %23/%3F is still a path character in the real URL, so splitting a decoded value there
+        # would hide the ".." segments after it. In the decoded forms, '?' and '#' also end a
+        # segment, so "..#x" and "..?x" are still treated as a ".." segment.
+        path = re.split(r"[?#]", next_param, maxsplit=1)[0]
+        for value in (path, unquote(path), unquote(unquote(path))):
+            if ".." in re.split(r"[/?#]", value):
+                return fallback
     return next_param
 
 
@@ -777,6 +800,11 @@ async def save_settings(request: Request) -> RedirectResponse:
     clients_to_close: list = []
     close_out_cancelled: asyncio.CancelledError | None = None
     async with request.app.state.search_lock:
+        # The credential that admitted this request may have been replaced while it waited for the lock
+        # (a password change holds it). A revoked credential must not repoint an instance: a blank key
+        # field keeps the saved key, which later searches would send to the new address (94 FIX5 WR-01).
+        if not credential_basis.still_current(request):
+            return credential_basis.refused(request)
         current_settings = request.app.state.settings
         # Checked under the lock, against the settings this save would replace:
         # a form rendered before an instance was added or removed elsewhere is
@@ -787,13 +815,13 @@ async def save_settings(request: Request) -> RedirectResponse:
         submitted_token = form.get(INSTANCE_LIST_FIELD)
         if not isinstance(submitted_token, str):
             logger.warning("Settings save refused: the form carries no instance-list fingerprint")
-            return RedirectResponse(url=str(request.url_for("settings_page")) + "?stale=1", status_code=303)
+            return RedirectResponse(url=app_path(request, "settings_page") + "?stale=1", status_code=303)
         if not secrets.compare_digest(submitted_token.encode(), _instance_list_token(current_settings).encode()):
             logger.warning("Settings save refused: the instance list changed since the settings page was loaded")
-            return RedirectResponse(url=str(request.url_for("settings_page")) + "?stale=1", status_code=303)
+            return RedirectResponse(url=app_path(request, "settings_page") + "?stale=1", status_code=303)
         new_settings = _settings_from_form(form, current_settings)
         if new_settings is None:
-            return RedirectResponse(url=str(request.url_for("settings_page")) + "?rejected=1", status_code=303)
+            return RedirectResponse(url=app_path(request, "settings_page") + "?rejected=1", status_code=303)
 
         # Config is valid -- serialize from validated model (SecretStr extraction in _settings_to_dict)
         await asyncio.get_running_loop().run_in_executor(
@@ -985,7 +1013,7 @@ async def save_settings(request: Request) -> RedirectResponse:
                 )
         raise close_out_cancelled
 
-    return RedirectResponse(url=request.url_for("settings_page"), status_code=303)
+    return RedirectResponse(url=app_path(request, "settings_page"), status_code=303)
 
 
 @router.get("/api/tags/{app_name}/{instance_name}", response_class=HTMLResponse)
@@ -1074,7 +1102,7 @@ async def add_instance(request: Request) -> HTMLResponse | RedirectResponse:
         triggarr_state.setdefault(app_name, {})
         triggarr_state[app_name][instance_name] = _default_instance_state()
 
-    return RedirectResponse(url=request.url_for("settings_page"), status_code=303)
+    return RedirectResponse(url=app_path(request, "settings_page"), status_code=303)
 
 
 def _removal_failed_response(request: Request, instance_name: str) -> HTMLResponse:
@@ -1236,7 +1264,7 @@ async def remove_instance(request: Request, app_name: str, instance_name: str) -
                 # 4xx body, so answer exactly like a successful removal: a
                 # full navigation that drops the stale row (and binds the new
                 # CSP nonce, SEC-01). Nothing is echoed back.
-                return HTMLResponse("", headers={"HX-Redirect": str(request.url_for("settings_page"))})
+                return HTMLResponse("", headers={"HX-Redirect": app_path(request, "settings_page")})
             return HTMLResponse(f"Instance '{html.escape(instance_name)}' not found", status_code=400)
 
         # Read from server-side settings before the instance is dropped; never
@@ -1471,7 +1499,7 @@ async def remove_instance(request: Request, app_name: str, instance_name: str) -
         # been applied to live state as well, so let the cancellation through.
         raise cancelled
 
-    settings_url = str(request.url_for("settings_page"))
+    settings_url = app_path(request, "settings_page")
     if request.headers.get("HX-Request") == "true":
         # SEC-01 / codex M0: avoid HTMX body-swap inheriting old CSP nonce.
         # HX-Redirect forces a full browser navigation so the new document
@@ -1887,7 +1915,7 @@ async def setup_page(request: Request) -> HTMLResponse | RedirectResponse:
     """
     auth = request.app.state.settings.auth
     if not auth.needs_setup:
-        return RedirectResponse(url=str(request.url_for("login_page")) + "?setup=done", status_code=302)
+        return RedirectResponse(url=app_path(request, "login_page") + "?setup=done", status_code=302)
     return templates.TemplateResponse(
         request=request,
         name="setup.html",
@@ -1904,7 +1932,7 @@ async def setup_post(request: Request) -> HTMLResponse | RedirectResponse:
     """
     auth = request.app.state.settings.auth
     if not auth.needs_setup:
-        return RedirectResponse(url=str(request.url_for("login_page")) + "?setup=done", status_code=302)
+        return RedirectResponse(url=app_path(request, "login_page") + "?setup=done", status_code=302)
 
     form = await request.form()
     username = form.get("username", "").strip()
@@ -1945,7 +1973,7 @@ async def setup_post(request: Request) -> HTMLResponse | RedirectResponse:
         # Re-check inside lock to prevent race condition (Pitfall 5)
         current_settings = request.app.state.settings
         if not current_settings.auth.needs_setup:
-            return RedirectResponse(url=str(request.url_for("login_page")) + "?setup=done", status_code=302)
+            return RedirectResponse(url=app_path(request, "login_page") + "?setup=done", status_code=302)
 
         # Build new settings with auth configured
         updated = current_settings.model_copy(update={"auth": new_auth})
@@ -1994,10 +2022,10 @@ async def login_page(request: Request) -> HTMLResponse | RedirectResponse:
     cookie = request.cookies.get("triggarr_session")
     username = validate_session(cookie, auth.session_secret.get_secret_value())
     if username:
-        return RedirectResponse(url=request.url_for("dashboard"), status_code=302)
+        return RedirectResponse(url=app_path(request, "dashboard"), status_code=302)
 
     raw_next = request.query_params.get("next", "")
-    next_url = _safe_next_url(raw_next) if raw_next else ""
+    next_url = _safe_next_url(raw_next, request.scope.get("root_path", "")) if raw_next else ""
 
     # Show info message when redirected from /setup (setup already completed)
     info = None
@@ -2087,7 +2115,7 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Resp
                 "error": f"Too many login attempts, try again in {minutes} minute{'s' if minutes != 1 else ''}",
                 "info": None,
                 "username": username,
-                "next_url": _safe_next_url(next_url) if next_url else "",
+                "next_url": _safe_next_url(next_url, request.scope.get("root_path", "")) if next_url else "",
                 "needs_setup": auth.needs_setup,
             },
             status_code=429,
@@ -2098,10 +2126,23 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Resp
     # Verify credentials. Empty fields and a wrong username never reach bcrypt or start a watch.
     credentials_ok = False
     client_gone = False
-    if username and password and secrets.compare_digest(username, auth.username):
+    check_aborted = False
+    # compare_digest raises TypeError for non-ASCII str arguments, so compare bytes.
+    if username and password and secrets.compare_digest(username.encode(), auth.username.encode()):
         async with watch_client_disconnect(request.receive) as watch:
-            credentials_ok = await verify_password_async(password, auth.password_hash.get_secret_value())
+            try:
+                credentials_ok = await verify_password_async(
+                    password, auth.password_hash.get_secret_value(), abort_if=watch.client_gone
+                )
+            except PasswordCheckAborted:
+                check_aborted = True
             client_gone = watch.client_gone()
+
+    if check_aborted:
+        # The client left while this login waited for a hash slot: no password check was run. The
+        # attempt stays counted and nothing is given back.
+        logger.info("Login check skipped: client disconnected while waiting for a hash slot; attempt stays counted")
+        return Response(status_code=400)
 
     if credentials_ok and client_gone:
         # The client disconnected before the check finished: nobody receives this response. The
@@ -2116,7 +2157,10 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Resp
         _release_attempt(reservation)
         # Success: set session cookie and redirect
         session_value = sign_session(username, auth.session_secret.get_secret_value())
-        redirect_url = _safe_next_url(next_url) if next_url else str(request.url_for("dashboard"))
+        if next_url:
+            redirect_url = _safe_next_url(next_url, request.scope.get("root_path", ""))
+        else:
+            redirect_url = app_path(request, "dashboard")
         response = RedirectResponse(url=redirect_url, status_code=303)
         response.set_cookie(
             "triggarr_session",
@@ -2138,7 +2182,7 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Resp
             "error": "Invalid username or password",
             "info": None,
             "username": username,
-            "next_url": _safe_next_url(next_url) if next_url else "",
+            "next_url": _safe_next_url(next_url, request.scope.get("root_path", "")) if next_url else "",
             "needs_setup": auth.needs_setup,
         },
     )
@@ -2147,7 +2191,7 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Resp
 @router.post("/logout")
 async def logout(request: Request) -> RedirectResponse:
     """Clear session cookie and redirect to login page (D-09)."""
-    response = RedirectResponse(url=request.url_for("login_page"), status_code=303)
+    response = RedirectResponse(url=app_path(request, "login_page"), status_code=303)
     response.delete_cookie(
         "triggarr_session",
         path="/",
@@ -2265,10 +2309,14 @@ async def save_security(request: Request) -> RedirectResponse:
 
     if auth_method not in _ALLOWED_AUTH_METHODS:
         # Reject invalid/disabled method -- redirect without change
-        return RedirectResponse(url=request.url_for("settings_page"), status_code=303)
+        return RedirectResponse(url=app_path(request, "settings_page"), status_code=303)
 
     config_path = request.app.state.config_path
     async with request.app.state.search_lock:
+        # The credential that admitted this request may have been replaced while it waited for the lock
+        # (a password change holds it); a revoked credential must not move sign-in elsewhere.
+        if not credential_basis.still_current(request):
+            return credential_basis.refused(request)
         current_settings = request.app.state.settings
         new_auth = current_settings.auth.model_copy(update={"method": auth_method})
         updated = current_settings.model_copy(update={"auth": new_auth})
@@ -2283,7 +2331,7 @@ async def save_security(request: Request) -> RedirectResponse:
     _new_secrets = collect_secrets(request.app.state.settings)
     setup_logging(request.app.state.settings.general.log_level, _new_secrets)
 
-    return RedirectResponse(url=request.url_for("settings_page"), status_code=303)
+    return RedirectResponse(url=app_path(request, "settings_page"), status_code=303)
 
 
 @router.post("/settings/api-key/regenerate")
@@ -2293,6 +2341,10 @@ async def regenerate_api_key_endpoint(request: Request) -> HTMLResponse:
 
     config_path = request.app.state.config_path
     async with request.app.state.search_lock:
+        # The credential that admitted this request may have been replaced while it waited for the lock
+        # (a password change holds it); a revoked credential must not be issued a new API key.
+        if not credential_basis.still_current(request):
+            return credential_basis.refused(request)
         current_settings = request.app.state.settings
         new_auth = current_settings.auth.model_copy(update={"api_key": SecretStr(new_key)})
         updated = current_settings.model_copy(update={"auth": new_auth})
@@ -2677,8 +2729,8 @@ async def reset_confirm_post(request: Request) -> HTMLResponse:
             "Password reset applied; session secret rotated. "
             "Auto-login skipped: no username configured."
         )
-        return RedirectResponse(url=request.url_for("login_page"), status_code=303)
-    response = RedirectResponse(url=request.url_for("dashboard"), status_code=303)
+        return RedirectResponse(url=app_path(request, "login_page"), status_code=303)
+    response = RedirectResponse(url=app_path(request, "dashboard"), status_code=303)
     response.set_cookie(
         "triggarr_session",
         sign_session(refreshed_username, new_session_secret),
