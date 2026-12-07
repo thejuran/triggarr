@@ -362,6 +362,32 @@ def test_slash_redirect_keeps_an_encoded_question_mark_or_hash_in_the_path(prefi
 
 
 @pytest.mark.parametrize("prefix", PREFIXES)
+def test_slash_redirect_keeps_an_encoded_query_through_a_real_server(prefix):
+    with _real_server(prefix) as server:
+        response = raw_request(server.port, "GET", "/login/?a=%C3%A9&b=1")
+        assert response.status == 307, f"status {response.status}"
+        assert response.header("location") == f"{prefix}/login?a=%C3%A9&b=1"
+
+
+@pytest.mark.parametrize(
+    ("raw_query", "expected"),
+    [(b"q=\xc3\xa9", "q=%C3%A9"), (b"\xff", "%FF"), (b"a=%C3%A9&b=1", "a=%C3%A9&b=1"), (b"a=1#x", "a=1%23x")],
+    ids=["utf8", "invalid-utf8", "already-encoded", "hash"],
+)
+def test_slash_redirect_target_keeps_the_query_bytes(raw_query, expected):
+    """95 FIX1 WR-01: the query is passed on byte for byte, not decoded as latin-1 and encoded again.
+
+    uvicorn's parsers refuse raw non-ASCII bytes before the app runs, so this is checked on the helper
+    with the bytes an ASGI server may put in ``query_string``.
+    """
+    from triggarr.web.urls import _slash_redirect_target
+
+    app = build_production_app(_configured_auth())
+    scope = {"type": "http", "method": "GET", "path": "/login/", "root_path": "", "query_string": raw_query}
+    assert _slash_redirect_target(app.router, scope) == f"/login?{expected}"
+
+
+@pytest.mark.parametrize("prefix", PREFIXES)
 def test_slash_redirect_never_points_at_another_site(prefix):
     with _real_server(prefix) as server:
         for target in ("//evil.example/login/", "//evil.example/", "///evil.example/login/"):

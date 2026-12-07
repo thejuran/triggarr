@@ -52,8 +52,11 @@ def _slash_redirect_target(router: Router, scope: Scope) -> str | None:
         return None
     # The scope path is decoded: re-escape what would otherwise end the path, as the framework's URL does.
     target = target.replace("?", "%3F").replace("#", "%23").replace("\\", "%5C")
+    # Pass the query on byte for byte: printable ASCII as is, every other byte (and "#", which would start a
+    # fragment) percent-encoded. Decoding it as text first would encode non-ASCII bytes twice (95 FIX1 WR-01).
     query = scope.get("query_string", b"")
-    return target + ("?" + query.decode("latin-1") if query else "")
+    encoded = "".join(chr(b) if 0x20 < b < 0x7F and b != 0x23 else f"%{b:02X}" for b in query)
+    return target + ("?" + encoded if query else "")
 
 
 def _same_origin_not_found(router: Router, original: ASGIApp) -> ASGIApp:
