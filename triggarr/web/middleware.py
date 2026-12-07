@@ -248,7 +248,9 @@ def _warn_untrusted_forwarder(request: Request) -> None:
     address in the header looks trusted here. No other forwarded header is read.
     """
     try:
-        value = request.headers.get("x-forwarded-for")
+        # uvicorn joins every X-Forwarded-For line before it picks the client, so read them all (a proxy
+        # such as HAProxy adds its own line rather than appending to the client's).
+        value = ",".join(request.headers.getlist("x-forwarded-for"))
         if not value:
             return
         client_ip = request.client.host if request.client else "unknown"
