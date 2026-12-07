@@ -5663,3 +5663,19 @@ async def test_history_unconfirmed_detail_tooltip_is_escaped(test_app):
         text = tc.get("/partials/history-results").text
     assert "<script>x</script>" not in text
     assert "&#34;&gt;&lt;script&gt;" in text
+
+
+@pytest.mark.parametrize("root_path", ["", "/triggarr"])
+@pytest.mark.parametrize("path", ["/settings", "/", "/history"])
+async def test_signed_in_pages_use_same_origin_paths(test_app, path, root_path):
+    """Greptile 4764909827: behind an unlisted HTTPS proxy the app sees http and the upstream host.
+
+    Settings posts stored API keys; none of its forms, links or htmx requests may carry that address.
+    """
+    from tests.test_same_origin_pages import assert_same_origin
+
+    transport = ASGITransport(app=test_app, root_path=root_path)
+    async with httpx.AsyncClient(transport=transport, base_url="http://triggarr-upstream:9696") as client:
+        resp = await client.get(root_path + path)
+    assert resp.status_code == 200, resp.text[:200]
+    assert_same_origin(resp.text, root_path)
