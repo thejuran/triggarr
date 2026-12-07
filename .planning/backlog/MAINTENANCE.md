@@ -689,3 +689,14 @@ vibe-check). Deferred here, all plan text or test-harness wording:
 - **95-REVIEW-FIX3 IN-02: `absolute_redirect off` in `subpath-nginx.conf` covers only the exact `/triggarr`
   location.** Moving it to the server block would cover any redirect nginx builds itself. The shipped file has
   no other such redirect. Not scheduled.
+- **Codex 9e16a85339b5:a1:F001 (low): `collect_addresses` in `tests/test_compat_regressions.py` misreads
+  single-quoted attributes.** `re.findall` returns `""` for the unmatched double-quote group, and that empty
+  string is used. A valid `action='/triggarr/login'` is then rejected. Test-only: the templates use double quotes
+  today. Candidate fix: `finditer` and pick the group that is not None, plus self-tests for both quote styles.
+  Not scheduled.
+- **Vibe-check 95 pass 3 Medium (deferred): `login_post` and `login_get` build the login.html error response by
+  hand in four places** (`triggarr/web/routes.py`, ~2037/2113/2162/2205). Candidate fix: one helper that renders
+  the page with an error and status. Not scheduled.
+- **Vibe-check 95 pass 3, sub-threshold: `tests/e2e/test_password_change_reset.py` (~119) waits only for the
+  modal to close after "Reset Password",** with no positive wait for the success state. This could be flaky in
+  CI. Candidate fix: wait for the post-reset page or message. Not scheduled.

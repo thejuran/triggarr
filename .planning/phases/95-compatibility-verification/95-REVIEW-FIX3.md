@@ -128,3 +128,15 @@ _Depth: standard_
 ## Dispositions (2026-12-06)
 
 - **IN-01, IN-02:** backlogged in `.planning/backlog/MAINTENANCE.md` under the stopping rule. The round has no blocker or warning.
+
+## Paired Codex pass on 9e16a853 (contract run, pre-merge a1)
+
+- **Status:** complete on `9e16a85339b58be79ac65789b1ced5dcd8b075cf` (base `6212e471`), trusted mode. Evidence is in `codex/9e16a85339b5-pre-merge-a1.*`. The transcript is withheld.
+- **Codex `9e16a85339b5:a1:F001` (low): `collect_addresses` in `tests/test_compat_regressions.py` misreads single-quoted HTML attributes.** It takes the empty double-quote capture. It was reproduced, and it is test-only: today's templates use double quotes. It goes to the backlog under the stopping rule, since a low finding is not fixed in-phase.
+
+## Vibe-check pass 3 on 9e16a853 (deep, range `6212e471..HEAD`, `.planning/` excluded)
+
+- **Warning: private Starlette import at `triggarr/web/urls.py:12`.** It was 95-REVIEW IN-02, and three reviewers raised it. It is fixed in `eb350fdb` (`fix(review-pass-3)`) by switching to the public `starlette.routing` import. ruff is clean, and the full suite gave 5135 passed and 1 skipped (pytest rc 0).
+- **Medium: a fourth copy of the login.html error response in `routes.py`.** It is deferred as a refactor and backlogged.
+- **Sub-threshold, backlogged:** the browser password-reset test has no positive wait for success after "Reset Password".
+- Vibe-check's own Codex step was skipped (`phase-diff-has-uncommitted-tail`, the owner's unrelated `.planning/config.json` edit). The contract Codex pass above covers this commit.
