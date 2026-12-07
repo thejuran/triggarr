@@ -616,3 +616,9 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   sent with a credential that is still valid, does repoint the instance. Without one, a change to the
   form-field format could make the refusal test's URL assertion pass vacuously again. Candidate fix: a
   `rotate=False` case that asserts the new URL. Not scheduled.
+- **Phase 94 FIX8 IN-01: `_forwarded_host` and uvicorn disagree on a few unusual port spellings.** The function
+  accepts a port only when it is all digits; uvicorn uses `int()`, which also accepts forms such as `+80` or
+  ` 80`. No such value can hide a warning. Not scheduled.
+- **Phase 94 FIX8 IN-02: gaps in the same-origin page tests.** The tests do not check the sub-path on JavaScript
+  strings or `data-base-url`, and they do not render the migration banner or tag autocomplete. Phase 95's
+  compatibility matrix covers more of this. Not scheduled.
