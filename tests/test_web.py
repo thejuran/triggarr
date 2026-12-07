@@ -2453,7 +2453,6 @@ async def test_remove_instance_cancelled_through_middleware_stack_still_closes_c
     runs must still finish closing the removed instance's client before the
     cancellation propagates, so its connection is not leaked.
     """
-
     from starlette.middleware.base import BaseHTTPMiddleware
 
     class Passthrough(BaseHTTPMiddleware):

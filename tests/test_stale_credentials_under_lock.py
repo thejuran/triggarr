@@ -25,6 +25,7 @@ from tests.realserver import build_production_app
 from tests.test_auth_hashing_async import _basic_header, _client, _session_header
 from tests.test_auth_routes import _TEST_API_KEY, _TEST_PASSWORD_HASH, _configured_auth
 from triggarr.auth import generate_session_secret, hash_password
+from triggarr.models.config import InstanceConfig
 from triggarr.web import routes
 
 _ROTATED_HASH = hash_password("rotated-pass-1")
@@ -146,14 +147,19 @@ async def test_settings_save_refused_when_its_credential_was_replaced_while_queu
     app = _app(tmp_path, auth_method)
     app.state.state_path = tmp_path / "state.json"
     app.state.scheduler = None
-    before = app.state.settings
+    saved = InstanceConfig(url="http://radarr:7878", api_key="k" * 32, enabled=False, id="a" * 32)
+    app.state.settings = app.state.settings.model_copy(update={"radarr": {"main": saved}})
+    # The state save_settings reads after its write, so a regression fails on an assertion, not a crash.
+    app.state.triggarr_state = {"radarr": {}, "sonarr": {}, "lidarr": {}, "search_log": []}
+    app.state.radarr_clients, app.state.sonarr_clients, app.state.lidarr_clients = {}, {}, {}
+    app.state.tag_cache = {}
     form = {
-        routes.INSTANCE_LIST_FIELD: routes._instance_list_token(before),
-        "radarr.main.url": "http://attacker.example:7878",
-        "radarr.main.api_key": "",
+        routes.INSTANCE_LIST_FIELD: routes._instance_list_token(app.state.settings),
+        "radarr__main__url": "http://attacker.example:7878",
+        "radarr__main__api_key": "",
     }
     resp = await _send_while_locked(app, kind, auth_method, "/settings", form, rotate=True)
 
     assert resp.status_code == 401
-    assert app.state.settings.radarr == before.radarr
+    assert app.state.settings.radarr["main"].url == "http://radarr:7878", "a revoked credential repointed an instance"
     assert not (tmp_path / "triggarr.toml").exists(), "settings were written for a revoked credential"
