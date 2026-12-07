@@ -9,7 +9,7 @@ to run it with tracing, screenshots or video).
 from __future__ import annotations
 
 from collections.abc import Iterator
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import pytest
 from playwright.sync_api import Page
@@ -67,6 +67,28 @@ def test_subpath_unauthenticated_redirect_keeps_the_prefix(subpath_env: RowEnv) 
 
 def test_subpath_slash_redirect_keeps_the_prefix(subpath_env: RowEnv) -> None:
     flows.check_slash_redirect(subpath_env)
+
+
+def test_subpath_bare_prefix_stays_on_the_public_address(subpath_env: RowEnv) -> None:
+    """``GET <base>`` (no trailing slash) reaches the application without leaving the published address.
+
+    The proxy is published on a port other than its listening port, so a redirect built from the proxy's own
+    port would leave it (Phase 95 pre-merge Codex F001).
+    """
+    public = urlsplit(subpath_env.base_url)
+    url = subpath_env.base_url
+    with flows.http_client() as client:
+        for _ in range(5):
+            response = client.get(url, headers=_HTML)
+            if not 300 <= response.status_code < 400:
+                break
+            url = urljoin(str(response.request.url), response.headers["location"])
+            hop = urlsplit(url)
+            assert (hop.scheme, hop.netloc) == (public.scheme, public.netloc), f"redirected off the address: {url}"
+            assert hop.path.startswith(SUBPATH_PREFIX), f"redirected out of the prefix: {url}"
+        else:
+            pytest.fail(f"more than 5 redirects from {subpath_env.base_url}")
+    assert response.status_code == 200, f"{url} answered {response.status_code}"
 
 
 def test_subpath_cookie_is_secure_with_root_path(
