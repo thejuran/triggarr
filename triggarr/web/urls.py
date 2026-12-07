@@ -9,11 +9,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from starlette._utils import get_route_path
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import RedirectResponse
-from starlette.routing import Match, Router
+from starlette.routing import Match, Router, get_route_path
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 
