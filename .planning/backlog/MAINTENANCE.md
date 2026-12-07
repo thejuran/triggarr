@@ -670,3 +670,11 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   This is process tooling only. Candidate fix: fail when non-pass matrix verdicts exist but no routing file
   does. Not scheduled.
 
+- **95-REVIEW-FIX1 IN-01: `login_post` reads the credentials before it parses the form.** If a password change
+  lands in that gap, a user who types the new password is told "Invalid username or password" and the attempt is
+  counted. No stale cookie is issued. Candidate fix: read the auth config after the form is parsed. Not
+  scheduled.
+- **95-REVIEW-FIX1 IN-02: the `insecure_session_cookie` warning always says to add the proxy to
+  `TRUSTED_PROXY_IPS`.** A proxy that is already trusted but does not send `X-Forwarded-Proto` causes the same
+  warning, so that advice is wrong for it. Candidate fix: name both causes in the warning, `README.md` and
+  `SECURITY.md`. Not scheduled.

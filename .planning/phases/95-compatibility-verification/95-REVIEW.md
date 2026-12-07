@@ -223,7 +223,7 @@ _Depth: standard_
 
 ## Dispositions (2026-12-06)
 
-- **WR-01:** fixed in `ef212109` and `8b1f2309` (vibe-check pass 1 fixes to the slash redirect), confirmed clean by vibe-check pass 2 on `0b4d9317`.
+- **WR-01:** the path half (re-escaping `?`, `#` and `\\`) was fixed in `ef212109` and `8b1f2309`. Correction (95-REVIEW-FIX1 WR-01): the query half (latin-1 decoding) was still open at that point, and is fixed in the FIX1 round.
 - **WR-02:** fixed in `381bd62b`. `triggarr/web/app.py` `build_app`/`install_routes` assemble the app in one place, and `tests/test_app_assembly.py` guards it.
 - **IN-01 to IN-04:** backlogged in `.planning/backlog/MAINTENANCE.md` under the stopping rule.
 - **SA-01:** owner decision 2026-12-06: log an `insecure_session_cookie` warning. Done in `530405d9`.
