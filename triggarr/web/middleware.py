@@ -213,6 +213,26 @@ class OriginCheckMiddleware(BaseHTTPMiddleware):
         return Response("Forbidden", status_code=403)
 
 
+def _forwarded_host(entry: str) -> str:
+    """The host of one ``X-Forwarded-For`` entry, normalized the way uvicorn does before it uses it.
+
+    uvicorn strips the brackets of an IPv6 address and an optional port (``[2001:db8::1]:443``,
+    ``203.0.113.7:54321``) before it sets the client address, so the comparison below must use the
+    same host. Anything else is returned stripped and otherwise unchanged.
+    """
+    value = entry.strip()
+    if value.startswith("["):
+        end = value.find("]")
+        if end == -1:
+            return value
+        rest = value[end + 1 :]
+        return value[1:end] if not rest or rest.startswith(":") else value
+    if value.count(":") == 1:
+        host, _, port = value.partition(":")
+        return host if port.isdigit() else value
+    return value
+
+
 def _warn_untrusted_forwarder(request: Request) -> None:
     """Log one throttled warning when forwarded headers arrive from a peer that is not trusted.
 
@@ -232,7 +252,7 @@ def _warn_untrusted_forwarder(request: Request) -> None:
         if not value:
             return
         client_ip = request.client.host if request.client else "unknown"
-        if client_ip in {entry.strip() for entry in value.split(",")}:
+        if client_ip in {_forwarded_host(entry) for entry in value.split(",")}:
             return
         if untrusted_proxy_warnings.should_log(client_ip):
             logger.warning(
