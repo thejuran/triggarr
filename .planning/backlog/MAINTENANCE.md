@@ -652,3 +652,21 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   redirects to drop out; pin the exact set. The safe helpers are trusted by name, so a redefined `app_path`,
   any `root_path`-named variable, or text after `app_path(...)` (for example a `//host` suffix) passes. The
   template scan can be dodged with `{% set r = request %}` or `|attr`. Not scheduled.
+
+### Phase 95 pre-merge review leftovers (95-REVIEW.md; Info, stopping rule)
+
+- **95-REVIEW IN-01: the reverse-proxy guide says no example sets `X-Forwarded-Host`, but both SWAG-style files
+  set it** (`docs/reverse-proxy/README.md`, `swag-style.conf`, `swag-style-custom-port.conf`). Harmless, because
+  Triggarr ignores the header. Candidate fix: reword the guide, or drop the line from both files and add a
+  docs-in-sync assertion. Not scheduled.
+- **95-REVIEW IN-02: `triggarr/web/urls.py` imports `get_route_path` from Starlette's private `_utils` module.**
+  `middleware.py` already uses the public `starlette.routing` re-export. A Starlette update could break the
+  private import. Not scheduled.
+- **95-REVIEW IN-03: the Traefik sub-path example also matches `/triggarrfoo`**
+  (`docs/reverse-proxy/subpath-traefik-dynamic.yml`, `PathPrefix(`/triggarr`)`). The nginx and Caddy examples
+  redirect `/triggarr` to `/triggarr/`. Candidate fix: `PathPrefix(`/triggarr/`)` plus a redirect for the bare
+  prefix. Not scheduled.
+- **95-REVIEW IN-04: `tests/harness/fix_routing.py` reports success when `95-FIX-ROUTING.md` is missing.**
+  This is process tooling only. Candidate fix: fail when non-pass matrix verdicts exist but no routing file
+  does. Not scheduled.
+

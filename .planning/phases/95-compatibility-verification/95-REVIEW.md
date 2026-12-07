@@ -220,3 +220,11 @@ The result is that a test in those modules that touches a trailing-slash path ch
 _Reviewed: 2026-12-06T21:18:38Z_
 _Reviewer: Claude (bm-code-reviewer)_
 _Depth: standard_
+
+## Dispositions (2026-12-06)
+
+- **WR-01:** fixed in `ef212109` and `8b1f2309` (vibe-check pass 1 fixes to the slash redirect), confirmed clean by vibe-check pass 2 on `0b4d9317`.
+- **WR-02:** fixed in `381bd62b`. `triggarr/web/app.py` `build_app`/`install_routes` assemble the app in one place, and `tests/test_app_assembly.py` guards it.
+- **IN-01 to IN-04:** backlogged in `.planning/backlog/MAINTENANCE.md` under the stopping rule.
+- **SA-01:** owner decision 2026-12-06: log an `insecure_session_cookie` warning. Done in `530405d9`.
+- **Codex `e5ac0daa` F001 (login race):** owner decision 2026-12-06: fix in Phase 95 after #72 merges. Fixed in `0efd35a8`.
