@@ -683,3 +683,9 @@ vibe-check). Deferred here, all plan text or test-harness wording:
 - **Process note (Phase 95, 2026-12-06): a local commit (`477844d7`) was made while one test failed.** The
   commit command checked `tail`'s exit status instead of pytest's. It was fixed forward in `f529b995` before
   any push. Run gating suites with their own exit status checked before committing.
+- **95-REVIEW-FIX3 IN-01: `test_subpath_bare_prefix_stays_on_the_public_address` does not assert that at least
+  one redirect happened.** Its prefix check also accepts `/triggarrfoo`, and a redirect without a Location fails
+  with a `KeyError` instead of a clear message. It passes for the right reasons today. Not scheduled.
+- **95-REVIEW-FIX3 IN-02: `absolute_redirect off` in `subpath-nginx.conf` covers only the exact `/triggarr`
+  location.** Moving it to the server block would cover any redirect nginx builds itself. The shipped file has
+  no other such redirect. Not scheduled.
