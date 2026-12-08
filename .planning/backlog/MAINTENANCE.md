@@ -722,3 +722,6 @@ vibe-check). Deferred here, all plan text or test-harness wording:
 - **95-REVIEW-FIX5 SA-01 (accepted, owner 2026-12-08): a developer who re-runs a failing compat test locally with
   `--tb=long` or `--showlocals` sees the throwaway test key on their own screen.** CI output and the uploaded
   JUnit file are not affected. The guarantee covers CI only, by owner decision.
+- **95-REVIEW-FIX6 IN-01: the "cross-site blocked" failure message in the nginx Host-rewrite key test still says
+  "for a key client",** but the test now also covers a no-Origin sign-in. Candidate fix: reword the message (not
+  the test name, which other records cite). Not scheduled.
