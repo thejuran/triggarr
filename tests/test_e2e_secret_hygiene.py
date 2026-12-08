@@ -142,25 +142,33 @@ def test_forced(secret_value):
 '''
 
 
-def test_real_pytest_run_redacts_terminal_and_junit(tmp_path) -> None:
-    """A forced failure through real pytest (CI=true): no whole or cut value in the terminal or JUnit file, the
-    teardown section is redacted too, and the summary line and JUnit message stay the real error (FIX7)."""
+def _run_probe(tmp_path, probe, junit):
+    """Run ``probe`` through real pytest in a clean environment: CI on, no colour, no inherited pytest options."""
     import os
     import subprocess
     import sys
     from pathlib import Path
-    from xml.etree import ElementTree
 
     repo = Path(__file__).resolve().parent.parent
+    dropped = {"FORCE_COLOR", "PY_COLORS", "NO_COLOR", "PYTEST_ADDOPTS", "PYTEST_PLUGINS", "PYTEST_DEBUG"}
+    env = {name: value for name, value in os.environ.items() if name not in dropped}
+    env.update({"CI": "true", "PYTHONPATH": str(repo)})
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", str(probe), "-p", "tests.e2e.conftest", "-p", "no:cacheprovider",
+         "-rf", "--color=no", "--tb=long", "--junitxml", str(junit), "--rootdir", str(tmp_path)],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120, check=False,
+    )
+
+
+def test_real_pytest_run_redacts_terminal_and_junit(tmp_path) -> None:
+    """A forced failure through real pytest (CI=true): no whole or cut value in the terminal or JUnit file, the
+    teardown section is redacted too, and the summary line and JUnit message stay the real error (FIX7)."""
+    from xml.etree import ElementTree
+
     probe = tmp_path / "test_probe_redaction.py"
     probe.write_text(_PROBE)
     junit = tmp_path / "probe.xml"
-    env = {**os.environ, "CI": "true", "PYTHONPATH": str(repo)}
-    result = subprocess.run(
-        [sys.executable, "-m", "pytest", str(probe), "-p", "tests.e2e.conftest", "-p", "no:cacheprovider",
-         "-rf", "--junitxml", str(junit), "--rootdir", str(tmp_path)],
-        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120, check=False,
-    )
+    result = _run_probe(tmp_path, probe, junit)
     assert result.returncode == 1, result.stdout[-2000:]
     terminal = result.stdout + result.stderr
     xml_text = junit.read_text()
@@ -173,3 +181,25 @@ def test_real_pytest_run_redacts_terminal_and_junit(tmp_path) -> None:
     failure = ElementTree.fromstring(xml_text).find(".//failure")
     assert failure is not None
     assert "forced failure in helper" in failure.get("message", "")
+
+
+_DIFF_PROBE = '''
+VALUE = "S3cr3t" + "q7Zp" * 80 + "TAILEND9"
+
+
+def test_diff(sensitive_registry):
+    sensitive_registry.register(VALUE)
+    assert VALUE == "S3cr3t" + "q7Zp" * 80 + "OTHER123"
+'''
+
+
+def test_real_pytest_assertion_diff_does_not_show_the_end_of_a_value(tmp_path) -> None:
+    """pytest's diff skips identical leading characters and prints the rest: the value's end must not survive."""
+    probe = tmp_path / "test_probe_diff.py"
+    probe.write_text(_DIFF_PROBE)
+    junit = tmp_path / "diff.xml"
+    result = _run_probe(tmp_path, probe, junit)
+    assert result.returncode == 1, result.stdout[-2000:]
+    for output in (result.stdout + result.stderr, junit.read_text()):
+        assert "TAILEND9" not in output
+        assert "pTAILEND" not in output

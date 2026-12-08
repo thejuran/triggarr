@@ -122,15 +122,27 @@ class SensitiveRegistry:
         return redacted
 
 
-# pytest shortens long printed values to ``head...tail``, so a value cut there no longer matches whole.
+# pytest shortens long printed values to ``head...tail``, and an assertion diff skips identical leading or
+# trailing characters, so a printed value may be only its start or its end.
 _CUT_MARK = "..."
 _MIN_FRAGMENT = 6
+_MIN_LOOSE_PIECE = 10
 
 
 def _redact_cut_fragments(text: str, value: str) -> str:
-    """Replace a start or end piece of ``value`` that sits against a ``...`` cut mark."""
-    if _CUT_MARK not in text or len(value) <= _MIN_FRAGMENT:
+    """Replace a start or end piece of ``value``: from 6 characters against a ``...`` cut mark, anywhere from 10.
+
+    The longest piece is replaced first, so a shorter piece of the same value never leaves part of it behind.
+    """
+    if len(value) <= _MIN_FRAGMENT:
         return text
+    for size in range(len(value) - 1, _MIN_FRAGMENT - 1, -1):
+        head, tail = value[:size], value[-size:]
+        if size >= _MIN_LOOSE_PIECE:
+            text = text.replace(head, "***").replace(tail, "***")
+        elif _CUT_MARK in text:
+            text = text.replace(head + _CUT_MARK, "***" + _CUT_MARK).replace(_CUT_MARK + tail, _CUT_MARK + "***")
+    return text
     for size in range(len(value) - 1, _MIN_FRAGMENT - 1, -1):
         text = text.replace(value[:size] + _CUT_MARK, "***" + _CUT_MARK)
         text = text.replace(_CUT_MARK + value[-size:], _CUT_MARK + "***")
@@ -262,8 +274,9 @@ def pytest_runtest_makereport(
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
     """Record each phase's report on the item so a fixture teardown can check rep_call.failed.
 
-    A failing report is also redacted here, before the terminal or the JUnit file sees it: pytest prints the
-    arguments of the failing frames, and a helper may have been handed a password, cookie or key as plain text.
+    Every report is also redacted here, before the terminal or the JUnit file sees it: its captured sections
+    always, and a failing report's traceback, because pytest prints the arguments of the failing frames and a
+    helper may have been handed a password, cookie or key as plain text.
     """
     report = yield
     registry: SensitiveRegistry | None = getattr(item.config, "_e2e_sensitive_registry", None)
