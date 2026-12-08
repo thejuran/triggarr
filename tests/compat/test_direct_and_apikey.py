@@ -9,7 +9,6 @@ value.
 from __future__ import annotations
 
 import json
-import re
 import threading
 import time
 import urllib.error
@@ -34,7 +33,7 @@ from tests.compat.burst import (
     parse_cycle_completions,
 )
 from tests.compat.envs import CompatApp, CompatSession, open_app, open_app_on, open_net
-from tests.e2e.conftest import Credentials, SensitiveRegistry
+from tests.e2e.conftest import ApiKey, Credentials, SensitiveRegistry
 from tests.harness import checks, stack
 
 pytestmark = pytest.mark.credential_pages
@@ -42,8 +41,7 @@ pytestmark = pytest.mark.credential_pages
 _BURST_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "triggarr-compat-burst.toml"
 _APP_ORIGIN_ON_NETWORK = "http://triggarr:8484"
 
-_KEY_IN_HTML = re.compile(r'value="([0-9a-f]{32})"')
-_STATE_CHANGE = {"auth_method": "Forms"}
+_STATE_CHANGE = flows.KEY_WRITE_FORM
 
 
 def _cookie_header(cookie: str) -> dict[str, str]:
@@ -54,19 +52,6 @@ def _sign_in(app: CompatApp, creds: Credentials, registry: SensitiveRegistry) ->
     cookie = checks.login(app.direct_url, creds.username, creds.password)
     registry.register(cookie)
     return cookie
-
-
-def _new_api_key(app: CompatApp, creds: Credentials, registry: SensitiveRegistry) -> str:
-    """Regenerate the key through the product and return it, registered before anything else can see it."""
-    cookie = _sign_in(app, creds, registry)
-    with httpx.Client(timeout=10.0, follow_redirects=False) as client:
-        response = client.post(f"{app.direct_url}/settings/api-key/regenerate", headers=_cookie_header(cookie))
-    assert response.status_code == 200, f"regenerating the key answered {response.status_code}"
-    match = _KEY_IN_HTML.search(response.text)
-    assert match, "the regenerated key was not shown in the answer"
-    key = match.group(1)
-    registry.register(key)
-    return key
 
 
 def _switch_to_basic(app: CompatApp, creds: Credentials, registry: SensitiveRegistry) -> None:
@@ -91,8 +76,8 @@ def key_app(
 
 
 @pytest.fixture(scope="module")
-def api_key(key_app: CompatApp, credentials: Credentials, sensitive_registry: SensitiveRegistry) -> str:
-    return _new_api_key(key_app, credentials, sensitive_registry)
+def api_key(key_app: CompatApp, credentials: Credentials, sensitive_registry: SensitiveRegistry) -> ApiKey:
+    return flows.new_api_key(key_app, credentials, sensitive_registry)
 
 
 @pytest.fixture(scope="module")
@@ -104,17 +89,17 @@ def basic_app(
         yield app
 
 
-def test_api_key_read_without_origin_or_referer(key_app: CompatApp, api_key: str) -> None:
+def test_api_key_read_without_origin_or_referer(key_app: CompatApp, api_key: ApiKey) -> None:
     with httpx.Client(timeout=10.0, follow_redirects=False) as client:
-        response = client.get(f"{key_app.direct_url}/partials/stats-row", headers={"X-Api-Key": api_key})
+        response = client.get(f"{key_app.direct_url}/partials/stats-row", headers={"X-Api-Key": api_key.value})
     assert response.status_code == 200, f"a valid key answered {response.status_code}"
 
 
-def test_api_key_state_change_without_origin_or_referer(key_app: CompatApp, api_key: str) -> None:
+def test_api_key_state_change_without_origin_or_referer(key_app: CompatApp, api_key: ApiKey) -> None:
     """A state-changing request with only the key (no cookie, Origin or Referer) is accepted."""
     with httpx.Client(timeout=10.0, follow_redirects=False) as client:
         response = client.post(
-            f"{key_app.direct_url}/settings/security", data=_STATE_CHANGE, headers={"X-Api-Key": api_key}
+            f"{key_app.direct_url}/settings/security", data=_STATE_CHANGE, headers={"X-Api-Key": api_key.value}
         )
     assert response.status_code == 303, f"a valid key on a state-changing request answered {response.status_code}"
     assert response.headers.get("location", "").endswith("/settings"), response.headers.get("location")
@@ -122,10 +107,9 @@ def test_api_key_state_change_without_origin_or_referer(key_app: CompatApp, api_
     assert blocked == 0, f"the application logged {blocked} cross_site_request_blocked line(s) for a key client"
 
 
-def test_wrong_api_key_is_not_accepted(key_app: CompatApp, api_key: str) -> None:
+def test_wrong_api_key_is_not_accepted(key_app: CompatApp, api_key: ApiKey) -> None:
     """A wrong key is refused: 401 to a client, a redirect to the sign-in page for a browser-style Accept."""
-    wrong = ("0" if not api_key.startswith("0") else "1") * 32
-    assert wrong != api_key
+    wrong = flows.wrong_api_key(api_key).value
     with httpx.Client(timeout=10.0, follow_redirects=False) as client:
         as_client = client.get(f"{key_app.direct_url}/partials/stats-row", headers={"X-Api-Key": wrong})
         as_browser = client.get(

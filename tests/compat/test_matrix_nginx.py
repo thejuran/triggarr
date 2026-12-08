@@ -181,15 +181,33 @@ def test_nginx_host_rewrite_forged_forwarded_host_does_not_change_the_outcome(
     assert forged.status_code == 403
 
 
-def test_nginx_host_rewrite_api_key_client_is_unaffected(nginx_host_rewrite: RowEnv) -> None:
-    """The refusal is specific to browser Origin checks: a request with no Origin is not refused."""
+def test_nginx_host_rewrite_api_key_client_is_unaffected(
+    nginx_host_rewrite: RowEnv, credentials: Credentials, sensitive_registry: SensitiveRegistry
+) -> None:
+    """The refusal is specific to browser Origin checks: an API-key client through this proxy is not refused.
+
+    The client sends only its key (no cookie, Origin, Referer or fetch metadata). A valid key reads a protected
+    page and saves a setting unchanged; a wrong key and a missing key are both refused.
+    """
     env = nginx_host_rewrite
-    no_origin = {"Origin": None, "Sec-Fetch-Site": None}
+    key = flows.new_api_key(env.app, credentials, sensitive_registry)
+    wrong = flows.wrong_api_key(key)
+    blocked_before = flows.app_log_count(env.app.name, "cross_site_request_blocked")
+    read_url = f"{env.base_url}{flows.KEY_READ_PATH}"
+    write_url = f"{env.base_url}{flows.KEY_WRITE_PATH}"
     with flows.http_client() as client:
-        health = client.get(f"{env.base_url}/health")
-        wrong = flows.wrong_sign_in(client, env.base_url, extra_headers=no_origin)
-    assert health.status_code == 200
-    assert wrong.status_code == flows.COUNTED, wrong.status_code
+        read = client.get(read_url, headers={"X-Api-Key": key.value})
+        write = client.post(write_url, data=flows.KEY_WRITE_FORM, headers={"X-Api-Key": key.value})
+        wrong_read = client.get(read_url, headers={"X-Api-Key": wrong.value})
+        wrong_write = client.post(write_url, data=flows.KEY_WRITE_FORM, headers={"X-Api-Key": wrong.value})
+        missing_read = client.get(read_url)
+    assert read.status_code == 200, f"a valid key through the proxy answered {read.status_code}"
+    assert write.status_code == 303, f"a valid key on a state change through the proxy answered {write.status_code}"
+    assert wrong_read.status_code == 401, f"a wrong key through the proxy answered {wrong_read.status_code}"
+    assert wrong_write.status_code == 401, f"a wrong key on a state change answered {wrong_write.status_code}"
+    assert missing_read.status_code == 401, f"no key through the proxy answered {missing_read.status_code}"
+    blocked = flows.app_log_count(env.app.name, "cross_site_request_blocked") - blocked_before
+    assert blocked == 0, f"the application logged {blocked} cross_site_request_blocked line(s) for a key client"
 
 
 def test_nginx_host_rewrite_slash_redirect_stays_on_the_public_address(nginx_host_rewrite: RowEnv) -> None:

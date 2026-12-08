@@ -85,6 +85,11 @@ LEGACY_USERNAME = "legacy-admin"
 LEGACY_PASSWORD = "legacy-fixture-password-not-a-secret"  # noqa: S105 -- disposable fixture constant
 
 
+# The fixed wording of the application's reset-token log line (triggarr/web/routes.py, the token mint).
+RESET_TOKEN_LOG_MARKER = "Password reset token minted."
+RESET_TOKEN_LINE_WITHHELD = "[reset-token log line withheld]"
+
+
 @dataclass
 class SensitiveRegistry:
     """Tracks every value a browser step has exposed, for redaction and the D-27 byte scan.
@@ -102,8 +107,15 @@ class SensitiveRegistry:
             self.values.append(value)
 
     def redact(self, text: str) -> str:
-        """Replace every registered value's occurrences in ``text`` with ``***``."""
-        redacted = text
+        """Withhold every reset-token log line, then replace every registered value's occurrences with ``***``.
+
+        The application writes each reset token to its log before the token file, and a test registers the
+        token only after reading that file. If the read fails, the token was never registered, so its log
+        line is withheld by its fixed wording rather than by value.
+        """
+        redacted = "\n".join(
+            RESET_TOKEN_LINE_WITHHELD if RESET_TOKEN_LOG_MARKER in line else line for line in text.split("\n")
+        )
         for value in self.values:
             redacted = redacted.replace(value, "***")
         return redacted
@@ -116,6 +128,14 @@ class Credentials:
     username: str
     # repr=False: pytest prints fixture arguments in failure tracebacks, which would leak it into CI logs.
     password: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class ApiKey:
+    """A disposable API key read through the product, wrapped so that a failure report never prints it."""
+
+    # repr=False: pytest prints fixture arguments in failure tracebacks, which would leak it into CI logs.
+    value: str = field(repr=False)
 
 
 @dataclass(frozen=True)

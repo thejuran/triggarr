@@ -9,19 +9,20 @@ unit run.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-from tests.harness import stack
+from tests.harness import checks, stack
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
 
     from tests.compat.envs import CompatApp, EnvNet
-    from tests.e2e.conftest import Credentials, SensitiveRegistry
+    from tests.e2e.conftest import ApiKey, Credentials, SensitiveRegistry
 
 SIGN_IN_LIMIT = 10
 # A wrong sign-in that is counted re-renders the sign-in page with an error (200); a refused one is 429.
@@ -31,6 +32,11 @@ SESSION_COOKIE = "triggarr_session"
 WRONG_USERNAME = "nobody"
 WRONG_PASSWORD = "wrong-password"
 _BLOCKED_LOG_LINE = "cross_site_request_blocked"
+_KEY_IN_HTML = re.compile(r'value="([0-9a-f]{32})"')
+# A protected read and a state-changing request that saves the Forms setting unchanged.
+KEY_READ_PATH = "/partials/stats-row"
+KEY_WRITE_PATH = "/settings/security"
+KEY_WRITE_FORM = {"auth_method": "Forms"}
 
 
 @dataclass(frozen=True)
@@ -250,3 +256,31 @@ def check_cross_site_refused(env, creds: Credentials) -> None:
             client, env.base_url, creds, extra_headers={"Origin": None, "Sec-Fetch-Site": "cross-site"}
         )
         assert cross_site.status_code == 403, f"Sec-Fetch-Site cross-site answered {cross_site.status_code}"
+
+
+def new_api_key(app: CompatApp, creds: Credentials, registry: SensitiveRegistry) -> ApiKey:
+    """Regenerate the key through the product on the application's own address and return it wrapped.
+
+    The key is registered before anything else can see it, and the wrapper keeps it out of failure reports.
+    """
+    from tests.e2e.conftest import ApiKey
+
+    cookie = checks.login(app.direct_url, creds.username, creds.password)
+    registry.register(cookie)
+    with httpx.Client(timeout=10.0, follow_redirects=False) as client:
+        response = client.post(
+            f"{app.direct_url}/settings/api-key/regenerate", headers={"Cookie": f"{SESSION_COOKIE}={cookie}"}
+        )
+    assert response.status_code == 200, f"regenerating the key answered {response.status_code}"
+    match = _KEY_IN_HTML.search(response.text)
+    assert match, "the regenerated key was not shown in the answer"
+    key = match.group(1)
+    registry.register(key)
+    return ApiKey(key)
+
+
+def wrong_api_key(key: ApiKey) -> ApiKey:
+    """A key of the right shape that is certainly not ``key``, chosen without comparing values in an assert."""
+    from tests.e2e.conftest import ApiKey
+
+    return ApiKey(("1" if key.value.startswith("0") else "0") * 32)

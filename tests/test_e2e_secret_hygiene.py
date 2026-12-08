@@ -9,7 +9,15 @@ from __future__ import annotations
 
 import secrets
 
-from tests.e2e.conftest import Credentials, SensitiveRegistry, api_key_handoff, secret_fingerprint
+from tests.compat import flows
+from tests.e2e.conftest import (
+    RESET_TOKEN_LOG_MARKER,
+    ApiKey,
+    Credentials,
+    SensitiveRegistry,
+    api_key_handoff,
+    secret_fingerprint,
+)
 
 
 def test_sensitive_registry_repr_hides_registered_values() -> None:
@@ -34,3 +42,39 @@ def test_api_key_handoff_fingerprints_a_real_key() -> None:
     salt_hex = secrets.token_hex(16)
     key = secrets.token_hex(16)
     assert api_key_handoff(key, salt_hex) == secret_fingerprint(key, salt_hex)
+
+
+def test_api_key_repr_hides_the_key() -> None:
+    """The compat API-key fixture hands tests this wrapper, so a failing test's arguments never show the key."""
+    key = secrets.token_hex(16)
+    assert key not in repr(ApiKey(key))
+
+
+def test_wrong_api_key_differs_and_hides_both_keys() -> None:
+    for key in ("0" + secrets.token_hex(16)[1:], "a" + secrets.token_hex(16)[1:], "0" * 32):
+        wrong = flows.wrong_api_key(ApiKey(key))
+        assert wrong.value != key
+        assert len(wrong.value) == 32
+        assert key not in repr(wrong)
+
+
+def test_reset_token_log_line_is_withheld_without_registration() -> None:
+    """If reading reset-token.txt fails, the token was never registered; its log line must still not survive."""
+    token = secrets.token_urlsafe(32)
+    log = (
+        "earlier line\n"
+        '{"text": "' + RESET_TOKEN_LOG_MARKER + " Read from 'docker logs' or reset-token.txt: " + token + '"}\n'
+        "later line"
+    )
+    redacted = SensitiveRegistry().redact(log)
+    assert token not in redacted
+    assert "earlier line" in redacted
+    assert "later line" in redacted
+
+
+def test_reset_token_log_marker_matches_the_application() -> None:
+    """The withheld-line marker must stay the application's real wording, or the scrub silently stops working."""
+    from pathlib import Path
+
+    routes = (Path(__file__).resolve().parent.parent / "triggarr" / "web" / "routes.py").read_text()
+    assert f'"{RESET_TOKEN_LOG_MARKER} Read from' in routes
