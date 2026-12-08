@@ -184,10 +184,11 @@ def test_nginx_host_rewrite_forged_forwarded_host_does_not_change_the_outcome(
 def test_nginx_host_rewrite_api_key_client_is_unaffected(
     nginx_host_rewrite: RowEnv, credentials: Credentials, sensitive_registry: SensitiveRegistry
 ) -> None:
-    """The refusal is specific to browser Origin checks: an API-key client through this proxy is not refused.
+    """The refusal is specific to browser Origin checks: a client with no Origin through this proxy is not refused.
 
-    The client sends only its key (no cookie, Origin, Referer or fetch metadata). A valid key reads a protected
-    page and saves a setting unchanged; a wrong key and a missing key are both refused.
+    A wrong sign-in with no Origin is counted, not refused as cross-site. An API-key client sends only its key (no
+    cookie, Origin, Referer or fetch metadata): a valid key reads a protected page and saves a setting unchanged;
+    a wrong key and a missing key are both refused.
     """
     env = nginx_host_rewrite
     key = flows.new_api_key(env.app, credentials, sensitive_registry)
@@ -201,11 +202,14 @@ def test_nginx_host_rewrite_api_key_client_is_unaffected(
         wrong_read = client.get(read_url, headers={"X-Api-Key": wrong.value})
         wrong_write = client.post(write_url, data=flows.KEY_WRITE_FORM, headers={"X-Api-Key": wrong.value})
         missing_read = client.get(read_url)
+        no_origin = {"Origin": None, "Sec-Fetch-Site": None}
+        wrong_sign_in = flows.wrong_sign_in(client, env.base_url, extra_headers=no_origin)
     assert read.status_code == 200, f"a valid key through the proxy answered {read.status_code}"
     assert write.status_code == 303, f"a valid key on a state change through the proxy answered {write.status_code}"
     assert wrong_read.status_code == 401, f"a wrong key through the proxy answered {wrong_read.status_code}"
     assert wrong_write.status_code == 401, f"a wrong key on a state change answered {wrong_write.status_code}"
     assert missing_read.status_code == 401, f"no key through the proxy answered {missing_read.status_code}"
+    assert wrong_sign_in.status_code == flows.COUNTED, f"a wrong no-Origin sign-in answered {wrong_sign_in.status_code}"
     blocked = flows.app_log_count(env.app.name, "cross_site_request_blocked") - blocked_before
     assert blocked == 0, f"the application logged {blocked} cross_site_request_blocked line(s) for a key client"
 
