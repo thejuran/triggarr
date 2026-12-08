@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import secrets
 
+import pytest
+
 from tests.compat import flows
 from tests.e2e.conftest import (
     RESET_TOKEN_LOG_MARKER,
@@ -81,7 +83,6 @@ def test_reset_token_log_marker_matches_the_application() -> None:
     assert f'"{RESET_TOKEN_LOG_MARKER} Read from' in routes
 
 
-
 def _helper_that_fails(url: str, username: str, password: str) -> None:
     raise RuntimeError(f"synthetic failure signing in to {url} as {username}")
 
@@ -90,15 +91,13 @@ def test_failed_report_hides_a_registered_password_passed_as_a_plain_argument() 
     """pytest prints the failing frames' arguments; the report hook must redact them (Codex 464f42a52d1b F001)."""
     from types import SimpleNamespace
 
-    from _pytest._code import ExceptionInfo
-
     password = secrets.token_urlsafe(18)
     registry = SensitiveRegistry()
     registry.register(password)
     try:
         _helper_that_fails("http://example.invalid", "admin", password)
     except RuntimeError:
-        longrepr = ExceptionInfo.from_current().getrepr(funcargs=True, showlocals=False, style="long")
+        longrepr = pytest.ExceptionInfo.from_current().getrepr(funcargs=True, showlocals=False, style="long")
     assert password in str(longrepr), "the forced failure must expose the password before redaction"
     report = SimpleNamespace(
         failed=True, longrepr=longrepr, sections=[("Captured stdout call", f"typed {password} into the form")]
@@ -118,3 +117,59 @@ def test_skipped_report_is_left_alone() -> None:
     report = SimpleNamespace(failed=False, longrepr=skip, sections=[])
     redact_failed_report(report, registry)
     assert report.longrepr == skip
+
+
+_PROBE = '''
+import pytest
+
+VALUE = "S3cr3t" + "q7Zp" * 80
+
+
+@pytest.fixture
+def secret_value(sensitive_registry):
+    sensitive_registry.register(VALUE)
+    yield VALUE
+    print("teardown printed", VALUE)
+
+
+def _helper(headers, password):
+    raise RuntimeError("forced failure in helper")
+
+
+def test_forced(secret_value):
+    print("call printed", secret_value)
+    _helper({"Cookie": "triggarr_session=" + secret_value}, secret_value)
+'''
+
+
+def test_real_pytest_run_redacts_terminal_and_junit(tmp_path) -> None:
+    """A forced failure through real pytest (CI=true): no whole or cut value in the terminal or JUnit file, the
+    teardown section is redacted too, and the summary line and JUnit message stay the real error (FIX7)."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    from xml.etree import ElementTree
+
+    repo = Path(__file__).resolve().parent.parent
+    probe = tmp_path / "test_probe_redaction.py"
+    probe.write_text(_PROBE)
+    junit = tmp_path / "probe.xml"
+    env = {**os.environ, "CI": "true", "PYTHONPATH": str(repo)}
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", str(probe), "-p", "tests.e2e.conftest", "-p", "no:cacheprovider",
+         "-rf", "--junitxml", str(junit), "--rootdir", str(tmp_path)],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120, check=False,
+    )
+    assert result.returncode == 1, result.stdout[-2000:]
+    terminal = result.stdout + result.stderr
+    xml_text = junit.read_text()
+    for output in (terminal, xml_text):
+        assert "q7Zpq7Zp" not in output
+        assert "S3cr3tq7Zp" not in output
+    assert "teardown printed ***" in terminal
+    summary = [line for line in terminal.splitlines() if line.startswith("FAILED ")]
+    assert len(summary) == 1 and "forced failure in helper" in summary[0], summary
+    failure = ElementTree.fromstring(xml_text).find(".//failure")
+    assert failure is not None
+    assert "forced failure in helper" in failure.get("message", "")

@@ -118,7 +118,23 @@ class SensitiveRegistry:
         )
         for value in self.values:
             redacted = redacted.replace(value, "***")
+            redacted = _redact_cut_fragments(redacted, value)
         return redacted
+
+
+# pytest shortens long printed values to ``head...tail``, so a value cut there no longer matches whole.
+_CUT_MARK = "..."
+_MIN_FRAGMENT = 6
+
+
+def _redact_cut_fragments(text: str, value: str) -> str:
+    """Replace a start or end piece of ``value`` that sits against a ``...`` cut mark."""
+    if _CUT_MARK not in text or len(value) <= _MIN_FRAGMENT:
+        return text
+    for size in range(len(value) - 1, _MIN_FRAGMENT - 1, -1):
+        text = text.replace(value[:size] + _CUT_MARK, "***" + _CUT_MARK)
+        text = text.replace(_CUT_MARK + value[-size:], _CUT_MARK + "***")
+    return text
 
 
 @dataclass(frozen=True)
@@ -257,20 +273,58 @@ def pytest_runtest_makereport(
     return report
 
 
-def redact_failed_report(report: Any, registry: SensitiveRegistry) -> None:
-    """Replace a failing report's traceback text and captured sections with their redacted form.
+@dataclass(frozen=True)
+class _RedactedCrash:
+    """The one-line error location pytest's summary and JUnit ``message`` read (same fields as pytest's own)."""
 
-    Only a failed report is touched: a skip's ``longrepr`` is a (path, line, reason) tuple pytest still needs.
-    The redacted traceback is kept as plain text, which the terminal and JUnit reporters both accept.
+    path: str
+    lineno: int
+    message: str
+
+    def toterminal(self, tw: Any) -> None:
+        tw.line(f"{self.path}:{self.lineno}: {self.message}")
+
+    def __str__(self) -> str:
+        return f"{self.path}:{self.lineno}: {self.message}"
+
+
+@dataclass(frozen=True)
+class _RedactedFailure:
+    """A failing report's redacted traceback, keeping the redacted error line the reporters need."""
+
+    text: str
+    reprcrash: _RedactedCrash | None
+
+    def toterminal(self, tw: Any) -> None:
+        for line in self.text.split("\n"):
+            tw.line(line)
+
+    def __str__(self) -> str:
+        return self.text
+
+
+def redact_failed_report(report: Any, registry: SensitiveRegistry) -> None:
+    """Redact a report's captured sections, and a failing report's traceback, before any reporter sees them.
+
+    Every report's sections are redacted: a passing teardown's captured output is still printed under a
+    failure. Only a failed report's ``longrepr`` is replaced (a skip's is a (path, line, reason) tuple pytest
+    still needs), and it keeps a redacted error line so the short summary and the JUnit ``message`` stay the
+    real error, not the first lines of the traceback.
     """
-    if not getattr(report, "failed", False):
-        return
-    if report.longrepr is not None:
-        text = str(report.longrepr)
-        redacted = registry.redact(text)
-        if redacted != text:
-            report.longrepr = redacted
     report.sections = [(title, registry.redact(content)) for title, content in report.sections]
+    if not getattr(report, "failed", False) or report.longrepr is None:
+        return
+    text = str(report.longrepr)
+    redacted = registry.redact(text)
+    crash = getattr(report.longrepr, "reprcrash", None)
+    if redacted == text and (crash is None or registry.redact(str(crash.message)) == crash.message):
+        return
+    redacted_crash = (
+        _RedactedCrash(path=str(crash.path), lineno=int(crash.lineno), message=registry.redact(str(crash.message)))
+        if crash is not None
+        else None
+    )
+    report.longrepr = _RedactedFailure(text=redacted, reprcrash=redacted_crash)
 
 
 def pytest_collection_finish(session: pytest.Session) -> None:
