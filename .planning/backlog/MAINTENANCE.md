@@ -725,3 +725,7 @@ vibe-check). Deferred here, all plan text or test-harness wording:
 - **95-REVIEW-FIX6 IN-01: the "cross-site blocked" failure message in the nginx Host-rewrite key test still says
   "for a key client",** but the test now also covers a no-Origin sign-in. Candidate fix: reword the message (not
   the test name, which other records cite). Not scheduled.
+- **95-REVIEW-FIX7 SA-02 (note): an expected-failure (`xfail`) test's traceback would not be redacted under
+  `--xfail-tb`.** No browser or compat test uses `xfail`, and CI does not pass that flag. Candidate fix: also
+  redact `longrepr` on xfail reports. Not scheduled.
+- **Codex 464f42a52d1b:a1:F002:** a duplicate of Codex b4c6bb903185:a1:F001 (the 95-03-PLAN status expectation).

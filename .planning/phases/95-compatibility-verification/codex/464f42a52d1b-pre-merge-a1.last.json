@@ -1,0 +1,212 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "464f42a52d1bf86fb2068d5301d82c7d571b6c8a",
+  "inspected_base_sha": "6212e471586cc6a8085c496f213ce540e7bd0975",
+  "pr_url": "none",
+  "scope": "Phase 95 diff from the confirmed base to head, including changed tests, CI policy, proxy documentation, production code, and changed PLAN.md files.",
+  "verdict": "findings",
+  "summary": "Confirmed a password leak in failure tracebacks and incorrect Forms-login expectations in executor instructions. Review incomplete: inspection of all changed plans was not finished.",
+  "coverage": [
+    "Confirmed HEAD and base object existence.",
+    "Inspected production changes for application assembly, same-origin slash redirects, stale login credentials, and proxy warnings.",
+    "Inspected compatibility environments, proxy matrix, API-key tests, burst checks, browser credential flows, and associated regression tests.",
+    "Inspected CI matrix enforcement, release required-job changes, proxy configuration examples, and documentation.",
+    "Inspected plans 95-01 and 95-02; substantially inspected 95-03 and searched status-code instructions across changed plans.",
+    "Reproduced password disclosure using pytest's traceback formatter with a synthetic password.",
+    "Confirmed actual Forms-login responses through the application using an in-process HTTP client.",
+    "Read harness evidence identifying the exact requested head: 5139 passed, 1 skipped."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed *-PLAN.md files.",
+    "Raw review transcripts, generated review artifacts under .planning/, and excluded JSONL files.",
+    "Files outside the working copy."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Confirm inspected head."
+    },
+    {
+      "command": "git cat-file -e 6212e471586cc6a8085c496f213ce540e7bd0975",
+      "exit_code": 0,
+      "purpose": "Confirm base object exists."
+    },
+    {
+      "command": "git diff --stat 6212e471586cc6a8085c496f213ce540e7bd0975..464f42a52d1bf86fb2068d5301d82c7d571b6c8a -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory non-planning scope."
+    },
+    {
+      "command": "git diff --name-only 6212e471586cc6a8085c496f213ce540e7bd0975..464f42a52d1bf86fb2068d5301d82c7d571b6c8a -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inventory changed plans."
+    },
+    {
+      "command": "git diff 6212e471..464f42a5 -- triggarr .github .gitleaksignore README.md SECURITY.md docs",
+      "exit_code": 0,
+      "purpose": "Inspect production, CI, and documentation changes."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read supplied test evidence."
+    },
+    {
+      "command": "git diff 6212e471..464f42a5 -- docs README.md SECURITY.md",
+      "exit_code": 0,
+      "purpose": "Inspect documentation omitted by earlier output truncation."
+    },
+    {
+      "command": "git diff 6212e471..464f42a5 -- tests/harness tests/compat/envs.py tests/compat/conftest.py tests/compat/proxies.py",
+      "exit_code": 0,
+      "purpose": "Inspect harness and environment changes."
+    },
+    {
+      "command": "cat tests/compat/envs.py tests/compat/conftest.py tests/compat/proxies.py",
+      "exit_code": 0,
+      "purpose": "Read complete compatibility environment implementation."
+    },
+    {
+      "command": "cat tests/compat/flows.py tests/compat/burst.py tests/compat/test_matrix_direct.py tests/compat/test_matrix_subpath.py tests/compat/test_matrix_traefik_caddy.py",
+      "exit_code": 0,
+      "purpose": "Inspect shared assertions and matrix coverage."
+    },
+    {
+      "command": "cat tests/compat/test_matrix_nginx.py tests/compat/test_direct_and_apikey.py",
+      "exit_code": 0,
+      "purpose": "Inspect nginx, API-key, Basic, and concurrency tests."
+    },
+    {
+      "command": "git diff 6212e471..464f42a5 -- tests/e2e tests/conftest.py tests/realserver.py tests/harness/arr_stub.py tests/harness/fix_routing.py tests/harness/fixtures tests/test_login_stale_credentials.py tests/test_app_assembly.py",
+      "exit_code": 0,
+      "purpose": "Inspect browser flows, routing policy, fixtures, and login race tests."
+    },
+    {
+      "command": "git diff --numstat 6212e471..464f42a5 -- ':(glob).planning/**/*-PLAN.md'; git diff 6212e471..464f42a5 -- tests ':(exclude)tests/compat' ':(exclude)tests/e2e' ':(exclude)tests/harness' ':(exclude)tests/test_compat*' ':(exclude)tests/test_ci_harness*' ':(exclude)tests/test_fix_routing.py' ':(exclude)tests/test_app_assembly.py' ':(exclude)tests/test_login_stale_credentials.py'",
+      "exit_code": 0,
+      "purpose": "Size plan scope and inspect remaining test changes."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-0{1,2}-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect initial executor plans."
+    },
+    {
+      "command": "cat tests/test_compat_regressions.py",
+      "exit_code": 0,
+      "purpose": "Inspect same-origin regression coverage."
+    },
+    {
+      "command": "sed -n '180,245p' .planning/phases/95-compatibility-verification/95-01-PLAN.md; sed -n '1,100p' .planning/phases/95-compatibility-verification/95-02-PLAN.md; cat docs/reverse-proxy/subpath-Caddyfile docs/reverse-proxy/subpath-nginx.conf docs/reverse-proxy/subpath-traefik-dynamic.yml docs/reverse-proxy/swag-style-custom-port.conf docs/reverse-proxy/swag-style.conf docs/reverse-proxy/traefik-dynamic.yml docs/reverse-proxy/traefik-static.yml",
+      "exit_code": 0,
+      "purpose": "Recover truncated plan sections and inspect proxy directives."
+    },
+    {
+      "command": "ls -d .venv .venv/bin/python 2>/dev/null; sed -n '2000,2210p' triggarr/web/routes.py; cat triggarr/web/credential_basis.py; sed -n '180,310p' tests/e2e/conftest.py",
+      "exit_code": 0,
+      "purpose": "Inspect login callers and failure-report handling."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests/test_login_stale_credentials.py tests/test_compat_burst.py tests/test_e2e_secret_hygiene.py -q -p no:cacheprovider",
+      "exit_code": 1,
+      "purpose": "Attempt targeted tests; blocked by unavailable writable temporary directory."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python - <<'PY'\nfrom _pytest._code import ExceptionInfo\nfrom tests.e2e.test_password_change_reset import _sign_in\nclass BrokenPage:\n    def goto(self, url):\n        raise RuntimeError('synthetic navigation failure')\ntry:\n    _sign_in(BrokenPage(), 'http://example.invalid', 'admin', 'SYNTHETIC_PASSWORD_SENTINEL')\nexcept RuntimeError:\n    rendered = str(ExceptionInfo.from_current().getrepr(showlocals=False, funcargs=True))\n    print(rendered)\n    assert 'SYNTHETIC_PASSWORD_SENTINEL' in rendered\n    print('CONFIRMED: raw password is present with showlocals disabled')\nPY",
+      "exit_code": 1,
+      "purpose": "Attempt disclosure reproduction; shell heredoc temporary-file creation was blocked."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'from _pytest._code import ExceptionInfo\nfrom tests.e2e.test_password_change_reset import _sign_in\nclass BrokenPage:\n    def goto(self, url):\n        raise RuntimeError(\"synthetic navigation failure\")\ntry:\n    _sign_in(BrokenPage(), \"http://example.invalid\", \"admin\", \"SYNTHETIC_PASSWORD_SENTINEL\")\nexcept RuntimeError:\n    rendered = str(ExceptionInfo.from_current().getrepr(showlocals=False, funcargs=True))\n    print(rendered)\n    assert \"password = '\\''SYNTHETIC_PASSWORD_SENTINEL'\\''\" in rendered\n    print(\"CONFIRMED: raw password is present with showlocals disabled\")'",
+      "exit_code": 0,
+      "purpose": "Reproduce raw-password disclosure without filesystem writes."
+    },
+    {
+      "command": "cat tests/test_e2e_secret_hygiene.py tests/test_compat_package.py tests/test_compat_docs_in_sync.py; git diff 6212e471..464f42a5 -- tests/test_github_workflows.py tests/test_ci_gate.py tests/test_delivery_client_path.py",
+      "exit_code": 0,
+      "purpose": "Inspect hygiene assertions and CI guards."
+    },
+    {
+      "command": "cat tests/test_compat_envs.py tests/test_compat_burst.py",
+      "exit_code": 0,
+      "purpose": "Inspect environment and burst negative controls."
+    },
+    {
+      "command": "git diff 6212e471..464f42a5 -- tests/test_ci_harness.py tests/test_ci_harness_stack.py tests/test_ci_harness_net_client.py; cat tests/test_fix_routing.py tests/compat/fixtures/triggarr-compat-burst.toml tests/compat/__init__.py",
+      "exit_code": 0,
+      "purpose": "Inspect harness regression tests and routing-policy controls."
+    },
+    {
+      "command": "cat tests/test_compat_verdicts.py; git diff 6212e471..464f42a5 -- tests/test_boundary_verdicts.py; sed -n '435,745p' tests/test_compat_regressions.py",
+      "exit_code": 0,
+      "purpose": "Inspect acceptance-record guards and recover regression-test sections."
+    },
+    {
+      "command": "sed -n '395,435p' tests/test_compat_regressions.py; sed -n '158,180p' .planning/phases/95-compatibility-verification/95-01-PLAN.md; sed -n '170,190p' tests/test_boundary_verdicts.py; git status --short",
+      "exit_code": 0,
+      "purpose": "Recover remaining truncated sections and check working-copy status."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect compatibility package executor instructions."
+    },
+    {
+      "command": "sed -n '181,269p' .planning/phases/95-compatibility-verification/95-03-PLAN.md; rg -n '401|COUNTED|sign-in page' .planning/phases/95-compatibility-verification/*-PLAN.md; nl -ba tests/e2e/test_password_change_reset.py | sed -n '28,65p'",
+      "exit_code": 0,
+      "purpose": "Inspect plan expectations and locate password-bearing helper arguments."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'import asyncio, httpx\nfrom tests.test_auth_routes import _configured_auth, _make_route_app\nfrom triggarr.web.routes import _reset_rate_limiter\nasync def check():\n    _reset_rate_limiter()\n    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_make_route_app(_configured_auth())), base_url=\"http://testserver\") as client:\n        statuses = [(await client.post(\"/login\", data={\"username\":\"nobody\", \"password\":\"wrong-password\"})).status_code for _ in range(11)]\n    print(statuses)\n    assert statuses == [200] * 10 + [429]\nasyncio.run(check())'",
+      "exit_code": 0,
+      "purpose": "Confirm actual Forms-login status sequence against plan instructions."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "medium",
+      "title": "Raw password arguments leak into browser-test failure tracebacks",
+      "file": "tests/e2e/test_password_change_reset.py",
+      "line_start": 34,
+      "line_end": 58,
+      "trigger": "Navigation, form interaction, or an expected login outcome fails during the new password-change/reset tests.",
+      "execution_path": "test_password_change/test_password_reset passes plaintext credentials to _sign_in, _assert_refused, or _assert_accepted. Pytest renders those helpers' function arguments in failure tracebacks.",
+      "consequence": "Disposable account passwords, including newly generated passwords, appear in CI failure output despite registration with SensitiveRegistry and disabled browser capture.",
+      "evidence": "Calling _sign_in with a synthetic navigation failure and formatting the exception with pytest's getrepr(showlocals=False, funcargs=True) printed password = 'SYNTHETIC_PASSWORD_SENTINEL'. SensitiveRegistry redacts saved container logs; it does not sanitize these tracebacks. The hygiene tests check wrapper reprs but do not exercise these raw-password helper frames.",
+      "suggested_fix": "Pass the existing Credentials wrapper through all three helpers, including for replacement passwords, rather than plaintext password arguments. Add a forced-failure regression that verifies the rendered traceback contains no registered password.",
+      "reproduced": true,
+      "reproduction_command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'from _pytest._code import ExceptionInfo\nfrom tests.e2e.test_password_change_reset import _sign_in\nclass BrokenPage:\n    def goto(self, url):\n        raise RuntimeError(\"synthetic navigation failure\")\ntry:\n    _sign_in(BrokenPage(), \"http://example.invalid\", \"admin\", \"SYNTHETIC_PASSWORD_SENTINEL\")\nexcept RuntimeError:\n    rendered = str(ExceptionInfo.from_current().getrepr(showlocals=False, funcargs=True))\n    print(rendered)\n    assert \"password = '\\''SYNTHETIC_PASSWORD_SENTINEL'\\''\" in rendered'",
+      "hypothesis": null
+    },
+    {
+      "id": "F002",
+      "severity": "low",
+      "title": "Executor plan requires incorrect status codes for failed Forms logins",
+      "file": ".planning/phases/95-compatibility-verification/95-03-PLAN.md",
+      "line_start": 284,
+      "line_end": 287,
+      "trigger": "An executor implements or regenerates the limiter checks from Task 3's explicit behavior contract.",
+      "execution_path": "The plan requires 401 for counted Forms attempts and repeats that requirement in its implementation instructions. POST /login instead re-renders the error page with 200; only the eleventh attempt returns 429.",
+      "consequence": "Following the instructions produces failing checks against correct application behavior and can misclassify the mismatch as a product regression. The current implementation correctly uses 200 and therefore disagrees with its executor instructions.",
+      "evidence": "An in-process application run returned ten 200 responses followed by 429. tests/compat/flows.py defines COUNTED = 200. The plan explicitly specifies ten 401 responses and instructs executors not to weaken failing tests.",
+      "suggested_fix": "Update the Forms-login sequences and implementation instructions to use 200. Keep Basic-auth failures at 401, and reconcile the corresponding Forms expectations in plans 95-04 and 95-05.",
+      "reproduced": true,
+      "reproduction_command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'import asyncio, httpx\nfrom tests.test_auth_routes import _configured_auth, _make_route_app\nfrom triggarr.web.routes import _reset_rate_limiter\nasync def check():\n    _reset_rate_limiter()\n    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_make_route_app(_configured_auth())), base_url=\"http://testserver\") as client:\n        statuses = [(await client.post(\"/login\", data={\"username\":\"nobody\", \"password\":\"wrong-password\"})).status_code for _ in range(11)]\n    print(statuses)\n    assert statuses == [200] * 10 + [429]\nasyncio.run(check())'",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "The targeted pytest invocation could not start because the read-only sandbox provided no writable temporary directory. The two focused reproductions ran successfully without filesystem writes.",
+    "The supplied passing pytest evidence covers the default suite; tests/compat and tests/e2e are excluded without TRIGGARR_E2E_IMAGE.",
+    "No Docker/browser matrix was executed during this review.",
+    "Several large reads were truncated; follow-up reads recovered many sections, but full-scope completion is not claimed."
+  ],
+  "review_complete": false,
+  "incomplete_reasons": [
+    "Full inspection of changed plans 95-04-PLAN.md through 95-18-PLAN.md was not completed; only targeted search matches were inspected.",
+    "Plan 95-03-PLAN.md was substantially inspected, but its truncated interfaces/task-boundary section was not fully recovered.",
+    "A final exhaustive reconciliation of every diff hunk against the truncated reads was not completed."
+  ]
+}
