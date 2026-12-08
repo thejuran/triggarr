@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "pr": 78,
+  "head": "b4c6bb9031856e9dec16f8af89d85742338157db",
+  "base": "6212e471586cc6a8085c496f213ce540e7bd0975",
+  "codex_out": ".planning/phases/95-compatibility-verification/codex/b4c6bb903185-pre-merge-a2",
+  "reviewer": {
+    "name": "vibe-check deep review (passes 3 and 4, closed out APPROVED)",
+    "kind": "vibe-check-deep-review"
+  },
+  "scope": {
+    "base": "6212e471586cc6a8085c496f213ce540e7bd0975",
+    "head": "b4c6bb9031856e9dec16f8af89d85742338157db",
+    "diff": "full"
+  },
+  "result": {
+    "status": "complete",
+    "summary": "One vibe-check deep review, finalized APPROVED at b4c6bb90 (.turingmind/REVIEW.md, state format 53; state archived 95-compatibility-verification.json.archived-2026-12-07). Pass 3 reviewed 6212e471..9e16a853 (the whole PR diff except the last fix, .planning excluded) with 8 lanes. Pass 4 reviewed 9e16a853..b4c6bb90 (the one-line Starlette import fix) with 7 lanes, and three lanes independently re-checked and closed the pass-3 Warning. Together they cover the full 6212e471..b4c6bb90 code diff. Pass 4 alone covered only the fix delta; the owner approved on that stated basis.",
+    "findings": [
+      {
+        "id": "vibe-check:pass3:urls.py:12",
+        "severity": "warning",
+        "disposition": "fixed",
+        "note": "Private starlette._utils import of get_route_path; fixed in eb350fdb, closed by architecture/impact/bugs re-checks at b4c6bb90 (pass 4)."
+      },
+      {
+        "id": "vibe-check:pass3:routes.py:2160",
+        "severity": "medium",
+        "disposition": "deferred",
+        "note": "Fourth hand-built login.html error response; owner deferred: refactor-class duplication, backlogged under the owner's Phase 95 stopping rule (.planning/backlog/MAINTENANCE.md)."
+      }
+    ]
+  },
+  "owner_decision": {
+    "decision": "approve-fallback",
+    "verbatim": "Selected \"Confirm for b4c6bb903185 (Recommended)\": Approve vibe-check (passes 3+4, closed out APPROVED) as the Codex fallback for commit b4c6bb9031856e9dec16f8af89d85742338157db only.",
+    "decided_at": "2026-12-08T01:22:30Z"
+  }
+}
