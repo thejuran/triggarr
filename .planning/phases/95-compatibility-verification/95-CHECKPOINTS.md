@@ -10,7 +10,7 @@
 |---|---|
 | PR head SHA | `b4c6bb9031856e9dec16f8af89d85742338157db` |
 | PR base SHA | `6212e471586cc6a8085c496f213ce540e7bd0975` (merge-base with main) |
-| Tested SHA (if different from PR head) | same as PR head (CI run 47961670713, in progress) |
+| Tested SHA (if different from PR head) | same as PR head (CI run 47961670713, success) |
 | Codex inspected head (`inspected_head_sha`) | `b4c6bb9031856e9dec16f8af89d85742338157db` |
 | Codex inspected base (`inspected_base_sha`) | `6212e471586cc6a8085c496f213ce540e7bd0975` |
 
@@ -78,14 +78,14 @@ Findings:
 
 ### Greptile
 
-Pending on this head (optional since 2026-10-22).
+Ran on this head: pass (confidence 4/5), 3 P2 findings (below). Owner decision 2026-12-08: fix all three in one batched test-only revision; this head is therefore superseded for acceptance.
 
 ### CI
 
 | Required check | Run ID | Result |
 |---|---|---|
-| CI ready (test, lint, docker, secrets, dependencies, image-smoke, browser-e2e, browser-boundary, compat-matrix, os-scan, actionlint) | 47961670713 | in progress |
-| CodeQL | 47961667326 | in progress |
+| CI ready (test, lint, docker, secrets, dependencies, image-smoke, browser-e2e, browser-boundary, compat-matrix, os-scan, actionlint) | 47961670713 | success (compat-matrix 84 passed) |
+| CodeQL | 47961667326 | pass |
 
 ### Dispositions
 
@@ -101,11 +101,14 @@ Pending on this head (optional since 2026-10-22).
 | BM 95-REVIEW-FIX1 WR-01 (redirect query re-encoding) | bm | merged head | fixed | c5f994ce | `b4c6bb90` |
 | BM 95-REVIEW-FIX1..FIX4 Info items | bm | various | nonblocking_debt | stopping rule → backlog | — |
 | vibe-check pass 3 Warning (private `starlette._utils` import) | vibe-check | `9e16a853` | fixed | eb350fdb; closed by re-check in pass 4 | `b4c6bb90` |
+| greptile 4834612061 (failed compat tests print the API key) | greptile | `b4c6bb90` | to fix | reproduced: pytest prints funcargs on failure; JUnit XML is uploaded | — |
+| greptile 4834612069 (reset token survives in failure logs when the token file read fails) | greptile | `b4c6bb90` | to fix | confirmed by reading `read_reset_token` and the redaction order | — |
+| greptile 4834612072 (nginx host-rewrite "API-key client" test sends no key) | greptile | `b4c6bb90` | to fix | confirmed: only /health and /login, both unauthenticated | — |
 | vibe-check pass 3 Medium (4th login.html error copy) | vibe-check | `9e16a853` | nonblocking_debt | owner: deferred, refactor-class, backlogged | — |
 
 ### Incomplete items
 
 - Codex is INCOMPLETE/PENDING on this head, with the owner-approved vibe-check fallback recorded and validated (above).
-- CI, CodeQL and Greptile are still running on this head.
+- Greptile's 3 P2 findings: the owner chose to fix them; a new head follows with its own review round.
 - COMPAT-04: a live production check after merge (95-13/95-14).
 - Owner acceptance of this exact head.
