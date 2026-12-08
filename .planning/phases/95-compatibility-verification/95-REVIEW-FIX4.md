@@ -69,3 +69,11 @@ _Depth: standard_
 ## Dispositions (2026-12-07)
 
 - **IN-01:** backlogged in `.planning/backlog/MAINTENANCE.md` under the stopping rule. The round has no blocker or warning.
+
+## Paired Codex pass on b4c6bb90: INCOMPLETE; the owner approved vibe-check as fallback for this head
+
+- **Attempt a1** (`codex/b4c6bb903185-pre-merge-a1.*`): INCOMPLETE. The review declared itself incomplete because many changed plans were not read. One finding, `codex:b4c6bb903185:a1:F001` (low): the expected status for a failed form sign-in in `95-03-PLAN.md` Task 3 is wrong. The tests expect the real behavior. Backlogged.
+- **Attempt a2** (`codex/b4c6bb903185-pre-merge-a2.*`): INCOMPLETE. It declared itself incomplete because plans and part of the tests were not fully read, and it reported no findings. It inspected all production-code changes and ran 146 focused tests, which passed.
+- **Narrower review refused:** a run limited to the change since `9e16a853` was refused before Codex started (`base is not on origin/main`). That rule is a safeguard and was left as is. No evidence was produced.
+- **Owner decision (2026-12-07), for this exact head `b4c6bb9031856e9dec16f8af89d85742338157db` only:** vibe-check pass 4 is the recorded independent-review fallback. Context: Codex completed the full-scope review of `9e16a853` (pre-merge a1, one low finding, backlogged). The only code change since then is the one-line import in `eb350fdb`, which FIX4 reviewed. This approval does not carry over to any later head.
+- **Fallback reviewer result: vibe-check pass 4 (deep) on `b4c6bb90`, 2026-12-07.** It reviewed `9e16a853..b4c6bb90` with 7 lanes (bugs, security, architecture, impact, compliance, language-python, framework-fastapi). The pass-3 Warning was closed by independent re-checks from architecture, impact and bugs. Nothing new reached the threshold. The only listed row is the Medium the owner deferred on pass 3. It was closed out (`.turingmind/REVIEW.md`, APPROVED, state format 53; state archived `95-compatibility-verification.json.archived-2026-12-07`). The lanes' sub-threshold notes all restate FIX4 IN-01 (the undeclared re-export), which is already backlogged.

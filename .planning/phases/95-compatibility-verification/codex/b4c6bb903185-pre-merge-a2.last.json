@@ -1,0 +1,132 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "b4c6bb9031856e9dec16f8af89d85742338157db",
+  "inspected_base_sha": "6212e471586cc6a8085c496f213ce540e7bd0975",
+  "pr_url": "none",
+  "scope": "Requested base-to-head diff, including tests and changed Phase 95 plans 95-01 through 95-18. Inspection was partial.",
+  "verdict": "no-findings",
+  "summary": "Incomplete review; this is not a clean approval. No actionable defect was established in the inspected portions. Focused checks passed: 146 tests. Harness evidence reports 5,135 passed and one skipped at the requested head.",
+  "coverage": [
+    "Confirmed HEAD and existence of the requested base.",
+    "Inspected all production-code changes: application assembly, stale-login credential comparison, proxy warning, and same-origin slash redirects.",
+    "Traced login credential verification through response creation and inspected its regression tests.",
+    "Inspected compatibility environment lifecycle, shared flows, proxy definitions, burst evaluation, network client, and harness stack changes.",
+    "Inspected CI compatibility-job addition and required-job/release-policy changes.",
+    "Inspected reverse-proxy examples, README and SECURITY changes.",
+    "Inspected browser upgrade/password-change/reset additions and selected assembly, redirect, boundary-verdict, and compatibility regression tests.",
+    "Read portions of the changed plans; full plan coverage was not achieved.",
+    "Executed tests/test_app_path.py and tests/test_app_assembly.py: 146 passed."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed *-PLAN.md files.",
+    "Raw review transcripts and generated review artifacts under .planning/.",
+    ".planning/**/codex/** and .planning/**/*.jsonl."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected checkpoint."
+    },
+    {
+      "command": "git cat-file -e 6212e471586cc6a8085c496f213ce540e7bd0975",
+      "exit_code": 0,
+      "purpose": "Confirm requested base exists."
+    },
+    {
+      "command": "git diff --stat 6212e471586cc6a8085c496f213ce540e7bd0975..b4c6bb9031856e9dec16f8af89d85742338157db -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md' ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inventory non-planning changes; exclusion semantics required a separate plan inventory."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "git diff 6212e471586cc6a8085c496f213ce540e7bd0975..b4c6bb9031856e9dec16f8af89d85742338157db -- triggarr .github docs README.md SECURITY.md .gitleaksignore",
+      "exit_code": 0,
+      "purpose": "Inspect production, policy and documentation changes; output was truncated."
+    },
+    {
+      "command": "git diff --stat 6212e471586cc6a8085c496f213ce540e7bd0975..b4c6bb9031856e9dec16f8af89d85742338157db -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inventory all 18 changed plans."
+    },
+    {
+      "command": "git diff 6212e471586cc6a8085c496f213ce540e7bd0975..b4c6bb9031856e9dec16f8af89d85742338157db -- tests/compat/envs.py tests/compat/conftest.py tests/compat/flows.py tests/compat/proxies.py tests/compat/burst.py tests/harness",
+      "exit_code": 0,
+      "purpose": "Inspect compatibility and harness implementation; output was truncated."
+    },
+    {
+      "command": "cat tests/compat/envs.py tests/compat/flows.py tests/compat/proxies.py tests/harness/fix_routing.py",
+      "exit_code": 0,
+      "purpose": "Read environment isolation, shared assertions, proxy configuration and routing validator."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-0{1,2,3,4,5,6}-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect initial plans; output was truncated."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-18-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect final fix-plan instructions; returned output was partially truncated."
+    },
+    {
+      "command": "sed -n '2070,2230p' triggarr/web/routes.py; cat triggarr/web/credential_basis.py; cat tests/test_login_stale_credentials.py",
+      "exit_code": 0,
+      "purpose": "Trace stale-login handling and its regression assertions."
+    },
+    {
+      "command": "git diff 6212e471586cc6a8085c496f213ce540e7bd0975..b4c6bb9031856e9dec16f8af89d85742338157db -- tests/test_boundary_verdicts.py tests/test_compat_regressions.py tests/test_app_assembly.py tests/test_same_origin_redirects.py tests/e2e tests/conftest.py tests/realserver.py",
+      "exit_code": 0,
+      "purpose": "Inspect browser, regression and assembly tests; output was truncated."
+    },
+    {
+      "command": "ls -d .venv; rg -n 'slash|percent|query|encoded' tests/test_compat_regressions.py tests/test_app_path.py; cat triggarr/web/validation.py",
+      "exit_code": 0,
+      "purpose": "Locate redirect edge-case coverage and inspect instance-name constraints."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests/test_app_path.py tests/test_app_assembly.py -q -p no:cacheprovider",
+      "exit_code": 1,
+      "purpose": "Attempt focused tests; pytest capture could not create temporary files."
+    },
+    {
+      "command": "git diff --name-only 6212e471586cc6a8085c496f213ce540e7bd0975..b4c6bb9031856e9dec16f8af89d85742338157db -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Obtain exact non-planning scope inventory."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests/test_app_path.py tests/test_app_assembly.py -q -s -p no:cacheprovider",
+      "exit_code": 0,
+      "purpose": "Retry without temporary-file capture: 146 passed."
+    },
+    {
+      "command": "cat docs/reverse-proxy/README.md docs/reverse-proxy/nginx.conf docs/reverse-proxy/nginx-host-rewrite.conf docs/reverse-proxy/Caddyfile docs/reverse-proxy/subpath-nginx.conf docs/reverse-proxy/subpath-Caddyfile docs/reverse-proxy/subpath-traefik-dynamic.yml",
+      "exit_code": 0,
+      "purpose": "Complete inspection of previously truncated proxy documentation."
+    },
+    {
+      "command": "git diff 6212e471586cc6a8085c496f213ce540e7bd0975..b4c6bb9031856e9dec16f8af89d85742338157db -- README.md SECURITY.md tests/harness/arr_stub.py; sed -n '290,420p' tests/test_compat_regressions.py",
+      "exit_code": 0,
+      "purpose": "Inspect documentation, stub timestamps and slash-redirect regression assertions."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "The full pytest suite was not independently rerun. Its passing result comes from the supplied harness evidence.",
+    "Docker and real-browser compatibility tests were not executed during this review; the default harness test command excludes those suites without their enabling environment variables.",
+    "The first focused pytest invocation failed during startup because the read-only environment prevented capture-file creation; the capture-disabled retry passed.",
+    "Several large inspection outputs were truncated. Only portions actually visible were assessed."
+  ],
+  "review_complete": false,
+  "incomplete_reasons": [
+    "The review stopped before the entire requested diff was inspected; output and review-context limits prevented full coverage.",
+    "Plans 95-02 through 95-05 were only partially visible, plans 95-07 through 95-17 were not inspected, and portions of 95-18 were truncated. Full changed-plan coverage was not completed.",
+    "The five tests/compat/test_*.py matrix modules, tests/compat/__init__.py and the burst TOML fixture were not fully inspected.",
+    "The complete changed unit-test set was not inspected, including harness tests, compatibility validator tests, fix-routing tests, workflow tests, legacy-fixture tests and the numerous test-assembly migrations.",
+    "Parts of tests/test_boundary_verdicts.py and tests/test_compat_regressions.py were truncated and were not recovered in full."
+  ]
+}

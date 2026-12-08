@@ -704,3 +704,6 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   private `_utils` function.** Both `triggarr/web/urls.py` and `middleware.py` use it. A Starlette release that
   drops it would fail loudly at import, not silently. Candidate fix: a one-line test that pins the identity, so an
   upgrade fails with a clear message. Not scheduled.
+- **Codex b4c6bb903185:a1:F001 (low): `95-03-PLAN.md` Task 3 expects the wrong status for a counted failed form
+  sign-in.** The tests correctly expect the app's real response. This is plan text only. Candidate fix: correct
+  the plan's expectations if the plan is ever replayed. Not scheduled.

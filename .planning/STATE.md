@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "executing: Phase 95 at the pre-merge boundary (16 of 18 plans executed); main merged in after PR #72 and PR #75; pre-merge review rerun next"
-stopped_at: "PR #75 (Phase 94) merged 2026-12-06 as 6212e471 and main merged into Phase 95. Next: fix the login race (Phase 95 Codex F001), then BM + Codex + vibe-check on the new Phase 95 head, /deep-review offer, push and open the Phase 95 PR"
-last_updated: "2026-12-07T02:30:00.000Z"
-last_activity: 2026-12-06 -- PR #75 (Phase 94) merged; main merged into Phase 95; production redeploy of :main approved by the owner once main CI is green
+status: "executing: Phase 95 at the pre-merge boundary (16 of 18 plans executed); pre-merge review complete on b4c6bb90 (BM FIX4 clean; Codex INCOMPLETE x2 with owner-approved vibe-check fallback; vibe-check pass 4 closed out APPROVED); PR not yet opened"
+stopped_at: "Review of b4c6bb90 complete. Next: /deep-review offer, push b4c6bb90 and open the Phase 95 PR (held docs commit stays local), checkpoint record; after merge 95-13/95-14 live check"
+last_updated: "2026-12-07T20:20:00.000Z"
+last_activity: 2026-12-07 -- Phase 95 review rounds: login race, query encoding, nginx bare-prefix port and the Starlette import fixed; production redeployed on 6212e471 and healthy
 progress:
   total_phases: 3
   completed_phases: 2
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** Phase 94: auth-boundary-review-reproduce-then-fix
+**Current focus:** Phase 95: compatibility-verification
 
 > **Releases:** latest release **v2.14.0** (published 2026-12-01, tag on `f94a3aa8`, PR #70): the v2.14 Reliability fixes, Dependabot #61 and the state.json startup-crash fixes. Production runs the `:main` image (owner decision 2026-11-15). Before that: v2.12.1 (2026-11-15, tag on `3cede40`, PR #60). There is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
@@ -31,8 +31,8 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 Phase: 95 (compatibility-verification) — EXECUTING, AT PRE-MERGE BOUNDARY
 Plan: 16 of 18 executed (95-01 to 95-12, fix plans 95-15 to 95-18); 95-13 and 95-14 run after merge
-Status: Matrix green locally on the built image (tests/compat 81 passed; credential e2e 11 passed; boundary suite 7 passed in each of Chromium, Firefox, WebKit; default suite 5063 passed, 1 skipped). M20 (browser sign-in behind an unlisted HTTPS proxy) fixed in-phase per owner decision 2026-12-06: all internal links and redirects are same-origin, including the slash redirect. Docs written (docs/reverse-proxy/README.md, README, SECURITY.md). compat-matrix is a required CI job (min 81; first GitHub run on the phase PR). Pre-merge boundary commit 97a4bc0c. Not yet reviewed, pushed or PR'd.
-Last activity: 2026-12-06 -- 95-12 settled R3, R7, R11 in 94-VERDICTS.md and marked the pre-merge boundary
+Status: Matrix green locally on the built image (tests/compat 81 passed; credential e2e 11 passed; boundary suite 7 passed in each of Chromium, Firefox, WebKit; default suite 5063 passed, 1 skipped). M20 (browser sign-in behind an unlisted HTTPS proxy) fixed in-phase per owner decision 2026-12-06: all internal links and redirects are same-origin, including the slash redirect. Docs written (docs/reverse-proxy/README.md, README, SECURITY.md). compat-matrix is a required CI job (min 81; first GitHub run on the phase PR). Pre-merge boundary commit 97a4bc0c. Main merged in (cf15a312) after PRs #72 and #75; review rounds FIX1-FIX4 done; Codex on b4c6bb90 INCOMPLETE twice, owner approved vibe-check as that head's fallback; vibe-check pass 4 closed out APPROVED. Not yet pushed or PR'd.
+Last activity: 2026-12-07 -- review-after-fixes on the merged Phase 95 head; production redeployed on 6212e471 (PR #75) and healthy
 
 Previous phases: 93 merged as PR #72 (8a832f57) and 94 merged as PR #75 (6212e471), both on 2026-12-06. Phase 94 brought in the M20 same-origin commits from 95-15, 95-17 and 95-18 (Greptile 4764909827); 95-16 (trailing-slash redirect) stays here.
 
