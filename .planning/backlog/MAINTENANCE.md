@@ -707,3 +707,18 @@ vibe-check). Deferred here, all plan text or test-harness wording:
 - **Codex b4c6bb903185:a1:F001 (low): `95-03-PLAN.md` Task 3 expects the wrong status for a counted failed form
   sign-in.** The tests correctly expect the app's real response. This is plan text only. Candidate fix: correct
   the plan's expectations if the plan is ever replayed. Not scheduled.
+- **95-REVIEW-FIX5 IN-01: the nginx Host-rewrite key test counts "cross-site blocked" log lines straight after
+  the requests,** so it can miss a line the log driver hasn't written yet. The status-code asserts already prove
+  nothing was blocked. Candidate fix: a short poll before counting. Not scheduled.
+- **95-REVIEW-FIX5 IN-02: an `assert key == other_key` between two `ApiKey` values would print both keys,**
+  because pytest's dataclass comparison ignores `repr=False`. Nothing does this today. Candidate fix: an `__eq__`
+  that compares without exposing values, or a lint note. Not scheduled.
+- **95-REVIEW-FIX5 IN-03: the direct-row API-key tests still hard-code the read and write paths** that are now
+  `flows.KEY_READ_PATH`/`KEY_WRITE_PATH`. Candidate fix: use the constants. Not scheduled.
+- **95-REVIEW-FIX5 IN-04: the proxied key write in the nginx Host-rewrite test doesn't check the redirect
+  target,** as the direct row does. This matters most in this row, because the app sees the upstream name as the
+  host. Candidate fix: assert the `Location` ends with `/settings` and is not an absolute URL to the upstream. Not
+  scheduled.
+- **95-REVIEW-FIX5 SA-01 (accepted, owner 2026-12-08): a developer who re-runs a failing compat test locally with
+  `--tb=long` or `--showlocals` sees the throwaway test key on their own screen.** CI output and the uploaded
+  JUnit file are not affected. The guarantee covers CI only, by owner decision.
