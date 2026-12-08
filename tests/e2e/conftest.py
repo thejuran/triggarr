@@ -244,10 +244,33 @@ def pytest_configure(config: pytest.Config) -> None:
 def pytest_runtest_makereport(
     item: pytest.Item, call: pytest.CallInfo
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
-    """Record each phase's report on the item so a fixture teardown can check rep_call.failed."""
+    """Record each phase's report on the item so a fixture teardown can check rep_call.failed.
+
+    A failing report is also redacted here, before the terminal or the JUnit file sees it: pytest prints the
+    arguments of the failing frames, and a helper may have been handed a password, cookie or key as plain text.
+    """
     report = yield
+    registry: SensitiveRegistry | None = getattr(item.config, "_e2e_sensitive_registry", None)
+    if registry is not None:
+        redact_failed_report(report, registry)
     setattr(item, f"rep_{report.when}", report)
     return report
+
+
+def redact_failed_report(report: Any, registry: SensitiveRegistry) -> None:
+    """Replace a failing report's traceback text and captured sections with their redacted form.
+
+    Only a failed report is touched: a skip's ``longrepr`` is a (path, line, reason) tuple pytest still needs.
+    The redacted traceback is kept as plain text, which the terminal and JUnit reporters both accept.
+    """
+    if not getattr(report, "failed", False):
+        return
+    if report.longrepr is not None:
+        text = str(report.longrepr)
+        redacted = registry.redact(text)
+        if redacted != text:
+            report.longrepr = redacted
+    report.sections = [(title, registry.redact(content)) for title, content in report.sections]
 
 
 def pytest_collection_finish(session: pytest.Session) -> None:

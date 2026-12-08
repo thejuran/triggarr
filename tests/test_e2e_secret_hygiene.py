@@ -16,6 +16,7 @@ from tests.e2e.conftest import (
     Credentials,
     SensitiveRegistry,
     api_key_handoff,
+    redact_failed_report,
     secret_fingerprint,
 )
 
@@ -78,3 +79,42 @@ def test_reset_token_log_marker_matches_the_application() -> None:
 
     routes = (Path(__file__).resolve().parent.parent / "triggarr" / "web" / "routes.py").read_text()
     assert f'"{RESET_TOKEN_LOG_MARKER} Read from' in routes
+
+
+
+def _helper_that_fails(url: str, username: str, password: str) -> None:
+    raise RuntimeError(f"synthetic failure signing in to {url} as {username}")
+
+
+def test_failed_report_hides_a_registered_password_passed_as_a_plain_argument() -> None:
+    """pytest prints the failing frames' arguments; the report hook must redact them (Codex 464f42a52d1b F001)."""
+    from types import SimpleNamespace
+
+    from _pytest._code import ExceptionInfo
+
+    password = secrets.token_urlsafe(18)
+    registry = SensitiveRegistry()
+    registry.register(password)
+    try:
+        _helper_that_fails("http://example.invalid", "admin", password)
+    except RuntimeError:
+        longrepr = ExceptionInfo.from_current().getrepr(funcargs=True, showlocals=False, style="long")
+    assert password in str(longrepr), "the forced failure must expose the password before redaction"
+    report = SimpleNamespace(
+        failed=True, longrepr=longrepr, sections=[("Captured stdout call", f"typed {password} into the form")]
+    )
+    redact_failed_report(report, registry)
+    assert password not in str(report.longrepr)
+    assert "synthetic failure signing in" in str(report.longrepr)
+    assert all(password not in content for _, content in report.sections)
+
+
+def test_skipped_report_is_left_alone() -> None:
+    from types import SimpleNamespace
+
+    registry = SensitiveRegistry()
+    registry.register("value-to-hide")
+    skip = ("tests/x.py", 3, "Skipped: value-to-hide")
+    report = SimpleNamespace(failed=False, longrepr=skip, sections=[])
+    redact_failed_report(report, registry)
+    assert report.longrepr == skip
