@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "executing: Phase 95 at the pre-merge boundary (16 of 18 plans executed); PR #78 head e66dc645 reviewed (BM FIX9 clean, Codex clean with 0 findings, vibe-check 1 Warning backlogged by owner); CI and owner acceptance pending"
-stopped_at: "Pushed e66dc645 to PR #78; checkpoint record posted (comment 7574159993). Next: green CI, acceptance readiness, owner acceptance; after merge 95-13/95-14 live check"
-last_updated: "2026-12-10T03:45:00.000Z"
+status: "executing: Phase 95 at the pre-merge boundary (16 of 18 plans executed); PR #78 os-scan was red on glibc CVE-2026-136270; fix PR #79 accepted and merged (4c9f5b9b); main merged into Phase 95; review round on the new head in progress"
+stopped_at: "Merged main (PR #79 glibc upgrade) into Phase 95. Next: BM, Codex and vibe-check on the new head, push to PR #78, checkpoint record, owner acceptance; after merge 95-13/95-14 live check"
+last_updated: "2026-12-10T04:20:00.000Z"
 last_activity: 2026-12-07 -- Phase 95 review rounds: login race, query encoding, nginx bare-prefix port and the Starlette import fixed; production redeployed on 6212e471 and healthy
 progress:
   total_phases: 3
