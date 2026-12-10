@@ -1,0 +1,281 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "447ad2970c1fcfc7607863b92a910b3394c2c57c",
+  "inspected_base_sha": "4c9f5b9b97da9b1d4f4abce7919210ea168d64d5",
+  "pr_url": "none",
+  "scope": "Phase 95 PR #78 local checkpoint: full requested diff against current main, plus all 18 changed phase PLAN.md files.",
+  "verdict": "findings",
+  "summary": "One reproduced low-severity defect in the URL regression checker. No product defect established. Independently ran 164 Node tests and 7 targeted pytest tests successfully; harness evidence reports 5143 passed and 1 skipped.",
+  "coverage": [
+    "All 88 non-planning files in the requested diff, including runtime code, tests, fixtures, proxy examples, documentation and CI/release policy.",
+    "All changed executor plans, 95-01 through 95-18, including review, acceptance, deployment and publication boundaries.",
+    "Application assembly, same-origin slash redirects, root paths, encoded paths and queries, authentication middleware ordering and credential changes during asynchronous login.",
+    "Proxy trust, Host rewriting, CSRF refusals, cookie attributes, limiter isolation, concurrent password attempts and scheduler responsiveness.",
+    "Legacy password migration, password change/reset browser flows, secret redaction, resource cleanup and regression assertions.",
+    "Required CI jobs, audited image identity, complete-suite gates and owner-decision/fix-routing checks."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed *-PLAN.md files.",
+    "Raw .planning/**/*.jsonl transcripts and generated review artifacts under .planning/**/codex/**.",
+    "No external reviewer approval was treated as correctness evidence."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "First command; identify inspected checkout."
+    },
+    {
+      "command": "git cat-file -e 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5",
+      "exit_code": 0,
+      "purpose": "Confirm base object exists."
+    },
+    {
+      "command": "git diff --stat 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..447ad2970c1fcfc7607863b92a910b3394c2c57c -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory review scope."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..447ad2970c1fcfc7607863b92a910b3394c2c57c -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect plan diff; truncated portions subsequently read separately."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..447ad2970c1fcfc7607863b92a910b3394c2c57c -- triggarr .github README.md SECURITY.md .gitleaksignore",
+      "exit_code": 0,
+      "purpose": "Review runtime, CI, security documentation and secret-scan exceptions."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt; git diff --name-only 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..447ad2970c1fcfc7607863b92a910b3394c2c57c -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Read harness evidence and enumerate plans."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..447ad2970c1fcfc7607863b92a910b3394c2c57c -- README.md SECURITY.md docs/reverse-proxy; cat tests/compat/proxies.py tests/compat/envs.py",
+      "exit_code": 0,
+      "purpose": "Review proxy configuration and environment lifecycle."
+    },
+    {
+      "command": "wc -w .planning/phases/95-compatibility-verification/*-PLAN.md; ls -d .venv; cat pyproject.toml; sed -n '2070,2230p' triggarr/web/routes.py; cat triggarr/web/credential_basis.py",
+      "exit_code": 0,
+      "purpose": "Assess plan size, test environment and login credential validation."
+    },
+    {
+      "command": "cat tests/test_login_stale_credentials.py tests/test_app_assembly.py; rg -n 'slash|encoded|percent|%25' tests/test_compat_regressions.py; rg -n '@router|Mount|StaticFiles' triggarr/web/routes.py; readlink .venv/bin/python; git status --short",
+      "exit_code": 0,
+      "purpose": "Review race and assembly tests, redirect coverage and working-tree state."
+    },
+    {
+      "command": "cat tests/compat/conftest.py tests/compat/flows.py",
+      "exit_code": 0,
+      "purpose": "Review browser fixtures and shared flow assertions."
+    },
+    {
+      "command": "rg --files triggarr/static; sed -n '1,420p' tests/test_compat_regressions.py; cat tests/compat/burst.py tests/harness/net_client.py",
+      "exit_code": 0,
+      "purpose": "Review URL regressions and concurrent sign-in client."
+    },
+    {
+      "command": "cat tests/harness/fix_routing.py; git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..447ad2970c1fcfc7607863b92a910b3394c2c57c -- tests/e2e/conftest.py tests/harness/stack.py tests/harness/arr_stub.py tests/conftest.py tests/realserver.py",
+      "exit_code": 0,
+      "purpose": "Review routing records, secret hygiene, Docker harness and production test assembly."
+    },
+    {
+      "command": "cat tests/compat/test_direct_and_apikey.py tests/compat/test_matrix_nginx.py",
+      "exit_code": 0,
+      "purpose": "Review direct/API-key and nginx matrix tests."
+    },
+    {
+      "command": "node --test .github/scripts/ci-job-consistency.test.cjs .github/scripts/release-policy.test.cjs",
+      "exit_code": 0,
+      "purpose": "Independently verify CI/release policy: 164 tests passed."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests/test_login_stale_credentials.py tests/test_app_assembly.py -q -p no:cacheprovider",
+      "exit_code": 1,
+      "purpose": "Targeted verification attempt; pytest capture could not create a temporary file."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests/test_login_stale_credentials.py tests/test_app_assembly.py -q -p no:cacheprovider -s",
+      "exit_code": 0,
+      "purpose": "Retry without file capture: 7 tests passed."
+    },
+    {
+      "command": "cat tests/compat/test_matrix_direct.py tests/compat/test_matrix_subpath.py tests/compat/test_matrix_traefik_caddy.py tests/e2e/test_legacy_hash.py tests/e2e/test_password_change_reset.py tests/harness/fixtures/triggarr-v2.14.0.toml tests/compat/fixtures/triggarr-compat-burst.toml; sed -n '1,220p' triggarr/web/middleware.py",
+      "exit_code": 0,
+      "purpose": "Review remaining matrix/browser flows, upgrade fixtures and middleware."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..447ad2970c1fcfc7607863b92a910b3394c2c57c -- tests/test_boundary_verdicts.py tests/test_boundary_paths.py tests/test_auth_routes.py tests/test_github_workflows.py tests/test_e2e_secret_hygiene.py",
+      "exit_code": 0,
+      "purpose": "Review boundary, workflow and secret-hygiene regression changes."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-01-PLAN.md .planning/phases/95-compatibility-verification/95-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review harness and legacy/browser executor plans."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review compatibility infrastructure plan."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..447ad2970c1fcfc7607863b92a910b3394c2c57c -- tests/test_activity_rail.py tests/test_app_cards.py tests/test_attribution_disclosure.py tests/test_auth_hashing_async.py tests/test_auth_integration.py tests/test_boundary_headers.py tests/test_boundary_realserver.py tests/test_ci_gate.py tests/test_ci_harness.py tests/test_ci_harness_stack.py tests/test_delivery_client_path.py tests/test_header_redesign.py tests/test_log_viewer.py tests/test_middleware.py tests/test_outcome_upgrade.py tests/test_refresh_counts.py tests/test_required_jobs_no_skip.py tests/test_reset.py tests/test_same_origin_redirects.py tests/test_scheduler.py tests/test_stats_health.py tests/test_tag_scope_e2e.py tests/test_telemetry.py tests/test_ui_foundations.py tests/test_web.py",
+      "exit_code": 0,
+      "purpose": "Review remaining modified tests and application fixture migrations."
+    },
+    {
+      "command": "cat tests/test_compat_envs.py tests/test_compat_package.py tests/test_compat_docs_in_sync.py tests/test_ci_harness_net_client.py tests/test_legacy_fixture.py tests/compat/__init__.py",
+      "exit_code": 0,
+      "purpose": "Review new harness, package, configuration and upgrade tests."
+    },
+    {
+      "command": "cat tests/test_compat_burst.py tests/test_compat_verdicts.py tests/test_fix_routing.py",
+      "exit_code": 0,
+      "purpose": "Review burst assertions and decision-record consistency tests."
+    },
+    {
+      "command": "sed -n '421,1115p' tests/test_compat_regressions.py; cat docs/reverse-proxy/subpath-Caddyfile docs/reverse-proxy/subpath-nginx.conf docs/reverse-proxy/subpath-traefik-dynamic.yml docs/reverse-proxy/swag-style.conf docs/reverse-proxy/swag-style-custom-port.conf docs/reverse-proxy/traefik-dynamic.yml",
+      "exit_code": 0,
+      "purpose": "Finish URL regression tests and proxy example inspection."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review concurrency and client-boundary plan."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review nginx/SWAG matrix plan."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-06-PLAN.md .planning/phases/95-compatibility-verification/95-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review remaining proxy and required CI plans."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-08-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review verdict classification and owner-decision plan."
+    },
+    {
+      "command": "sed -n '1,170p' .planning/phases/95-compatibility-verification/95-09-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review fix-routing contracts."
+    },
+    {
+      "command": "sed -n '171,360p' .planning/phases/95-compatibility-verification/95-09-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Finish fix-gate and reclassification review."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-10-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review documentation plan."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-11-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review conditional expected-failure gate."
+    },
+    {
+      "command": "sed -n '185,260p' .planning/phases/95-compatibility-verification/95-01-PLAN.md; sed -n '1,110p' .planning/phases/95-compatibility-verification/95-02-PLAN.md; sed -n '220,275p' .planning/phases/95-compatibility-verification/95-03-PLAN.md; sed -n '230,340p' .planning/phases/95-compatibility-verification/95-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Recover portions truncated in earlier plan reads."
+    },
+    {
+      "command": "sed -n '160,190p' .planning/phases/95-compatibility-verification/95-01-PLAN.md; sed -n '180,225p' .planning/phases/95-compatibility-verification/95-03-PLAN.md; sed -n '175,235p' .planning/phases/95-compatibility-verification/95-06-PLAN.md; cat .planning/phases/95-compatibility-verification/95-12-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Complete earlier plan sections and inspect pre-merge boundary."
+    },
+    {
+      "command": "sed -n '1,165p' .planning/phases/95-compatibility-verification/95-12-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Recover truncated pre-merge plan content."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-13-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review production deployment preconditions and authorization."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-14-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review live walkthrough and completion conditions."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-15-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review same-origin handler/template fix plan."
+    },
+    {
+      "command": "sed -n '165,185p' .planning/phases/95-compatibility-verification/95-15-PLAN.md; sed -n '1,180p' .planning/phases/95-compatibility-verification/95-16-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review slash-redirect implementation contract."
+    },
+    {
+      "command": "sed -n '150,164p' .planning/phases/95-compatibility-verification/95-15-PLAN.md; sed -n '181,340p' .planning/phases/95-compatibility-verification/95-16-PLAN.md; sed -n '1,150p' .planning/phases/95-compatibility-verification/95-17-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Complete redirect plan and review dashboard regression plan."
+    },
+    {
+      "command": "sed -n '151,310p' .planning/phases/95-compatibility-verification/95-17-PLAN.md; sed -n '1,145p' .planning/phases/95-compatibility-verification/95-18-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review remaining dashboard and every-page test contracts."
+    },
+    {
+      "command": "sed -n '146,330p' .planning/phases/95-compatibility-verification/95-18-PLAN.md; git diff --name-only 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..447ad2970c1fcfc7607863b92a910b3394c2c57c -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Complete final plan and reconcile file coverage."
+    },
+    {
+      "command": "cat triggarr/web/urls.py triggarr/web/app.py; sed -n '2080,2220p' triggarr/web/routes.py; sed -n '1,115p' tests/test_compat_regressions.py; git status --short",
+      "exit_code": 0,
+      "purpose": "Final runtime trace and inspection of suspected address-check defect."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B - <<'PY'\nimport ast\nimport re\nfrom pathlib import Path\nsource = Path('tests/test_compat_regressions.py').read_text()\ntree = ast.parse(source)\nnames = {'_ATTRIBUTE', '_INLINE_AJAX', '_ALLOWED_EXACT', '_ALLOWED_PREFIXES'}\nnodes = [n for n in tree.body if (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names for t in n.targets)) or (isinstance(n, ast.FunctionDef) and n.name in {'collect_addresses', 'address_problems'})]\nns = {'re': re}\nexec(compile(ast.Module(body=nodes, type_ignores=[]), '<address-check>', 'exec'), ns)\nprint('single-quoted valid href:', ns['collect_addresses'](\"<a href='/login'>login</a>\"))\nprint('valid page problems:', ns['address_problems'](\"<a href='/login'>login</a>\", ''))\nprint('entity-encoded external href problems:', ns['address_problems']('<a href=\"/&#47;example.invalid/login\">login</a>', ''))\nassert ns['collect_addresses'](\"<a href='/login'>login</a>\") == ['/login']\nPY",
+      "exit_code": 1,
+      "purpose": "Reproduction attempt blocked because shell heredoc required a temporary file."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -c 'import ast,re\nfrom pathlib import Path\ntree=ast.parse(Path(\"tests/test_compat_regressions.py\").read_text())\nnames={\"_ATTRIBUTE\",\"_INLINE_AJAX\",\"_ALLOWED_EXACT\",\"_ALLOWED_PREFIXES\"}\nnodes=[n for n in tree.body if (isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id in names for t in n.targets)) or (isinstance(n,ast.FunctionDef) and n.name in {\"collect_addresses\",\"address_problems\"})]\nns={\"re\":re}\nexec(compile(ast.Module(body=nodes,type_ignores=[]),\"<address-check>\",\"exec\"),ns)\npage=\"<a href=\"+chr(39)+\"/login\"+chr(39)+\">login</a>\"\nprint(\"collected:\",ns[\"collect_addresses\"](page))\nprint(\"valid page problems:\",ns[\"address_problems\"](page,\"\"))\nprint(\"external page problems:\",ns[\"address_problems\"](\"<a href=\\\"/&#47;example.invalid/login\\\">login</a>\",\"\"))\nassert ns[\"collect_addresses\"](page)==[\"/login\"]\n'",
+      "exit_code": 1,
+      "purpose": "Reproduced F001 using actual checker functions extracted from source; expected assertion failed."
+    },
+    {
+      "command": "nl -ba tests/test_compat_regressions.py | sed -n '40,77p'; git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Confirm finding location and unchanged inspected HEAD."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "low",
+      "title": "Parse rendered HTML attributes before judging URL safety",
+      "file": "tests/test_compat_regressions.py",
+      "line_start": 52,
+      "line_end": 56,
+      "trigger": "An address-bearing attribute uses single quotes or HTML character references.",
+      "execution_path": "Rendered-page regression tests call address_problems(), which consumes collect_addresses(). re.findall returns an empty string for an unmatched alternative, so the first-is-not-None condition discards single-quoted values. Character references are also passed to the URL checks without HTML decoding.",
+      "consequence": "The checker rejects valid single-quoted same-origin links and accepts some links that browsers interpret as external. Its every-page assertions therefore do not reliably enforce their stated contract.",
+      "evidence": "Executing the actual functions extracted from this file returned [''] for <a href='/login'>, reported that valid page as problematic, and returned no problems for href=\"/&#47;example.invalid/login\", whose decoded value begins //. Existing helper tests use double-quoted attributes and do not exercise entity decoding.",
+      "suggested_fix": "Collect attributes with an HTML parser that decodes character references, keeping inline JavaScript extraction separate. Add negative and positive controls for both quote styles and entity-encoded scheme-relative addresses.",
+      "reproduced": true,
+      "reproduction_command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -c 'import ast,re\nfrom pathlib import Path\ntree=ast.parse(Path(\"tests/test_compat_regressions.py\").read_text())\nnames={\"_ATTRIBUTE\",\"_INLINE_AJAX\",\"_ALLOWED_EXACT\",\"_ALLOWED_PREFIXES\"}\nnodes=[n for n in tree.body if (isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id in names for t in n.targets)) or (isinstance(n,ast.FunctionDef) and n.name in {\"collect_addresses\",\"address_problems\"})]\nns={\"re\":re}\nexec(compile(ast.Module(body=nodes,type_ignores=[]),\"<address-check>\",\"exec\"),ns)\npage=\"<a href=\"+chr(39)+\"/login\"+chr(39)+\">login</a>\"\nprint(\"collected:\",ns[\"collect_addresses\"](page))\nprint(\"valid page problems:\",ns[\"address_problems\"](page,\"\"))\nprint(\"external page problems:\",ns[\"address_problems\"](\"<a href=\\\"/&#47;example.invalid/login\\\">login</a>\",\"\"))\nassert ns[\"collect_addresses\"](page)==[\"/login\"]\n'",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "The complete pytest suite was not independently rerun. The supplied exact-head harness evidence reports 5143 passed, 1 skipped and exit 0.",
+    "The first targeted pytest attempt failed because capture required a temporary file; retrying without capture passed all 7 tests.",
+    "Docker, real-proxy and browser suites were inspected but not executed in this read-only sandbox. The default pytest evidence does not establish their execution.",
+    "F001 is a reproduced test-checker defect; no current product exploit was established.",
+    "No files were edited, committed, pushed or published."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

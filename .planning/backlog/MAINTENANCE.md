@@ -755,3 +755,10 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   and saved log, passing tests included.** The cost is milliseconds per test and affects test runs only, never
   the app. Optional optimization if it ever matters: skip a value when none of its 6-character start or end
   pieces appears in the text.
+- **Codex `447ad2970c1f` pre-merge a1 F001 (low, backlog under the stopping rule): the every-page address
+  check in `tests/test_compat_regressions.py` (`collect_addresses`, ~52-56) reads attributes with a regex.**
+  It drops single-quoted values (an empty first group is treated as a match) and does not decode HTML
+  character references, so it would flag a valid `href='/login'` and miss `href="/&#47;example.invalid/..."`.
+  Today's templates use double quotes and no entity-encoded addresses, so no live defect has been shown.
+  Candidate fix: collect attributes with `html.parser`, which decodes character references, and add positive
+  and negative controls for both quote styles and an entity-encoded `//` address. Not scheduled.
