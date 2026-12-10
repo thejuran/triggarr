@@ -198,3 +198,21 @@ def test_no_session_wide_network_or_stand_in_media_app() -> None:
             if isinstance(node, ast.Assign | ast.AnnAssign):
                 text = ast.unparse(node)
                 assert "create_network" not in text and "start_stub" not in text, (name, text)
+
+
+def test_browser_failure_quotes_the_chromium_error_page_and_the_request_trail() -> None:
+    flows = _flows()
+    trace = [f"GET /x{i} -> 200" for i in range(10)] + ["POST /login failed: net::ERR_HTTP2_PROTOCOL_ERROR"]
+    message = flows.describe_browser_failure(
+        "chrome-error://chromewebdata/", "This site can't be reached\n\nERR_HTTP2_PROTOCOL_ERROR", trace
+    )
+    assert "browser ended on chrome-error://chromewebdata/" in message
+    assert "error page: This site can't be reached ERR_HTTP2_PROTOCOL_ERROR" in message
+    assert "POST /login failed: net::ERR_HTTP2_PROTOCOL_ERROR" in message
+    assert "GET /x2 -> 200" not in message  # only the most recent requests are kept
+
+
+def test_browser_failure_never_quotes_an_application_page_or_a_query() -> None:
+    flows = _flows()
+    message = flows.describe_browser_failure("https://127.0.0.1:1/login?next=%2Fsettings", None, [])
+    assert message == "browser ended on https://127.0.0.1:1/login | last requests: none"

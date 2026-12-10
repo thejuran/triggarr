@@ -137,14 +137,46 @@ def _register_browser_cookies(page: Page, registry: SensitiveRegistry) -> None:
             registry.register(cookie["value"])
 
 
+_TRACE_KEEP = 8
+_ERROR_PAGE_TEXT_MAX = 200
+
+
+def describe_browser_failure(url: str, error_page_text: str | None, trace: list[str]) -> str:
+    """One-line account of where a browser step ended, for a failure message.
+
+    Only Chromium's own error page text is quoted (it names the network error or the HTTP status); the text of an
+    application page never is, because it can be a credential page. The trace holds methods, statuses and paths only.
+    """
+    parts = [f"browser ended on {urlsplit(url).scheme}://{urlsplit(url).netloc}{urlsplit(url).path}"]
+    if error_page_text is not None:
+        parts.append("error page: " + " ".join(error_page_text.split())[:_ERROR_PAGE_TEXT_MAX])
+    parts.append("last requests: " + ("; ".join(trace[-_TRACE_KEEP:]) or "none"))
+    return " | ".join(parts)
+
+
+def _watch_requests(page: Page) -> list[str]:
+    trace: list[str] = []
+    page.on("response", lambda r: trace.append(f"{r.request.method} {urlsplit(r.url).path} -> {r.status}"))
+    page.on(
+        "requestfailed",
+        lambda r: trace.append(f"{r.method} {urlsplit(r.url).path} failed: {r.failure}"),
+    )
+    return trace
+
+
 def browser_sign_in(page: Page, base_url: str, creds: Credentials, registry: SensitiveRegistry) -> None:
     from playwright.sync_api import expect
 
+    trace = _watch_requests(page)
     page.goto(f"{base_url}/login")
     page.fill("#username", creds.username)
     page.fill("#password", creds.password)
     page.click("button[type=submit]")
-    expect(page).to_have_title("Dashboard - Triggarr")
+    try:
+        expect(page).to_have_title("Dashboard - Triggarr")
+    except AssertionError as exc:
+        error_page_text = page.inner_text("body") if page.url.startswith("chrome-error://") else None
+        raise AssertionError(f"{exc}\n{describe_browser_failure(page.url, error_page_text, trace)}") from None
     _register_browser_cookies(page, registry)
 
 
