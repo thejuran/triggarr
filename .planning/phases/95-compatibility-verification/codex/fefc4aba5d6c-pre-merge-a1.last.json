@@ -1,0 +1,134 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "fefc4aba5d6cb556110299c93590da44abf423fb",
+  "inspected_base_sha": "4c9f5b9b97da9b1d4f4abce7919210ea168d64d5",
+  "pr_url": "none",
+  "scope": "Phase 95 PR #78 local checkpoint against the specified base, including changed phase plans.",
+  "verdict": "no-findings",
+  "summary": "Incomplete review; this is not a clean approval. No defect was confirmed in the inspected portions. Independent checks passed: 164 CI/release-policy tests and 42 targeted Python tests. Substantial test and plan content remains uninspected.",
+  "coverage": [
+    "Confirmed HEAD matches the requested checkpoint and the base object exists.",
+    "Inspected all production-code changes: application assembly, same-origin slash redirects, insecure-cookie warning, and stale sign-in credential check.",
+    "Traced login_post through password verification, credential revalidation, limiter release, and cookie issuance; inspected its new regression tests.",
+    "Inspected CI compatibility-job addition, required-job consistency changes, release-policy changes, and associated JavaScript test changes.",
+    "Inspected reverse-proxy configuration examples and README/SECURITY changes.",
+    "Inspected compatibility environment lifecycle, shared flows, burst evaluator, proxy definitions, subpath tests, and Traefik/Caddy matrix tests.",
+    "Inspected harness builders, network client, stub timing changes, legacy fixture, and fix-routing checker.",
+    "Inspected e2e fixture and credential-flow changes, subject to the output-truncation limitations listed below.",
+    "Read harness evidence reporting 5148 passed, 1 skipped on the requested HEAD. The default suite excludes Docker compatibility and e2e directories without TRIGGARR_E2E_IMAGE.",
+    "Verified the working copy remained unchanged apart from the pre-existing untracked evidence directory."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed *-PLAN.md files.",
+    ".planning/**/codex/**, planning JSONL transcripts, and generated review artifacts.",
+    "Files outside this working copy."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Identify inspected checkpoint."
+    },
+    {
+      "command": "git cat-file -e 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff --stat 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..fefc4aba5d6cb556110299c93590da44abf423fb -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory primary review scope."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..fefc4aba5d6cb556110299c93590da44abf423fb -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Read changed plans; output was substantially truncated."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..fefc4aba5d6cb556110299c93590da44abf423fb -- triggarr .github README.md SECURITY.md .gitleaksignore",
+      "exit_code": 0,
+      "purpose": "Inspect production, CI, policy, and documentation changes."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt; git diff --name-only 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..fefc4aba5d6cb556110299c93590da44abf423fb -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Read harness evidence and enumerate changed plans."
+    },
+    {
+      "command": "cat triggarr/web/urls.py tests/test_login_stale_credentials.py tests/test_app_assembly.py; sed -n '2070,2240p' triggarr/web/routes.py; cat tests/compat/envs.py",
+      "exit_code": 0,
+      "purpose": "Trace redirects, credential race handling, assembly, and compatibility environments."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..fefc4aba5d6cb556110299c93590da44abf423fb -- tests/harness tests/e2e tests/conftest.py tests/realserver.py",
+      "exit_code": 0,
+      "purpose": "Inspect harness and e2e changes; output was partially truncated."
+    },
+    {
+      "command": "cat tests/compat/burst.py tests/compat/conftest.py tests/compat/flows.py",
+      "exit_code": 0,
+      "purpose": "Inspect compatibility assertions, capture handling, and fixtures."
+    },
+    {
+      "command": "wc -lc .planning/phases/95-compatibility-verification/*-PLAN.md; ls -d .venv; cat tests/harness/fix_routing.py; cat docs/reverse-proxy/*",
+      "exit_code": 0,
+      "purpose": "Measure plan scope, locate runtime, and inspect routing checker and proxy examples."
+    },
+    {
+      "command": "cat tests/compat/test_direct_and_apikey.py tests/compat/test_matrix_direct.py tests/compat/test_matrix_nginx.py",
+      "exit_code": 0,
+      "purpose": "Inspect direct-client, burst, direct-browser, and nginx tests; output was partially truncated."
+    },
+    {
+      "command": "node --test .github/scripts/ci-job-consistency.test.cjs .github/scripts/release-policy.test.cjs",
+      "exit_code": 0,
+      "purpose": "Independent CI and release-policy verification: 164 passed."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests/test_login_stale_credentials.py tests/test_compat_burst.py tests/test_app_assembly.py -q -p no:cacheprovider",
+      "exit_code": 1,
+      "purpose": "Attempt targeted verification; pytest capture failed because no writable temporary directory was available."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests/test_login_stale_credentials.py tests/test_compat_burst.py tests/test_app_assembly.py -q -p no:cacheprovider --capture=sys",
+      "exit_code": 0,
+      "purpose": "Retry with in-memory capture: 42 passed."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..fefc4aba5d6cb556110299c93590da44abf423fb -- README.md SECURITY.md; cat tests/compat/proxies.py tests/compat/test_matrix_subpath.py tests/compat/test_matrix_traefik_caddy.py",
+      "exit_code": 0,
+      "purpose": "Read documentation without truncation and inspect remaining proxy matrix modules."
+    },
+    {
+      "command": "sed -n '1,220p' tests/test_compat_regressions.py; sed -n '220,470p' tests/test_compat_regressions.py",
+      "exit_code": 0,
+      "purpose": "Inspect address assertions, slash-redirect regressions, and fixture setup."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..fefc4aba5d6cb556110299c93590da44abf423fb -- tests/harness/arr_stub.py tests/harness/fixtures/triggarr-v2.14.0.toml; cat triggarr/web/credential_basis.py; sed -n '1,180p' triggarr/web/middleware.py; git status --short",
+      "exit_code": 0,
+      "purpose": "Recover truncated harness content, inspect surrounding security code, and verify repository state."
+    },
+    {
+      "command": "git diff --name-only 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..fefc4aba5d6cb556110299c93590da44abf423fb -- tests ':(exclude)tests/compat' ':(exclude)tests/harness' ':(exclude)tests/e2e' ':(exclude)tests/conftest.py' ':(exclude)tests/realserver.py' ':(exclude)tests/test_login_stale_credentials.py' ':(exclude)tests/test_app_assembly.py'",
+      "exit_code": 0,
+      "purpose": "Enumerate remaining test-diff coverage."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "No Docker or browser integration tests were run independently.",
+    "The full Python suite was not rerun; its result comes from harness evidence. Only the 42 targeted Python tests were independently executed.",
+    "The first targeted pytest invocation failed before collection due to read-only temporary-directory restrictions; the retry passed with in-memory capture.",
+    "Large tool outputs were truncated. Coverage excludes unseen portions rather than treating command success as inspection."
+  ],
+  "review_complete": false,
+  "incomplete_reasons": [
+    "The review ended at context limits before complete inspection. The 18 changed phase plans, 95-01-PLAN.md through 95-18-PLAN.md, total 562328 bytes; their diff was substantially truncated and none was fully reviewed.",
+    "The following changed test diffs were not fully inspected: tests/test_activity_rail.py, tests/test_app_cards.py, tests/test_attribution_disclosure.py, tests/test_auth_hashing_async.py, tests/test_auth_integration.py, tests/test_auth_routes.py, tests/test_boundary_headers.py, tests/test_boundary_paths.py, tests/test_boundary_realserver.py, tests/test_boundary_verdicts.py, tests/test_ci_gate.py, tests/test_ci_harness.py, tests/test_ci_harness_net_client.py, tests/test_ci_harness_stack.py, tests/test_compat_burst.py, tests/test_compat_docs_in_sync.py, tests/test_compat_envs.py, tests/test_compat_package.py, tests/test_compat_verdicts.py, tests/test_delivery_client_path.py, tests/test_e2e_secret_hygiene.py, tests/test_fix_routing.py, tests/test_github_workflows.py, tests/test_header_redesign.py, tests/test_legacy_fixture.py, tests/test_log_viewer.py, tests/test_middleware.py, tests/test_outcome_upgrade.py, tests/test_refresh_counts.py, tests/test_required_jobs_no_skip.py, tests/test_reset.py, tests/test_same_origin_redirects.py, tests/test_scheduler.py, tests/test_stats_health.py, tests/test_tag_scope_e2e.py, tests/test_telemetry.py, tests/test_ui_foundations.py, and tests/test_web.py.",
+    "tests/test_compat_regressions.py was inspected only through line 470.",
+    "tests/compat/__init__.py and tests/compat/fixtures/triggarr-compat-burst.toml were not inspected.",
+    "Truncated portions of the combined tests/compat/test_direct_and_apikey.py, tests/compat/test_matrix_direct.py, and tests/compat/test_matrix_nginx.py output were not recovered; complete inspection of that group cannot be claimed.",
+    "Although most harness/e2e changes were visible and some truncated content was recovered, complete inspection of the combined tests/harness and tests/e2e diff cannot be certified."
+  ]
+}

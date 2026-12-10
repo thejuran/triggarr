@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "executing: Phase 95 at the pre-merge boundary (16 of 18 plans executed); PR #78 os-scan was red on glibc CVE-2026-136270; fix PR #79 accepted and merged (4c9f5b9b); main merged into Phase 95; review round on the new head in progress"
-stopped_at: "Merged main (PR #79 glibc upgrade) into Phase 95. Next: BM, Codex and vibe-check on the new head, push to PR #78, checkpoint record, owner acceptance; after merge 95-13/95-14 live check"
-last_updated: "2026-12-10T04:20:00.000Z"
+status: "executing: Phase 95 at the pre-merge boundary (16 of 18 plans executed); PR #78 head fefc4aba reviewed clean (BM, Codex a2, vibe-check) but CI compat-matrix red twice (trusted-proxy Chromium sign-in drops the connection); stopped for the owner decision"
+stopped_at: "CI run 48483269443 on fefc4aba: compat-matrix 82 passed 2 failed on attempt 1 (caddy) and attempt 2 (traefik); app logs a successful sign-in plus an undelivered counted attempt. No checkpoint, register entries or acceptance run yet; owner to choose next step"
+last_updated: "2026-12-10T06:15:00.000Z"
 last_activity: 2026-12-07 -- Phase 95 review rounds: login race, query encoding, nginx bare-prefix port and the Starlette import fixed; production redeployed on 6212e471 and healthy
 progress:
   total_phases: 3
