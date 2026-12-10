@@ -13,14 +13,14 @@ from unittest.mock import AsyncMock, MagicMock
 import aiosqlite
 import pytest
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 
 from tests.conftest import make_settings
 from triggarr.db import init_db, insert_search_entry
 from triggarr.log_buffer import log_buffer
 from triggarr.models.config import GeneralConfig
-from triggarr.web.routes import STATIC_DIR, router
+from triggarr.web.app import install_routes
+from triggarr.web.routes import STATIC_DIR
 
 TEMPLATES_DIR = STATIC_DIR.parent / "templates"
 
@@ -30,8 +30,7 @@ async def test_app(tmp_path):
     """Build a minimal FastAPI app with mocked state for route testing."""
     log_buffer.clear()
     app = FastAPI()
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(router)
+    install_routes(app)
 
     db_path = tmp_path / "test.db"
     async with aiosqlite.connect(db_path) as db:

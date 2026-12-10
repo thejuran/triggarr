@@ -1,0 +1,198 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "e5ac0daa01214be8d16aaf11e33c02314133268b",
+  "inspected_base_sha": "f94a3aa8457f99222d9029532b9629d85e33ef4b",
+  "pr_url": "none",
+  "scope": "Local checkpoint against the specified base, including the separately requested changed phase plans.",
+  "verdict": "findings",
+  "summary": "Incomplete review. Reproduced one stale form-login result after credential rotation. Harness evidence reports 5063 passed and 1 skipped; independently run CI-policy tests passed all 164 cases. The full requested diff and plan review was not completed.",
+  "coverage": [
+    "Verified HEAD and existence of the requested base.",
+    "Inspected authentication hashing, disconnect handling, rate limiting, current middleware, URL helpers, and route changes.",
+    "Inspected surrounding setup, password-change, and password-reset handlers.",
+    "Inspected CI and release-policy changes and ran their JavaScript tests.",
+    "Inspected compatibility environment, proxy, flow, burst, and direct-client implementations.",
+    "Inspected harness and fixture changes, selected authentication regression tests, and app-path/root-path tests.",
+    "Partially inspected templates, documentation, browser-boundary code, and plans 95-16 through 95-18.",
+    "Reproduced credential rotation during form-login verification using the production middleware stack and real password verification."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    "Planning markdown other than the explicitly included *-PLAN.md files.",
+    "No edits, commits, pushes, or publication."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected checkpoint."
+    },
+    {
+      "command": "git cat-file -e f94a3aa8457f99222d9029532b9629d85e33ef4b",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff --stat f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory primary scope."
+    },
+    {
+      "command": "git diff --stat f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inventory plan scope."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- triggarr/auth.py triggarr/web/middleware.py triggarr/web/rate_limit.py triggarr/web/disconnect.py triggarr/web/routes.py triggarr/web/urls.py triggarr/__main__.py",
+      "exit_code": 0,
+      "purpose": "Inspect production diff; output was truncated."
+    },
+    {
+      "command": "cat triggarr/web/middleware.py triggarr/web/rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Inspect complete current middleware and limiter implementations."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- triggarr/web/routes.py .github/workflows/ci.yml .github/scripts pyproject.toml uv.lock .gitleaksignore",
+      "exit_code": 0,
+      "purpose": "Inspect routes, CI, release policy, and dependencies; output was truncated."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- triggarr/web/routes.py | head -95",
+      "exit_code": 0,
+      "purpose": "Recover route imports and URL-helper changes."
+    },
+    {
+      "command": "cat tests/compat/proxies.py tests/compat/envs.py",
+      "exit_code": 0,
+      "purpose": "Inspect pinned proxies and environment isolation."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- README.md SECURITY.md docs/reverse-proxy .gitleaksignore pyproject.toml",
+      "exit_code": 0,
+      "purpose": "Inspect deployment documentation and configurations; output was truncated."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- triggarr/templates",
+      "exit_code": 0,
+      "purpose": "Inspect template URL changes; output was truncated."
+    },
+    {
+      "command": "ls -ld .venv .venv/bin/python",
+      "exit_code": 0,
+      "purpose": "Check availability of the existing Python environment."
+    },
+    {
+      "command": "rg -n 'new URL|data-base-url|dataset.baseUrl|log-level|url_for' triggarr/templates triggarr/static/js --glob '!*.min.js'",
+      "exit_code": 0,
+      "purpose": "Trace consumers of changed template URLs."
+    },
+    {
+      "command": "cat tests/test_app_path.py tests/test_root_path.py",
+      "exit_code": 0,
+      "purpose": "Inspect URL and root-path assertions."
+    },
+    {
+      "command": "sed -n '1910,2005p' triggarr/web/routes.py; sed -n '2195,2330p' triggarr/web/routes.py; sed -n '2550,2738p' triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Trace setup, password changes, and reset persistence."
+    },
+    {
+      "command": "cat tests/browser_boundary/run_engines.py tests/browser_boundary/conftest.py tests/browser_boundary/test_browser_boundary.py",
+      "exit_code": 0,
+      "purpose": "Inspect browser evidence runner and assertions; combined tool output was truncated."
+    },
+    {
+      "command": "cat tests/compat/conftest.py tests/compat/flows.py tests/harness/fix_routing.py",
+      "exit_code": 0,
+      "purpose": "Inspect compatibility assertions, evidence handling, and routing checks."
+    },
+    {
+      "command": "cat tests/compat/burst.py tests/compat/test_direct_and_apikey.py",
+      "exit_code": 0,
+      "purpose": "Inspect scheduler-under-load evidence and API/Basic client tests."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- tests/e2e/conftest.py tests/conftest.py tests/harness/stack.py tests/harness/arr_stub.py",
+      "exit_code": 0,
+      "purpose": "Inspect collection, legacy fixtures, Docker lifecycle, and scheduler instrumentation."
+    },
+    {
+      "command": "git diff --name-only f94a3aa8457f99222d9029532b9629d85e33ef4b..e5ac0daa01214be8d16aaf11e33c02314133268b -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Enumerate all 35 changed plans."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-16-PLAN.md .planning/phases/95-compatibility-verification/95-17-PLAN.md .planning/phases/95-compatibility-verification/95-18-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect URL-conversion plan instructions; output was substantially truncated."
+    },
+    {
+      "command": "sed -n '1,120p' tests/realserver.py; sed -n '1,110p' tests/test_auth_routes.py; rg -n 'stale|rotat|changed|concurrent|login_post' tests/test_auth_hashing_async.py tests/test_basic_rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Inspect reproduction fixtures and locate credential-rotation coverage."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python - <<'PY'\nimport asyncio\nimport httpx\nfrom pydantic import SecretStr\nfrom tests.realserver import build_production_app\nfrom tests.test_auth_routes import _configured_auth, _TEST_PASSWORD\nfrom triggarr.auth import validate_session\nfrom triggarr.web import routes\n\nasync def main():\n    app = build_production_app(_configured_auth())\n    started, release = asyncio.Event(), asyncio.Event()\n    original = routes.verify_password_async\n    async def paused(*args, **kwargs):\n        started.set()\n        await release.wait()\n        return await original(*args, **kwargs)\n    routes.verify_password_async = paused\n    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://testserver') as client:\n        task = asyncio.create_task(client.post('/login', data={'username': 'admin', 'password': _TEST_PASSWORD}))\n        await started.wait()\n        old = app.state.settings\n        app.state.settings = old.model_copy(update={'auth': old.auth.model_copy(update={'password_hash': SecretStr('replaced'), 'session_secret': SecretStr('rotated-secret')})})\n        release.set()\n        response = await task\n        cookie = response.cookies.get('triggarr_session')\n        print({'login_status': response.status_code, 'cookie_issued': cookie is not None, 'valid_with_live_secret': validate_session(cookie, 'rotated-secret'), 'attempts_remaining_in_limiter': len(routes._login_failures)})\n        protected = await client.get('/settings', headers={'accept': 'text/html'})\n        print({'next_request_status': protected.status_code, 'next_request_location': protected.headers.get('location')})\n    routes.verify_password_async = original\nasyncio.run(main())\nPY",
+      "exit_code": 1,
+      "purpose": "Initial reproduction attempt; shell could not create the heredoc temporary file."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'import asyncio\nimport httpx\nfrom pydantic import SecretStr\nfrom tests.realserver import build_production_app\nfrom tests.test_auth_routes import _configured_auth, _TEST_PASSWORD\nfrom triggarr.auth import validate_session\nfrom triggarr.web import routes\nasync def main():\n    app = build_production_app(_configured_auth())\n    started, release = asyncio.Event(), asyncio.Event()\n    original = routes.verify_password_async\n    async def paused(*args, **kwargs):\n        started.set()\n        await release.wait()\n        return await original(*args, **kwargs)\n    routes.verify_password_async = paused\n    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=\"http://testserver\") as client:\n        task = asyncio.create_task(client.post(\"/login\", data={\"username\": \"admin\", \"password\": _TEST_PASSWORD}))\n        await started.wait()\n        old = app.state.settings\n        app.state.settings = old.model_copy(update={\"auth\": old.auth.model_copy(update={\"password_hash\": SecretStr(\"replaced\"), \"session_secret\": SecretStr(\"rotated-secret\")})})\n        release.set()\n        response = await task\n        cookie = response.cookies.get(\"triggarr_session\")\n        print({\"login_status\": response.status_code, \"cookie_issued\": cookie is not None, \"valid_with_live_secret\": validate_session(cookie, \"rotated-secret\"), \"attempts_remaining_in_limiter\": len(routes._login_failures)})\n        protected = await client.get(\"/settings\", headers={\"accept\": \"text/html\"})\n        print({\"next_request_status\": protected.status_code, \"next_request_location\": protected.headers.get(\"location\")})\n    routes.verify_password_async = original\nasyncio.run(main())'",
+      "exit_code": 0,
+      "purpose": "Reproduce stale login success after credential rotation without filesystem writes."
+    },
+    {
+      "command": "sed -n '1260,1578p' tests/test_auth_hashing_async.py; sed -n '540,640p' tests/test_basic_rate_limit.py; nl -ba triggarr/web/routes.py | sed -n '2118,2167p'",
+      "exit_code": 0,
+      "purpose": "Inspect relevant concurrency assertions and locate the finding."
+    },
+    {
+      "command": "node --test .github/scripts/ci-job-consistency.test.cjs .github/scripts/release-policy.test.cjs",
+      "exit_code": 0,
+      "purpose": "Validate CI and release-policy tests: 164 passed."
+    },
+    {
+      "command": "git status --short",
+      "exit_code": 0,
+      "purpose": "Confirm no tracked changes; only harness evidence was untracked."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "low",
+      "title": "Reject stale form-login results after credential rotation",
+      "file": "triggarr/web/routes.py",
+      "line_start": 2148,
+      "line_end": 2153,
+      "trigger": "A password change or reset replaces the credentials and session secret while a fully submitted form login awaits its password-verification slot or worker.",
+      "execution_path": "login_post captures auth, awaits verify_password_async against that snapshot, then refunds the reservation and signs a cookie with the captured session secret without checking current settings.",
+      "consequence": "The response reports a successful login and sets an already-invalid cookie; the next protected request redirects back to login. A late response can also overwrite a fresh cookie in the same browser. This does not bypass authentication because the rotated secret rejects the stale cookie.",
+      "evidence": "The reproduction paused verification, replaced the live auth object, then resumed real password verification. It produced login_status=303, cookie_issued=true, valid_with_live_secret=null, and an empty attempt limiter. GET /settings then returned 302 to /login?next=/settings. Basic authentication has an explicit current-credentials recheck and corresponding rotation tests; the inspected form-login concurrency assertions do not cover this sequence.",
+      "suggested_fix": "Before refunding or issuing a cookie, compare the verified username, password hash, and session secret with live settings. Reject a stale result without setting a cookie or refunding the attempt. Add a deterministic form-login rotation test asserting no stale cookie and no successful-login result.",
+      "reproduced": true,
+      "reproduction_command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'import asyncio\nimport httpx\nfrom pydantic import SecretStr\nfrom tests.realserver import build_production_app\nfrom tests.test_auth_routes import _configured_auth, _TEST_PASSWORD\nfrom triggarr.auth import validate_session\nfrom triggarr.web import routes\nasync def main():\n    app = build_production_app(_configured_auth())\n    started, release = asyncio.Event(), asyncio.Event()\n    original = routes.verify_password_async\n    async def paused(*args, **kwargs):\n        started.set()\n        await release.wait()\n        return await original(*args, **kwargs)\n    routes.verify_password_async = paused\n    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=\"http://testserver\") as client:\n        task = asyncio.create_task(client.post(\"/login\", data={\"username\": \"admin\", \"password\": _TEST_PASSWORD}))\n        await started.wait()\n        old = app.state.settings\n        app.state.settings = old.model_copy(update={\"auth\": old.auth.model_copy(update={\"password_hash\": SecretStr(\"replaced\"), \"session_secret\": SecretStr(\"rotated-secret\")})})\n        release.set()\n        response = await task\n        cookie = response.cookies.get(\"triggarr_session\")\n        print({\"login_status\": response.status_code, \"cookie_issued\": cookie is not None, \"valid_with_live_secret\": validate_session(cookie, \"rotated-secret\"), \"attempts_remaining_in_limiter\": len(routes._login_failures)})\n        protected = await client.get(\"/settings\", headers={\"accept\": \"text/html\"})\n        print({\"next_request_status\": protected.status_code, \"next_request_location\": protected.headers.get(\"location\")})\n    routes.verify_password_async = original\nasyncio.run(main())'",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "Did not independently run pytest: the read-only environment prevents normal test filesystem writes. Used the exact-head harness evidence and a filesystem-free reproduction.",
+    "Did not run Docker or real-browser suites. Default pytest collection excludes those suites unless explicitly enabled, so the harness result does not establish their success.",
+    "The reproduction modeled the live settings replacement performed by password/reset handlers; it did not perform a disk-backed password reset."
+  ],
+  "review_complete": false,
+  "incomplete_reasons": [
+    "The review ended before the entire 105-file primary diff and 35-plan diff were inspected.",
+    "All changed plans remain incompletely reviewed: 93-01 through 93-05, 94-01 through 94-12, and 95-01 through 95-18. Only portions of 95-16 through 95-18 were inspected.",
+    "Most added tests remain uninspected, including the matrix test modules, boundary regression modules, compatibility regression/verdict tests, browser-runner tests, harness unit tests, and e2e password-change/reset and legacy tests. Authentication hashing and Basic-rate-limit test files were only partially inspected.",
+    "The complete tests/realserver.py and tests/harness/net_client.py implementations and newly added fixture files were not inspected.",
+    "Truncated output left portions of the production diff, template diff, documentation/configuration diff, and browser-boundary runner unread; not all truncations were recovered."
+  ]
+}

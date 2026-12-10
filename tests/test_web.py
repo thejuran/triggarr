@@ -20,7 +20,6 @@ import aiosqlite
 import httpx
 import pytest
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 from httpx import ASGITransport
 from loguru import logger
@@ -35,7 +34,7 @@ from triggarr.log_buffer import LogEntry, log_buffer
 from triggarr.logging import create_buffer_sink, create_redacting_sink
 from triggarr.models.config import APP_TYPES, GeneralConfig, InstanceConfig, Settings
 from triggarr.web import credential_basis
-from triggarr.web.routes import STATIC_DIR, router
+from triggarr.web.app import install_routes
 
 
 def _with_list_token(client, data: dict) -> dict:
@@ -79,8 +78,7 @@ async def test_app(tmp_path):
     """Build a minimal FastAPI app with mocked state for route testing."""
     log_buffer.clear()  # Prevent test pollution from module-level singleton
     app = FastAPI()
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(router)
+    install_routes(app)
 
     # Initialize SQLite search history database with shared connection
     db_path = tmp_path / "test.db"
@@ -1105,8 +1103,7 @@ async def multi_instance_app(tmp_path):
     """Build a FastAPI app with multiple radarr instances for multi-instance tests."""
     log_buffer.clear()
     app = FastAPI()
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(router)
+    install_routes(app)
 
     db_path = tmp_path / "test.db"
     async with aiosqlite.connect(db_path) as db:

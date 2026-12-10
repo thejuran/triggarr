@@ -26,6 +26,7 @@ ALL_JOBS = (
     "image-smoke",
     "browser-e2e",
     "browser-boundary",
+    "compat-matrix",
     "os-scan",
     "actionlint",
 )

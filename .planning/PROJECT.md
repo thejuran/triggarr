@@ -264,7 +264,7 @@ v2.12.1 (2026-11-15) closed the pre-release items: the CHANGELOG states that whe
 - ✓ Deny-all auth middleware with path whitelist, unauthenticated /health endpoint — v2.6
 - ✓ Settings security section: password change, auth mode switching, API key mask/copy/regenerate — v2.6
 - ✓ Nav bar logout button clearing session cookie — v2.6
-- ✓ Login rate limiter (10 attempts/5 min per IP with LRU eviction) — v2.6
+- ✓ Login rate limiter (10 attempts/5 min per IP; when full, evicts the record with the fewest live attempts) — v2.6, eviction rule v2.15 Phase 94
 - ✓ CSP headers with frame-ancestors 'none', SSRF IPv4-mapped IPv6 + multicast blocking — v2.6
 - ✓ Log sanitization (no user-supplied data in login/setup logs) — v2.6
 

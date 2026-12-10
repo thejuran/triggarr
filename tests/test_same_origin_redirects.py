@@ -85,7 +85,10 @@ def test_no_template_builds_an_absolute_in_app_address():
     assert offenders == []
 
 
-_SAFE_CALLS = {"app_path", "_safe_next_url"}
+# _slash_redirect_target (triggarr/web/urls.py, 95-16) builds the trailing-slash redirect from the root path
+# and the route path only and refuses a "//" result; its behaviour is tested in tests/test_app_path.py and
+# tests/test_compat_regressions.py.
+_SAFE_CALLS = {"app_path", "_safe_next_url", "_slash_redirect_target"}
 
 
 def _assignments(func: ast.AST, name: str) -> list[ast.expr]:
@@ -146,8 +149,9 @@ def _redirect_targets(tree: ast.AST):
 
 
 def test_every_redirect_is_built_from_a_same_origin_helper():
-    """94 FIX9 WR-01: each redirect, HX-Redirect and Location value comes from app_path, _safe_next_url
-    or the root path, so none can be rebuilt from the scheme, Host header, scope or url_path_for."""
+    """94 FIX9 WR-01: each redirect, HX-Redirect and Location value comes from app_path, _safe_next_url,
+    _slash_redirect_target or the root path, so none can be rebuilt from the scheme, Host header, scope or
+    url_path_for."""
     offenders, seen = [], 0
     for path in sorted((_ROOT / "web").glob("*.py")):
         for func, node, expr in _redirect_targets(ast.parse(path.read_text())):

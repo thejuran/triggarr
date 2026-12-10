@@ -1,0 +1,262 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "79bc99f88687c523ed26ca58e541085b94dd5b04",
+  "inspected_base_sha": "8a832f571924f8bc6890e41abaeea88561811b73",
+  "pr_url": "https://github.com/thejuran/triggarr/pull/75",
+  "scope": "Full requested base-to-head diff: 60 non-planning files and all 12 changed Phase 94 plan files, including tests and relevant surrounding code.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. Locally, 196 focused Python tests and 88 CI policy tests passed. Harness evidence records 4853 passed and 1 skipped at the requested head. Three-engine browser execution was not independently verified.",
+  "coverage": [
+    "Authentication middleware ordering, exemptions, security headers, error responses, origin checks and fetch metadata.",
+    "Basic authentication rate limits, bounded request bodies, disconnect handling, password-check concurrency, credential rotation and session-cookie handling.",
+    "Credential revalidation under search_lock for settings saves, security changes and API-key regeneration, including stale-request regression assertions.",
+    "Same-origin app_path generation throughout changed templates, htmx requests and handler redirects; root-path and redirect containment tests.",
+    "Untrusted-proxy warning normalization for ports, bracketed IPv6 and multiple X-Forwarded-For header lines.",
+    "Browser evidence runner: every named test required per engine, filtering prevention, JUnit validation and failure propagation.",
+    "CI required-job consistency, upload-only conditional allowance, no-skip checks and release-policy integration.",
+    "All changed tests, README and SECURITY documentation, and executable instructions in plans 94-01 through 94-12.",
+    "Confirmed requested HEAD before review and again at completion; confirmed base object exists."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    ".planning/**/*.md except explicitly included changed *-PLAN.md files",
+    "Live GitHub approvals and remote CI results were not used as correctness evidence."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Identify inspected head."
+    },
+    {
+      "command": "git cat-file -e 8a832f571924f8bc6890e41abaeea88561811b73",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff --stat 8a832f571924f8bc6890e41abaeea88561811b73..79bc99f88687c523ed26ca58e541085b94dd5b04 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory non-plan scope."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "git diff 8a832f571924f8bc6890e41abaeea88561811b73..79bc99f88687c523ed26ca58e541085b94dd5b04 -- triggarr/web/middleware.py triggarr/web/rate_limit.py triggarr/web/credential_basis.py triggarr/auth.py",
+      "exit_code": 0,
+      "purpose": "Review authentication changes."
+    },
+    {
+      "command": "git diff 8a832f571924f8bc6890e41abaeea88561811b73..79bc99f88687c523ed26ca58e541085b94dd5b04 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect plan diff; truncated sections subsequently read separately."
+    },
+    {
+      "command": "sed -n '220,620p' triggarr/web/middleware.py",
+      "exit_code": 0,
+      "purpose": "Trace middleware execution."
+    },
+    {
+      "command": "git diff 8a832f571924f8bc6890e41abaeea88561811b73..HEAD -- triggarr/web/routes.py triggarr/web/urls.py triggarr/web/rate_limit.py triggarr/__main__.py",
+      "exit_code": 0,
+      "purpose": "Review handlers, URL generation, limiter and production wiring."
+    },
+    {
+      "command": "git diff 8a832f571924f8bc6890e41abaeea88561811b73..HEAD -- .github README.md SECURITY.md triggarr/templates",
+      "exit_code": 0,
+      "purpose": "Review workflows, documentation and templates; truncated sections subsequently reread."
+    },
+    {
+      "command": "git diff --name-only 8a832f571924f8bc6890e41abaeea88561811b73..HEAD -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inventory changed plans."
+    },
+    {
+      "command": "cat tests/browser_boundary/run_engines.py tests/browser_boundary/engines.py tests/browser_boundary/conftest.py tests/browser_boundary/test_browser_boundary.py tests/test_browser_boundary_runner.py",
+      "exit_code": 0,
+      "purpose": "Review browser evidence implementation and tests."
+    },
+    {
+      "command": "cat tests/test_stale_credentials_under_lock.py tests/test_app_path.py tests/test_same_origin_pages.py tests/test_same_origin_redirects.py",
+      "exit_code": 0,
+      "purpose": "Review credential-race and same-origin regressions."
+    },
+    {
+      "command": "cat tests/test_browser_boundary_runner.py; sed -n '75,150p' tests/browser_boundary/test_browser_boundary.py; cat tests/realserver.py; git diff 8a832f571924f8bc6890e41abaeea88561811b73..HEAD -- tests/conftest.py tests/test_auth_hashing_async.py tests/test_ci_gate.py tests/test_github_workflows.py tests/test_required_jobs_no_skip.py tests/test_root_path.py tests/test_web.py",
+      "exit_code": 0,
+      "purpose": "Review test infrastructure and existing-test modifications."
+    },
+    {
+      "command": "cat tests/test_boundary_basic.py tests/test_boundary_cookies.py tests/test_boundary_eviction.py tests/test_boundary_headers.py tests/test_boundary_login.py",
+      "exit_code": 0,
+      "purpose": "Review authentication boundary assertions."
+    },
+    {
+      "command": "cat tests/test_boundary_origin.py tests/test_boundary_sec_fetch.py tests/test_boundary_proxy.py",
+      "exit_code": 0,
+      "purpose": "Review origin, browser metadata and proxy regressions."
+    },
+    {
+      "command": "cat tests/test_boundary_paths.py",
+      "exit_code": 0,
+      "purpose": "Review path normalization and exemptions."
+    },
+    {
+      "command": "sed -n '1,300p' tests/test_basic_rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Review Basic rate-limit tests, first section."
+    },
+    {
+      "command": "sed -n '301,730p' tests/test_basic_rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Review Basic rate-limit tests, middle section."
+    },
+    {
+      "command": "sed -n '731,1300p' tests/test_basic_rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Review Basic rate-limit tests, final section."
+    },
+    {
+      "command": "sed -n '1,310p' tests/test_boundary_realserver.py",
+      "exit_code": 0,
+      "purpose": "Review real-server tests, first section."
+    },
+    {
+      "command": "sed -n '311,650p' tests/test_boundary_realserver.py",
+      "exit_code": 0,
+      "purpose": "Review real-server tests, final section."
+    },
+    {
+      "command": "git diff 8a832f571924f8bc6890e41abaeea88561811b73..HEAD -- ':(glob).planning/**/*-PLAN.md' | sed -n '1,330p'",
+      "exit_code": 0,
+      "purpose": "Inspect initial plan instructions."
+    },
+    {
+      "command": "wc -l .planning/phases/94-auth-boundary-review-reproduce-then-fix/*-PLAN.md; ls -ld .venv; git status --short; cat triggarr/web/disconnect.py; sed -n '2200,2315p' triggarr/web/routes.py; cat triggarr/web/rate_limit.py",
+      "exit_code": 0,
+      "purpose": "Check environment and surrounding disconnect, password-change and limiter logic."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -p no:cacheprovider tests/test_app_path.py tests/test_boundary_origin.py tests/test_boundary_sec_fetch.py tests/test_same_origin_pages.py -q",
+      "exit_code": 1,
+      "purpose": "Attempt focused verification; pytest capture failed before collection because no writable temporary directory was available."
+    },
+    {
+      "command": "cat tests/test_boundary_verdicts.py; git diff 8a832f571924f8bc6890e41abaeea88561811b73..HEAD -- tests/test_docs_accuracy.py",
+      "exit_code": 0,
+      "purpose": "Review evidence and documentation guards."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -s -p no:cacheprovider tests/test_app_path.py tests/test_boundary_origin.py tests/test_same_origin_pages.py -q",
+      "exit_code": 0,
+      "purpose": "Run focused tests without capture or cache writes: 196 passed."
+    },
+    {
+      "command": "git diff 8a832f571924f8bc6890e41abaeea88561811b73..HEAD -- README.md SECURITY.md triggarr/templates/base.html triggarr/templates/base-auth.html triggarr/templates/dashboard.html triggarr/templates/login.html triggarr/templates/partials/activity_rail.html triggarr/templates/partials/app_card.html",
+      "exit_code": 0,
+      "purpose": "Inspect documentation and template changes."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 94-02."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 94-03."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 94-04."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 94-05."
+    },
+    {
+      "command": "sed -n '1,190p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 94-06, first section."
+    },
+    {
+      "command": "sed -n '191,400p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 94-06, final section."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 94-07."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-08-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 94-08."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-09-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 94-09."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-10-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 94-10."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-11-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 94-11."
+    },
+    {
+      "command": "cat .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-12-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review plan 94-12."
+    },
+    {
+      "command": "sed -n '120,185p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-01-PLAN.md; sed -n '1,85p' tests/test_stale_credentials_under_lock.py; sed -n '55,85p' tests/browser_boundary/test_browser_boundary.py; cat tests/browser_boundary/__init__.py; sed -n '180,225p' triggarr/web/middleware.py; git diff 8a832f571924f8bc6890e41abaeea88561811b73..HEAD -- tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Complete inspection of previously truncated sections."
+    },
+    {
+      "command": "sed -n '100,130p' .planning/phases/94-auth-boundary-review-reproduce-then-fix/94-01-PLAN.md; git diff 8a832f571924f8bc6890e41abaeea88561811b73..HEAD -- SECURITY.md triggarr/templates/base-auth.html; sed -n '1,180p' triggarr/web/middleware.py; sed -n '1,230p' triggarr/auth.py",
+      "exit_code": 0,
+      "purpose": "Finish plan/documentation inspection and trace hash-slot lifecycle."
+    },
+    {
+      "command": "git diff 8a832f571924f8bc6890e41abaeea88561811b73..HEAD -- triggarr/templates/partials/health_summary.html triggarr/templates/partials/instance_row.html triggarr/templates/partials/search_history.html triggarr/templates/reset.html triggarr/templates/security.html triggarr/templates/settings.html triggarr/templates/setup.html triggarr/templates; git diff --name-only 8a832f571924f8bc6890e41abaeea88561811b73..HEAD -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Verify all template changes and reconcile scope inventory."
+    },
+    {
+      "command": "node --test .github/scripts/ci-job-consistency.test.cjs",
+      "exit_code": 0,
+      "purpose": "Run CI consistency and no-skip regressions: 88 passed."
+    },
+    {
+      "command": "rg -n 'request.url_for|RedirectResponse|credential_basis|search_lock' triggarr/web/routes.py; cat .github/scripts/ci-job-consistency.cjs .github/scripts/release-policy.cjs; sed -n '65,145p' triggarr/__main__.py",
+      "exit_code": 0,
+      "purpose": "Cross-check handler paths, publication guards and production middleware wiring."
+    },
+    {
+      "command": "git rev-parse HEAD; git status --short; git diff 8a832f571924f8bc6890e41abaeea88561811b73..HEAD -- .github",
+      "exit_code": 0,
+      "purpose": "Confirm unchanged head/worktree and finish CI diff verification."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "The full Python suite was not rerun locally. The harness supplied exact-head evidence of 4853 passed, 1 skipped and 43 warnings; this was treated as test evidence, not approval.",
+    "An initial local pytest attempt failed before collection because capture required a writable temporary directory. A subsequent focused run with capture disabled passed 196 tests.",
+    "Chromium, Firefox and WebKit boundary tests were inspected but not executed locally. The default harness suite excludes browser_boundary and e2e tests, so its result does not establish browser-engine success.",
+    "No live reverse-proxy deployment, container build or remote publication workflow was executed."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

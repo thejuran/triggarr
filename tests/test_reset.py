@@ -29,7 +29,6 @@ from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 from loguru import logger
 from pydantic import SecretStr
@@ -39,8 +38,9 @@ from triggarr.log_buffer import log_buffer
 from triggarr.logging import create_buffer_sink, create_redacting_sink
 from triggarr.models.config import AuthConfig, GeneralConfig
 from triggarr.models.config import Settings as SettingsModel
+from triggarr.web.app import install_routes
 from triggarr.web.middleware import AuthMiddleware
-from triggarr.web.routes import _record_failure, auth_state, router
+from triggarr.web.routes import _record_failure, auth_state
 
 # ---------------------------------------------------------------------------
 # Test constants
@@ -62,10 +62,8 @@ def _make_route_app(auth_config: AuthConfig | None = None, config_path: Path | N
     """Build a FastAPI app with real route handlers and AuthMiddleware (Phase 72 base)."""
     app = FastAPI()
     app.add_middleware(AuthMiddleware)
-    app.include_router(router)
+    install_routes(app)
 
-    static_dir = Path(__file__).resolve().parent.parent / "triggarr" / "static"
-    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
     cfg = auth_config or AuthConfig()
     settings = SettingsModel.model_construct(

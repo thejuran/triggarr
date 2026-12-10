@@ -18,10 +18,13 @@ broad selector.
 
 from __future__ import annotations
 
+import ipaddress
+import random
 import re
 import shutil
 import subprocess
 import time
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -42,6 +45,11 @@ VOLUME_HELPER_ENTRYPOINTS: tuple[str, ...] = ("python", "ls", "sha256sum")
 
 _PLAIN_FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
+_ENV_KEY = re.compile(r"[A-Z][A-Z0-9_]*")
+_DIGEST_IMAGE = re.compile(r"[a-z0-9./_-]+@sha256:[0-9a-f]{64}")
+_RESERVED_ENV_KEYS = frozenset({"PUID", "PGID"})
+CLIENT_SCRIPT_PATH = Path(__file__).resolve().parent / "net_client.py"
+_SUBNET_CANDIDATES = 16
 
 _DOCKER_BIN: str | None = None
 
@@ -139,13 +147,32 @@ def triggarr_run_args(
     network: str | None,
     session_id: str,
     publish_port: bool = True,
+    extra_env: Mapping[str, str] | None = None,
+    network_alias: str | None = None,
 ) -> list[str]:
     """Build the argv that starts the shipped image through its real entrypoint.
 
     No explicit entrypoint override, no privileged flag, and the only mount is
     the named config volume -- never a filesystem path. The port-less form
     (``publish_port=False``) is for starts that are expected to exit at once.
+    ``extra_env`` adds validated environment variables (never ``PUID``/``PGID``,
+    never a trust-everything ``TRUSTED_PROXY_IPS``); ``network_alias`` names the
+    container on the given network so a proxy can reach it.
     """
+    if network_alias is not None and not network:
+        raise ValueError("network_alias requires a network")
+    env_args: list[str] = []
+    for key in sorted(extra_env or {}):
+        value = (extra_env or {})[key]
+        if not _ENV_KEY.fullmatch(key) or key in _RESERVED_ENV_KEYS:
+            raise ValueError(f"environment key not allowed: {key!r}")
+        if "\n" in value or "\x00" in value or "\r" in value:
+            raise ValueError(f"environment value for {key} contains a control character")
+        if key == "TRUSTED_PROXY_IPS" and value.strip() == "*":
+            raise ValueError("TRUSTED_PROXY_IPS must never trust every address")
+        env_args += ["-e", f"{key}={value}"]
+    if network_alias is not None:
+        _require_plain_file_name(network_alias)
     args: list[str] = [
         "docker",
         "run",
@@ -169,10 +196,105 @@ def triggarr_run_args(
         f"PUID={puid}",
         "-e",
         f"PGID={pgid}",
+        *env_args,
     ]
     if network:
         args += ["--network", network]
+        if network_alias is not None:
+            args += ["--network-alias", network_alias]
     args.append(image)
+    return args
+
+
+def proxy_run_args(
+    *,
+    image: str,
+    name: str,
+    network: str,
+    session_id: str,
+    mounts: Sequence[tuple[Path, str]],
+    container_ports: Sequence[int],
+    ip: str | None = None,
+    network_alias: str = "proxy",
+    command: Sequence[str] = (),
+) -> list[str]:
+    """Build the argv that starts a real reverse proxy from a digest-pinned image.
+
+    Separate from :func:`triggarr_run_args` because the app under test must never
+    get a host-path mount. Every mount is read-only, every port is published on
+    127.0.0.1 only, and the image must be pinned by sha256 digest.
+    """
+    if not _DIGEST_IMAGE.fullmatch(image):
+        raise ValueError(f"proxy image must be pinned as name@sha256:<64 hex>: {image!r}")
+    _require_plain_file_name(network_alias)
+    args: list[str] = [
+        "docker",
+        "run",
+        "-d",
+        "--name",
+        name,
+        "--label",
+        f"{SESSION_LABEL}={session_id}",
+        "--network",
+        network,
+        "--network-alias",
+        network_alias,
+    ]
+    if ip is not None:
+        args += ["--ip", str(ipaddress.ip_address(ip))]
+    for host_path, container_path in mounts:
+        if not host_path.is_absolute():
+            raise ValueError(f"proxy mount host path must be absolute: {host_path}")
+        if not container_path.startswith("/"):
+            raise ValueError(f"proxy mount container path must be absolute: {container_path!r}")
+        args += ["-v", f"{host_path}:{container_path}:ro"]
+    for port in container_ports:
+        if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+            raise ValueError(f"invalid container port: {port!r}")
+        args += ["-p", f"127.0.0.1::{port}"]
+    args.append(image)
+    args += list(command)
+    return args
+
+
+def client_run_args(
+    *,
+    image: str,
+    name: str,
+    network: str,
+    session_id: str,
+    script_path: str,
+    script_args: Sequence[str],
+    ip: str | None = None,
+    detach: bool = False,
+) -> list[str]:
+    """Build the argv for a throwaway client container running the wrong-password sender.
+
+    The image is used only as a Python runner; the stdlib-only script is mounted
+    read-only. Arguments stay separate argv elements and no port is published.
+    """
+    args: list[str] = [
+        "docker",
+        "run",
+        "-d" if detach else "--rm",
+        "--name",
+        name,
+        "--label",
+        f"{SESSION_LABEL}={session_id}",
+        "--network",
+        network,
+    ]
+    if ip is not None:
+        args += ["--ip", str(ipaddress.ip_address(ip))]
+    args += [
+        "-v",
+        f"{script_path}:/client/net_client.py:ro",
+        "--entrypoint",
+        "python",
+        image,
+        "/client/net_client.py",
+        *script_args,
+    ]
     return args
 
 
@@ -269,12 +391,56 @@ def _require_plain_file_name(value: str) -> str:
     return value
 
 
-def create_network(session: HarnessSession, role: str) -> str:
-    """Create a session-labelled Docker network and record it on success."""
+def create_network(session: HarnessSession, role: str, *, subnet: str | None = None) -> str:
+    """Create a session-labelled Docker network and record it on success.
+
+    A user-set ``subnet`` is what allows a fixed ``--ip`` on a container.
+    """
     name = session.name(role)
-    run_docker(["docker", "network", "create", "--label", f"{SESSION_LABEL}={session.session_id}", name])
+    cmd = ["docker", "network", "create", "--label", f"{SESSION_LABEL}={session.session_id}"]
+    if subnet is not None:
+        cmd += ["--subnet", str(ipaddress.ip_network(subnet))]
+    run_docker([*cmd, name])
     session.record("network", name)
     return name
+
+
+def create_network_with_free_subnet(session: HarnessSession, role: str) -> tuple[str, str]:
+    """Create a network on the first free ``10.213.N.0/24`` and return (name, subnet).
+
+    Tries a random starting N and the next 15 values; a create that fails with
+    ``Pool overlaps`` moves to the next candidate, any other failure propagates.
+    """
+    start = random.randrange(0, 256)  # noqa: S311 - address spreading, not security
+    last_error = ""
+    for offset in range(_SUBNET_CANDIDATES):
+        subnet = f"10.213.{(start + offset) % 256}.0/24"
+        try:
+            return create_network(session, role, subnet=subnet), subnet
+        except subprocess.CalledProcessError as exc:
+            if "Pool overlaps" not in (exc.stderr or ""):
+                raise
+            last_error = (exc.stderr or "").strip()
+    raise SmokeCheckError("network-subnet", f"no free subnet among {_SUBNET_CANDIDATES} candidates: {last_error}")
+
+
+def network_subnet(network: str) -> str:
+    """Return the network's first IPAM subnet (single-field format, validated)."""
+    _require_plain_file_name(network)
+    result = run_docker(
+        ["docker", "network", "inspect", network, "--format", "{{range .IPAM.Config}}{{.Subnet}}{{\"\\n\"}}{{end}}"]
+    )
+    lines = result.stdout.strip().splitlines()
+    return str(ipaddress.ip_network(lines[0].strip() if lines else ""))
+
+
+def container_ip(name: str, network: str) -> str:
+    """Return the container's IP address on the given network (single-field format, validated)."""
+    _require_plain_file_name(network)
+    result = run_docker(
+        ["docker", "inspect", name, "--format", f"{{{{(index .NetworkSettings.Networks \"{network}\").IPAddress}}}}"]
+    )
+    return str(ipaddress.ip_address(result.stdout.strip()))
 
 
 def create_volume(session: HarnessSession, role: str) -> str:
@@ -336,10 +502,20 @@ def start_triggarr(
     image: str,
     volume: str,
     network: str | None,
+    extra_env: Mapping[str, str] | None = None,
+    network_alias: str | None = None,
 ) -> tuple[str, int]:
     """Start the shipped image under test; record the container and return (name, host_port)."""
     name = session.name(role)
-    args = triggarr_run_args(image=image, name=name, volume=volume, network=network, session_id=session.session_id)
+    args = triggarr_run_args(
+        image=image,
+        name=name,
+        volume=volume,
+        network=network,
+        session_id=session.session_id,
+        extra_env=extra_env,
+        network_alias=network_alias,
+    )
     # Record before running: `docker run` can create the container and then fail to start it,
     # and teardown must still know the name (Phase 92 Codex F001). Removing a name that was
     # never created is tolerated by teardown.
@@ -393,6 +569,85 @@ def start_stub(
     run_docker(args)
     port = published_port(name, STUB_PORT)
     return name, port
+
+
+def start_proxy(
+    session: HarnessSession,
+    *,
+    role: str,
+    image: str,
+    network: str,
+    mounts: Sequence[tuple[Path, str]],
+    container_ports: Sequence[int],
+    ip: str | None = None,
+    command: Sequence[str] = (),
+) -> tuple[str, dict[int, int]]:
+    """Start a digest-pinned proxy; record it and return (name, {container_port: host_port})."""
+    name = session.name(role)
+    args = proxy_run_args(
+        image=image,
+        name=name,
+        network=network,
+        session_id=session.session_id,
+        mounts=mounts,
+        container_ports=container_ports,
+        ip=ip,
+        command=command,
+    )
+    # Record before running so teardown knows the name even if the start fails (Phase 92 Codex F001).
+    session.record("container", name)
+    run_docker(args)
+    return name, {port: published_port(name, port) for port in container_ports}
+
+
+def run_client(
+    session: HarnessSession,
+    *,
+    role: str,
+    image: str,
+    network: str,
+    script_args: Sequence[str],
+    ip: str | None = None,
+) -> str:
+    """Run the wrong-password client to completion and return its stdout (raises on non-zero exit)."""
+    name = session.name(role)
+    args = client_run_args(
+        image=image,
+        name=name,
+        network=network,
+        session_id=session.session_id,
+        script_path=str(CLIENT_SCRIPT_PATH),
+        script_args=script_args,
+        ip=ip,
+    )
+    session.record("container", name)
+    return run_docker(args).stdout
+
+
+def start_client(
+    session: HarnessSession,
+    *,
+    role: str,
+    image: str,
+    network: str,
+    script_args: Sequence[str],
+    ip: str | None = None,
+) -> str:
+    """Start the wrong-password client detached; record it and return its container name."""
+    name = session.name(role)
+    args = client_run_args(
+        image=image,
+        name=name,
+        network=network,
+        session_id=session.session_id,
+        script_path=str(CLIENT_SCRIPT_PATH),
+        script_args=script_args,
+        ip=ip,
+        detach=True,
+    )
+    session.record("container", name)
+    run_docker(args)
+    return name
 
 
 def assert_image_identity(image: str, expected_id: str) -> None:

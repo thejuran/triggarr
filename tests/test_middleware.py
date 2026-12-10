@@ -179,15 +179,11 @@ def _make_settings_app() -> FastAPI:
     import tempfile
     from unittest.mock import MagicMock
 
-    from fastapi.staticfiles import StaticFiles
-
-    from triggarr.web.routes import STATIC_DIR
-    from triggarr.web.routes import router as triggarr_router
+    from triggarr.web.app import install_routes
 
     app = FastAPI()
     app.add_middleware(OriginCheckMiddleware)
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(triggarr_router)
+    install_routes(app)
 
     # Minimal app.state needed by the settings route handler
     mock_settings = MagicMock()

@@ -576,3 +576,58 @@ def test_smoke_check_error_never_includes_password_or_cookie(fake_server: tuple[
     with pytest.raises(checks.SmokeCheckError) as excinfo:
         checks.check_dashboard(base, cookie)
     assert cookie not in str(excinfo.value)
+
+
+# ---------------------------------------------------------------------------
+# arr_stub request timestamps
+# ---------------------------------------------------------------------------
+
+
+def _control_state(base: str) -> dict[str, Any]:
+    import urllib.request
+
+    with urllib.request.urlopen(base + "/__control/state", timeout=10) as response:
+        return json.loads(response.read())
+
+
+def test_stub_state_reports_request_times(stub_base: str) -> None:
+    for _ in range(3):
+        _stub_get(stub_base, "/api/v3/tag")
+    state = _control_state(stub_base)
+    assert state["api_requests"] == 3
+    assert isinstance(state["up"], bool)
+    times = state["api_request_times"]
+    assert len(times) == 3
+    assert all(isinstance(t, float) for t in times)
+    assert times == sorted(times)
+
+
+def test_stub_counts_but_does_not_time_connection_checks(stub_base: str) -> None:
+    """The app's startup connection check must not look like the start of the first search cycle."""
+    _stub_get(stub_base, "/api/v3/system/status")
+    _stub_get(stub_base, "/api/v3/tag")
+    state = _control_state(stub_base)
+    assert state["api_requests"] == 2
+    assert len(state["api_request_times"]) == 1
+
+
+def test_stub_untimed_request_is_counted_only() -> None:
+    state = arr_stub._StubState()
+    state.record_api_request(timed=False)
+    assert state.snapshot() == (True, 1)
+    assert state.request_times() == []
+
+
+def test_stub_state_snapshot_is_still_a_two_tuple() -> None:
+    state = arr_stub._StubState()
+    state.record_api_request()
+    assert state.snapshot() == (True, 1)
+    assert len(state.request_times()) == 1
+
+
+def test_stub_request_times_are_capped() -> None:
+    state = arr_stub._StubState()
+    for _ in range(10_050):
+        state.record_api_request()
+    assert state.snapshot()[1] == 10_050
+    assert len(state.request_times()) == 10_000

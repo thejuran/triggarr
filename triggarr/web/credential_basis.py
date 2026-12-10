@@ -58,6 +58,20 @@ def same_basic_credentials(verified: AuthConfig, current: AuthConfig) -> bool:
     return _same_secret(verified.password_hash, current.password_hash)
 
 
+def same_sign_in(verified: AuthConfig, current: AuthConfig) -> bool:
+    """True when the live config keeps the username, password hash and session secret a sign-in was checked against.
+
+    A form sign-in checks the password against the config current on arrival; a password change or reset can
+    replace all three while that check runs. A cookie signed with the old secret is already invalid
+    (Phase 95 Codex F001).
+    """
+    if not secrets.compare_digest(verified.username.encode(), current.username.encode()):
+        return False
+    return _same_secret(verified.password_hash, current.password_hash) and _same_secret(
+        verified.session_secret, current.session_secret
+    )
+
+
 def still_current(request: Request) -> bool:
     """True when the credential that admitted ``request`` is still accepted by the live config."""
     basis = getattr(request.state, "credential_basis", None)

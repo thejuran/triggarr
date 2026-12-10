@@ -23,10 +23,10 @@ const releaseText = fs.readFileSync(releasePath, 'utf8');
 const acceptanceText = fs.readFileSync(acceptancePath, 'utf8');
 
 const NEEDS_LINE =
-  '    needs: [test, lint, docker, secrets, dependencies, image-smoke, browser-e2e, browser-boundary, os-scan, actionlint]';
+  '    needs: [test, lint, docker, secrets, dependencies, image-smoke, browser-e2e, browser-boundary, compat-matrix, os-scan, actionlint]';
 const PYTHON_REQUIRED_LINE =
   '          required = {"test", "lint", "docker", "secrets", "dependencies", "image-smoke", "browser-e2e", ' +
-  '"browser-boundary", "os-scan", "actionlint"}\n';
+  '"browser-boundary", "compat-matrix", "os-scan", "actionlint"}\n';
 
 // Asserts the replacement actually changed the text so a negative test
 // cannot pass vacuously if ci.yml/release.yml formatting changes underneath it.
@@ -59,7 +59,7 @@ test('renamed job id breaks consistency', () => {
 
 test('extra job only in ci-ready needs breaks consistency', () => {
   let mutated = mutate(ciText, NEEDS_LINE,
-    '    needs: [test, lint, docker, secrets, dependencies, image-smoke, browser-e2e, browser-boundary, os-scan, actionlint, extra]');
+    '    needs: [test, lint, docker, secrets, dependencies, image-smoke, browser-e2e, browser-boundary, compat-matrix, os-scan, actionlint, extra]');
   mutated = mutate(mutated, '  ci-ready:\n', '  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo noop\n  ci-ready:\n');
   const problems = checkJobListConsistency({workflowText: mutated, requiredJobs: REQUIRED_JOBS});
   assert.ok(problems.length > 0);
@@ -73,25 +73,25 @@ test('extra job only in REQUIRED_JOBS breaks consistency', () => {
 test('extra job only in the Python required set breaks consistency', () => {
   const mutated = mutate(ciText, PYTHON_REQUIRED_LINE,
     '          required = {"test", "lint", "docker", "secrets", "dependencies", "image-smoke", "browser-e2e", ' +
-    '"browser-boundary", "os-scan", "actionlint", "extra"}\n');
+    '"browser-boundary", "compat-matrix", "os-scan", "actionlint", "extra"}\n');
   const problems = checkJobListConsistency({workflowText: mutated, requiredJobs: REQUIRED_JOBS});
   assert.ok(problems.length > 0);
 });
 
 test('job removed from needs and Python set (REQUIRED_JOBS unchanged) breaks consistency', () => {
   let mutated = mutate(ciText, NEEDS_LINE,
-    '    needs: [test, lint, docker, secrets, image-smoke, browser-e2e, browser-boundary, os-scan, actionlint]');
+    '    needs: [test, lint, docker, secrets, image-smoke, browser-e2e, browser-boundary, compat-matrix, os-scan, actionlint]');
   mutated = mutate(mutated, PYTHON_REQUIRED_LINE,
-    '          required = {"test", "lint", "docker", "secrets", "image-smoke", "browser-e2e", "browser-boundary", "os-scan", "actionlint"}\n');
+    '          required = {"test", "lint", "docker", "secrets", "image-smoke", "browser-e2e", "browser-boundary", "compat-matrix", "os-scan", "actionlint"}\n');
   const problems = checkJobListConsistency({workflowText: mutated, requiredJobs: REQUIRED_JOBS});
   assert.ok(problems.length > 0);
 });
 
 test('removing image-smoke from needs and the Python set (REQUIRED_JOBS unchanged) breaks consistency', () => {
   let mutated = mutate(ciText, NEEDS_LINE,
-    '    needs: [test, lint, docker, secrets, dependencies, browser-e2e, browser-boundary, os-scan, actionlint]');
+    '    needs: [test, lint, docker, secrets, dependencies, browser-e2e, browser-boundary, compat-matrix, os-scan, actionlint]');
   mutated = mutate(mutated, PYTHON_REQUIRED_LINE,
-    '          required = {"test", "lint", "docker", "secrets", "dependencies", "browser-e2e", "browser-boundary", "os-scan", "actionlint"}\n');
+    '          required = {"test", "lint", "docker", "secrets", "dependencies", "browser-e2e", "browser-boundary", "compat-matrix", "os-scan", "actionlint"}\n');
   const problems = checkJobListConsistency({workflowText: mutated, requiredJobs: REQUIRED_JOBS});
   assert.ok(problems.length > 0);
 });
@@ -121,7 +121,7 @@ test('duplicate entry in REQUIRED_JOBS breaks consistency', () => {
 
 test('duplicate entry in ci-ready needs breaks consistency', () => {
   const mutated = mutate(ciText, NEEDS_LINE,
-    '    needs: [test, lint, docker, secrets, dependencies, image-smoke, browser-e2e, browser-boundary, os-scan, actionlint, test]');
+    '    needs: [test, lint, docker, secrets, dependencies, image-smoke, browser-e2e, browser-boundary, compat-matrix, os-scan, actionlint, test]');
   const problems = checkJobListConsistency({workflowText: mutated, requiredJobs: REQUIRED_JOBS});
   assert.ok(problems.length > 0);
 });
@@ -129,7 +129,7 @@ test('duplicate entry in ci-ready needs breaks consistency', () => {
 test('duplicate entry in the Python required set breaks consistency', () => {
   const mutated = mutate(ciText, PYTHON_REQUIRED_LINE,
     '          required = {"test", "lint", "docker", "secrets", "dependencies", "image-smoke", "browser-e2e", ' +
-    '"browser-boundary", "os-scan", "actionlint", "test"}\n');
+    '"browser-boundary", "compat-matrix", "os-scan", "actionlint", "test"}\n');
   const problems = checkJobListConsistency({workflowText: mutated, requiredJobs: REQUIRED_JOBS});
   assert.ok(problems.length > 0);
 });
@@ -160,7 +160,7 @@ test('duplicated Python required line throws (fail closed)', () => {
 test('a job with a block-form needs: throws rather than mis-parsing', () => {
   const mutated = mutate(ciText, NEEDS_LINE,
     '    needs:\n      - test\n      - lint\n      - docker\n      - secrets\n      - dependencies\n      ' +
-    '- image-smoke\n      - browser-e2e\n      - browser-boundary\n      - os-scan\n      - actionlint');
+    '- image-smoke\n      - browser-e2e\n      - browser-boundary\n      - compat-matrix\n      - os-scan\n      - actionlint');
   assert.throws(() => parseJobs(mutated));
 });
 
@@ -168,12 +168,13 @@ test('parseJobs returns the real ci.yml job graph', () => {
   const jobs = parseJobs(ciText);
   const ids = jobs.map(j => j.id);
   assert.deepEqual(new Set(ids),
-    new Set(['test', 'lint', 'docker', 'secrets', 'dependencies', 'image-smoke', 'browser-e2e', 'browser-boundary', 'os-scan', 'actionlint', 'ci-ready']));
+    new Set(['test', 'lint', 'docker', 'secrets', 'dependencies', 'image-smoke', 'browser-e2e', 'browser-boundary', 'compat-matrix', 'os-scan', 'actionlint', 'ci-ready']));
   assert.equal(jobs.find(j => j.id === 'ci-ready').name, 'CI ready');
   assert.deepEqual(jobs.find(j => j.id === 'docker').needs, ['test', 'lint']);
   assert.deepEqual(jobs.find(j => j.id === 'image-smoke').needs, ['docker']);
   assert.deepEqual(jobs.find(j => j.id === 'browser-e2e').needs, ['docker']);
   assert.deepEqual(jobs.find(j => j.id === 'browser-boundary').needs, ['lint']);
+  assert.deepEqual(jobs.find(j => j.id === 'compat-matrix').needs, ['docker']);
   assert.deepEqual(jobs.find(j => j.id === 'os-scan').needs, ['docker']);
   assert.equal(jobs.find(j => j.id === 'actionlint').needs, null);
 });
@@ -643,6 +644,20 @@ describe('ACCEPT-03 no-skip detector', () => {
     assert.ok(problems.some(p => p.includes('required job "browser-boundary"') && p.includes('Upload boundary evidence')));
   });
 
+  test('changing the compat-matrix upload always() condition fails and names the step', () => {
+    const mutated = mutate(
+      ciText,
+      '      - name: Upload compatibility evidence\n        if: always()\n',
+      '      - name: Upload compatibility evidence\n        if: success()\n'
+    );
+    const problems = findSkipConditions({
+      workflowText: mutated,
+      aggregateJobId: 'ci-ready',
+      triggerContract: TRIGGER_CONTRACTS['ci.yml'],
+    });
+    assert.ok(problems.some(p => p.includes('required job "compat-matrix"') && p.includes('Upload compatibility evidence')));
+  });
+
   // CR-02 regressions: `if:` written as the first key of a step sits on the
   // step-start line itself and must be captured like the 8-space form.
   const FIRST_KEY_IF_VARIANTS = [
@@ -906,12 +921,14 @@ describe('ACCEPT-03 no-skip detector', () => {
     assert.deepEqual(ciProblems(withNestedIf), []);
   });
 
-  test('STEP_IF_ALLOWLIST pins exactly the three currently reviewed entries', () => {
+  test('STEP_IF_ALLOWLIST pins exactly the four currently reviewed entries', () => {
     assert.deepEqual(new Set(Object.keys(STEP_IF_ALLOWLIST)), new Set([
       'test::Upload test evidence',
       'browser-e2e::Upload browser failure evidence',
       'browser-boundary::Upload boundary evidence',
+      'compat-matrix::Upload compatibility evidence',
     ]));
+    assert.equal(STEP_IF_ALLOWLIST['compat-matrix::Upload compatibility evidence'], 'always()');
     assert.equal(STEP_IF_ALLOWLIST['browser-boundary::Upload boundary evidence'], 'always()');
   });
 

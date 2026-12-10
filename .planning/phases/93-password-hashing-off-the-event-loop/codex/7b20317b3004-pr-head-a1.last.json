@@ -1,0 +1,196 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "7b20317b3004d650247cda4adc0abdcac01406c1",
+  "inspected_base_sha": "f94a3aa8457f99222d9029532b9629d85e33ef4b",
+  "pr_url": "https://github.com/thejuran/triggarr/pull/72",
+  "scope": "Full requested code/configuration/test diff and all five changed Phase 93 PLAN.md files.",
+  "verdict": "findings",
+  "summary": "Two executable-plan defects prescribe cancellation behavior already corrected in the implementation. Both prescribed behaviors were reproduced. No additional runtime defect confirmed. Current code passed 38 focused tests; harness evidence reports 4162 passed and 1 skipped at the requested head.",
+  "coverage": [
+    "Inspected every in-scope changed file, including the two deleted .gitkeep files, dependency declarations and lockfile.",
+    "Reviewed all 1476 lines of the new tests and all five changed phase plans; reread portions truncated in initial outputs.",
+    "Traced hash-slot acquisition, cancellation, worker completion, exception retrieval and sanitized logging.",
+    "Reviewed login reservations, expiry, eviction, refunds, cancellation and disconnect handling through the production middleware stack.",
+    "Reviewed setup, password-change and reset locking, Basic authentication, stale credential snapshots and session-secret rotation.",
+    "Reviewed regression-test assertions, fixtures, responsiveness measurements and concurrency scenarios.",
+    "Reviewed plan acceptance gates, evidence requirements and the explicit Phase 94 merge/deployment hold.",
+    "Confirmed code, tests and dependency files are unchanged from 045f6561.",
+    "Ran 38 focused tests successfully and reproduced both defective plan prescriptions without modifying files."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed *-PLAN.md files.",
+    ".planning/**/codex/** generated review artifacts.",
+    ".planning/**/*.jsonl raw transcripts.",
+    "Other reviewers' approvals were not used as correctness evidence."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e f94a3aa8457f99222d9029532b9629d85e33ef4b",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..7b20317b3004d650247cda4adc0abdcac01406c1 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Read scoped diff; truncated portions subsequently inspected separately."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..7b20317b3004d650247cda4adc0abdcac01406c1 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Read plan diff; subsequently read individual files."
+    },
+    {
+      "command": "git diff --stat f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD; git status --short; cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Inventory changes and inspect harness evidence."
+    },
+    {
+      "command": "git diff f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD -- triggarr/ pyproject.toml uv.lock",
+      "exit_code": 0,
+      "purpose": "Inspect complete production and dependency diff."
+    },
+    {
+      "command": "sed -n '1840,2015p' triggarr/web/routes.py; sed -n '2150,2265p' triggarr/web/routes.py; sed -n '2530,2670p' triggarr/web/routes.py; sed -n '95,245p' triggarr/web/middleware.py; rg -n 'setup|stale|concurrent|reset|fixture' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Trace surrounding handlers and locate concurrency tests."
+    },
+    {
+      "command": "sed -n '1,500p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Inspect wrapper and reservation tests."
+    },
+    {
+      "command": "sed -n '501,1000p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Inspect limiter tests, fixtures and ASGI harness."
+    },
+    {
+      "command": "sed -n '1001,1476p' tests/test_auth_hashing_async.py",
+      "exit_code": 0,
+      "purpose": "Inspect request-path, compatibility and cancellation tests."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review hashing implementation instructions and gates."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review reservation limiter plan."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review test and red-evidence plan."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review handler and disconnect-watch instructions."
+    },
+    {
+      "command": "cat .planning/phases/93-password-hashing-off-the-event-loop/93-05-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review acceptance evidence and merge hold."
+    },
+    {
+      "command": "sed -n '150,175p' .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md; sed -n '162,185p' .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md; sed -n '1,250p' triggarr/web/middleware.py; sed -n '1,100p' triggarr/auth.py; rg --files -g '*python*' -g 'AGENTS.md' -g 'SKILL.md' -g '*pytest*' .venv .agents .codex-review-evidence",
+      "exit_code": 0,
+      "purpose": "Inspect middleware, sync hashing core and local test availability."
+    },
+    {
+      "command": "ls -ld .venv .venv/bin/python; sed -n '135,150p' .planning/phases/93-password-hashing-off-the-event-loop/93-03-PLAN.md; sed -n '150,162p' .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md; sed -n '1,135p' tests/test_auth_routes.py; cat tests/conftest.py; cat pyproject.toml; sed -n '50,85p' triggarr/__main__.py; git diff --name-status f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'; git diff --name-status f94a3aa8457f99222d9029532b9629d85e33ef4b..HEAD -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Recover truncated plan passages, verify fixtures, middleware order and complete scope inventory."
+    },
+    {
+      "command": ".venv/bin/python -B -m pytest tests/test_auth_hashing_async.py -q -p no:cacheprovider -k 'hash_cap or test_cancel or test_reserve or test_reservation or disconnect_watch_aclose'",
+      "exit_code": 1,
+      "purpose": "Initial focused test attempt; pytest file capture required an unavailable writable temporary directory."
+    },
+    {
+      "command": ".venv/bin/python -B -m pytest tests/test_auth_hashing_async.py -q --capture=sys -p no:cacheprovider -k 'hash_cap or test_cancel or test_reserve or test_reservation or disconnect_watch_aclose'",
+      "exit_code": 0,
+      "purpose": "Run focused tests without file capture: 38 passed, 35 deselected."
+    },
+    {
+      "command": ".venv/bin/python -B - <<'PY'\nimport asyncio\nfrom anyio import CapacityLimiter\nasync def main():\n    limiter = CapacityLimiter(2)\n    async def acquire_as_planned():\n        token = object()\n        await limiter.acquire_on_behalf_of(token)\n        limiter.release_on_behalf_of(token)\n    for _ in range(2):\n        task = asyncio.create_task(acquire_as_planned())\n        await asyncio.sleep(0)\n        task.cancel()\n        try:\n            await task\n        except asyncio.CancelledError:\n            pass\n    print('borrowed_tokens after two cancelled acquisitions:', limiter.borrowed_tokens)\n    assert limiter.borrowed_tokens == 2\nasyncio.run(main())\nPY",
+      "exit_code": 1,
+      "purpose": "Initial F001 probe; shell could not create heredoc temporary file."
+    },
+    {
+      "command": ".venv/bin/python -B - <<'PY'\nimport asyncio\nimport contextlib\nfrom triggarr.web.disconnect import ClientDisconnectWatch\nasync def main():\n    receiving = asyncio.Event()\n    stopping = asyncio.Event()\n    finish = asyncio.Event()\n    async def receive():\n        receiving.set()\n        try:\n            await asyncio.Event().wait()\n        except asyncio.CancelledError:\n            stopping.set()\n            await finish.wait()\n            raise\n    watch = ClientDisconnectWatch(receive)\n    await receiving.wait()\n    async def close_as_planned():\n        watch._task.cancel()\n        with contextlib.suppress(asyncio.CancelledError):\n            await watch._task\n    closer = asyncio.create_task(close_as_planned())\n    await stopping.wait()\n    closer.cancel()\n    finish.set()\n    await closer\n    print('caller cancellation swallowed:', not closer.cancelled())\n    assert not closer.cancelled()\nasyncio.run(main())\nPY",
+      "exit_code": 1,
+      "purpose": "Initial F002 probe; shell could not create heredoc temporary file."
+    },
+    {
+      "command": ".venv/bin/python -B -c 'import asyncio\nfrom anyio import CapacityLimiter\nasync def main():\n    limiter = CapacityLimiter(2)\n    async def acquire_as_planned():\n        token = object()\n        await limiter.acquire_on_behalf_of(token)\n        limiter.release_on_behalf_of(token)\n    for _ in range(2):\n        task = asyncio.create_task(acquire_as_planned())\n        await asyncio.sleep(0)\n        task.cancel()\n        try:\n            await task\n        except asyncio.CancelledError:\n            pass\n    print(\"borrowed_tokens after two cancelled acquisitions:\", limiter.borrowed_tokens)\n    assert limiter.borrowed_tokens == 2\nasyncio.run(main())'",
+      "exit_code": 1,
+      "purpose": "F001 probe exposed RuntimeError during cancellation instead of CancelledError."
+    },
+    {
+      "command": ".venv/bin/python -B -c 'import asyncio\nimport contextlib\nfrom triggarr.web.disconnect import ClientDisconnectWatch\nasync def main():\n    receiving = asyncio.Event()\n    stopping = asyncio.Event()\n    finish = asyncio.Event()\n    async def receive():\n        receiving.set()\n        try:\n            await asyncio.Event().wait()\n        except asyncio.CancelledError:\n            stopping.set()\n            await finish.wait()\n            raise\n    watch = ClientDisconnectWatch(receive)\n    await receiving.wait()\n    async def close_as_planned():\n        watch._task.cancel()\n        with contextlib.suppress(asyncio.CancelledError):\n            await watch._task\n    closer = asyncio.create_task(close_as_planned())\n    await stopping.wait()\n    closer.cancel()\n    finish.set()\n    await closer\n    print(\"caller cancellation swallowed:\", not closer.cancelled())\n    assert not closer.cancelled()\nasyncio.run(main())'",
+      "exit_code": 0,
+      "purpose": "Reproduce F002: prescribed cleanup swallows caller cancellation."
+    },
+    {
+      "command": ".venv/bin/python -B -c 'import asyncio\nfrom anyio import CapacityLimiter\nasync def main():\n    limiter = CapacityLimiter(2)\n    async def acquire_as_planned():\n        token = object()\n        await limiter.acquire_on_behalf_of(token)\n        limiter.release_on_behalf_of(token)\n    for _ in range(2):\n        task = asyncio.create_task(acquire_as_planned())\n        await asyncio.sleep(0)\n        task.cancel()\n        try:\n            await task\n        except (asyncio.CancelledError, RuntimeError) as exc:\n            print(type(exc).__name__)\n    print(\"borrowed_tokens after two cancelled acquisitions:\", limiter.borrowed_tokens)\n    assert limiter.borrowed_tokens == 2\nasyncio.run(main())'",
+      "exit_code": 0,
+      "purpose": "Reproduce F001: two cancellations leak both limiter tokens."
+    },
+    {
+      "command": "nl -ba .planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md | sed -n '213,246p'; nl -ba .planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md | sed -n '145,154p'; git diff --exit-code 045f6561..HEAD -- triggarr tests pyproject.toml uv.lock; git status --short",
+      "exit_code": 0,
+      "purpose": "Locate findings, confirm code identity and verify unchanged working tree."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "medium",
+      "title": "Update the plan's cancellation-unsafe limiter prescription",
+      "file": ".planning/phases/93-password-hashing-off-the-event-loop/93-01-PLAN.md",
+      "line_start": 214,
+      "line_end": 218,
+      "trigger": "An executor follows the prescribed acquire_on_behalf_of(object()) implementation, and a request is cancelled at the acquisition checkpoint.",
+      "execution_path": "The plan requires AnyIO CapacityLimiter acquisition before creating the inner worker task. With the installed locked dependency, cancellation during acquisition raises RuntimeError and retains the borrower token. The worker's release callback has not yet been installed.",
+      "consequence": "Following these instructions reintroduces leaked hash capacity; two such cancellations exhaust a two-slot limiter and subsequent password operations wait indefinitely. The current _HashSlots implementation avoids this defect, but the plan also explicitly requires the obsolete acquisition/release calls in its acceptance criteria.",
+      "evidence": "An in-memory reproduction printed RuntimeError twice and borrowed_tokens after two cancelled acquisitions: 2. The current code instead uses cancellation-safe _HashSlots, and test_cancel_right_after_first_checkpoint_does_not_leak_slots passed in the focused run.",
+      "suggested_fix": "Update the interfaces, implementation instructions and acceptance criteria to describe _HashSlots and its cancellation handoff behavior. Include the first-checkpoint and handed-to-waiter regression tests as explicit gates.",
+      "reproduced": true,
+      "reproduction_command": ".venv/bin/python -B -c 'import asyncio\nfrom anyio import CapacityLimiter\nasync def main():\n    limiter = CapacityLimiter(2)\n    async def acquire_as_planned():\n        token = object()\n        await limiter.acquire_on_behalf_of(token)\n        limiter.release_on_behalf_of(token)\n    for _ in range(2):\n        task = asyncio.create_task(acquire_as_planned())\n        await asyncio.sleep(0)\n        task.cancel()\n        try:\n            await task\n        except (asyncio.CancelledError, RuntimeError) as exc:\n            print(type(exc).__name__)\n    print(\"borrowed_tokens after two cancelled acquisitions:\", limiter.borrowed_tokens)\n    assert limiter.borrowed_tokens == 2\nasyncio.run(main())'",
+      "hypothesis": null
+    },
+    {
+      "id": "F002",
+      "severity": "medium",
+      "title": "Do not instruct disconnect cleanup to suppress caller cancellation",
+      "file": ".planning/phases/93-password-hashing-off-the-event-loop/93-04-PLAN.md",
+      "line_start": 152,
+      "line_end": 152,
+      "trigger": "An executor implements the prescribed cancel-and-await cleanup with CancelledError suppression, then the login handler is cancelled while cleanup waits.",
+      "execution_path": "After successful verification, login_post exits watch_client_disconnect. The prescribed aclose awaits the watch task and suppresses CancelledError from that await, which also suppresses cancellation directed at the calling handler.",
+      "consequence": "Following the plan can let a cancelled login continue into the success branch, refund its reservation and construct a session response. The final implementation correctly distinguishes caller cancellation using asyncio.wait, but the executable plan still directs executors toward the defective form.",
+      "evidence": "An in-memory implementation of the prescribed cleanup printed caller cancellation swallowed: True. The current test_disconnect_watch_aclose_propagates_outer_cancellation passed and specifically protects against this behavior.",
+      "suggested_fix": "Describe the current asyncio.wait-based cleanup and explicitly require propagation of cancellation aimed at the caller. Add test_disconnect_watch_aclose_propagates_outer_cancellation to the plan's required regression gates.",
+      "reproduced": true,
+      "reproduction_command": ".venv/bin/python -B -c 'import asyncio\nimport contextlib\nfrom triggarr.web.disconnect import ClientDisconnectWatch\nasync def main():\n    receiving = asyncio.Event()\n    stopping = asyncio.Event()\n    finish = asyncio.Event()\n    async def receive():\n        receiving.set()\n        try:\n            await asyncio.Event().wait()\n        except asyncio.CancelledError:\n            stopping.set()\n            await finish.wait()\n            raise\n    watch = ClientDisconnectWatch(receive)\n    await receiving.wait()\n    async def close_as_planned():\n        watch._task.cancel()\n        with contextlib.suppress(asyncio.CancelledError):\n            await watch._task\n    closer = asyncio.create_task(close_as_planned())\n    await stopping.wait()\n    closer.cancel()\n    finish.set()\n    await closer\n    print(\"caller cancellation swallowed:\", not closer.cancelled())\n    assert not closer.cancelled()\nasyncio.run(main())'",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "The full suite was not rerun locally; its exact-head result comes from the supplied harness evidence. Local verification covered 38 focused tests.",
+    "Initial pytest capture and heredoc probes encountered read-only sandbox restrictions; retries using in-memory capture and python -c completed successfully.",
+    "Findings concern executable plan instructions, not defects reproduced in the final production implementation.",
+    "No live server, reverse-proxy or built-image testing was performed.",
+    "Remote PR metadata and repository settings were not accessed; review used the local commits and supplied evidence."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

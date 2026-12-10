@@ -24,7 +24,6 @@ import aiosqlite
 import httpx
 import pytest
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 from loguru import logger
 from pydantic import SecretStr
@@ -44,7 +43,7 @@ from triggarr.log_buffer import log_buffer
 from triggarr.models.config import GeneralConfig
 from triggarr.search.engine import run_lidarr_cycle, run_radarr_cycle, run_sonarr_cycle
 from triggarr.tracking import run_tracking_check
-from triggarr.web.routes import STATIC_DIR, router
+from triggarr.web.app import install_routes
 
 STABLE_ID = "sid-delivery"
 BASE_URL = "http://arr.test"
@@ -547,8 +546,7 @@ async def test_no_resend_and_no_command_status_lookup_after_unconfirmed(app, tmp
 async def render_app(tmp_path):
     log_buffer.clear()
     app = FastAPI()
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(router)
+    install_routes(app)
     async with aiosqlite.connect(tmp_path / "render.db") as db:
         await init_db(db, tmp_path / "render.db")
         app.state.db = db

@@ -509,6 +509,7 @@ const STEP_IF_ALLOWLIST = Object.freeze({
     "failure() && hashFiles('e2e-artifacts/credential/scan-complete.json') != '' && " +
     "hashFiles('e2e-artifacts/pages/scan-complete.json') != ''",
   'browser-boundary::Upload boundary evidence': 'always()',
+  'compat-matrix::Upload compatibility evidence': 'always()',
 });
 // Every allowlisted entry is an evidence upload, so the step carrying it must
 // be the only step of that name in its job, use this action and have no run:

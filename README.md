@@ -277,12 +277,21 @@ Keep the compose example's localhost bind (`127.0.0.1:8484:8484`) unless Triggar
 
 When running Triggarr behind a reverse proxy (Nginx, Caddy, Traefik, etc.), configure `TRUSTED_PROXY_IPS` so Uvicorn accepts forwarded client and scheme headers only from that proxy. Accepted `X-Forwarded-For` values set the client IP; accepted `X-Forwarded-Proto` values become the ASGI request scheme used by scheme-aware behavior such as Secure cookie emission. Without this, Triggarr sees the proxy/default client and protocol. Keep direct access to port 8484 blocked so clients cannot send proxy headers straight to Triggarr.
 
+Tested example configurations are in [`docs/reverse-proxy/`](docs/reverse-proxy/), with a [guide](docs/reverse-proxy/README.md) that says what each file is for. The automated compatibility tests load these exact files in front of the built image and sign in through each one in a real browser over HTTPS. They were tested with nginx 1.31.10, Traefik 3.8.0 and Caddy 2.11.9, and there are variants for SWAG-style nginx (on port 443 and on any other port) and for a sub-path. Every setup needs four things:
+
+- Forward the original Host header with its port. In nginx this is `proxy_set_header Host $http_host;`. Traefik and Caddy do it by default.
+- Send the forwarded protocol (`X-Forwarded-Proto`) and the client address (`X-Forwarded-For`).
+- Set `TRUSTED_PROXY_IPS` to the proxy's own address.
+- For a sub-path, set `ROOT_PATH` and have the proxy remove the prefix.
+
+If a proxy rewrites the Host header, which nginx does when the Host line is left out, the sign-in page loads but submitting the form answers "Forbidden", because the Host header no longer matches the address in the browser. Add the Host line from `docs/reverse-proxy/nginx.conf`. `X-Forwarded-Host` is not trusted and ignored by Triggarr, so setting it does not help.
+
 > These are startup-level environment variables read directly by the process — they are not part of `triggarr.toml` and do not use the `TRIGGARR_` prefix.
 
 | Environment Variable | Default | Description |
 |---|---|---|
 | `TRUSTED_PROXY_IPS` | `127.0.0.1` | Comma-separated list of trusted proxy IPs or CIDR subnets. Set this to the IP address or subnet of your reverse proxy. **Do not use `*`** — it allows any client to fake its apparent address, which lets it evade the sign-in rate limit. |
-| `ROOT_PATH` | *(empty)* | URL path prefix when Triggarr is served under a subpath (e.g. `/triggarr`). Sets the ASGI `root_path` so links and assets resolve correctly. Your proxy must forward requests with this prefix removed (see the sub-path example below). |
+| `ROOT_PATH` | *(empty)* | URL path prefix when Triggarr is served under a subpath (e.g. `/triggarr`). Sets the ASGI `root_path` so links and assets resolve correctly. Links, forms and redirects are paths under this prefix. Your proxy must forward requests with this prefix removed (see the sub-path example below). |
 
 **Example: Nginx reverse proxy on the same Docker network**
 
@@ -306,7 +315,7 @@ services:
 
 When the proxy and Triggarr share a user-defined Docker network, Triggarr sees the proxy container's own address on that network, not the network's gateway. Find it with `docker network inspect <network>`: the output lists each container with its address. Set `TRUSTED_PROXY_IPS` to that address. If the proxy's address can change when it is recreated, you can use the network's subnet instead, but only when every container on that network is trusted, because every container in the range can then supply forwarded headers. Do not use the gateway address for a proxy that runs in a container.
 
-If the proxy is not trusted, Triggarr sees every user as coming from the proxy. All users then share one sign-in limit, so ten failed attempts from anyone can lock everyone out for up to five minutes, and HTTPS is not detected, so the session cookie is not marked Secure. When a request arrives with an `X-Forwarded-For` header from an address that is not trusted, Triggarr logs `untrusted_proxy_forwarded_headers` (at most once every five minutes per address); that line names the address that sent it. Add that address to `TRUSTED_PROXY_IPS` only if it is your own reverse proxy. If it is not your proxy, a client is sending forwarded headers directly; Triggarr already ignores them, and nothing should change.
+If the proxy is not trusted, Triggarr sees every user as coming from the proxy. Browser sign-in, saving settings and signing out still work in that setup, because every address Triggarr writes into a page or a redirect is a path on the page's own origin. What stays degraded: all users share one sign-in limit, so ten failed attempts from anyone can lock everyone out for up to five minutes, and HTTPS is not detected, so the session cookie is not marked Secure. Listing your proxy in `TRUSTED_PROXY_IPS` is still the right setup, because it restores the Secure cookie and a separate sign-in limit for each person. When a request arrives with an `X-Forwarded-For` header from an address that is not trusted, Triggarr logs `untrusted_proxy_forwarded_headers` (at most once every five minutes per address); that line names the address that sent it. Add that address to `TRUSTED_PROXY_IPS` only if it is your own reverse proxy. If it is not your proxy, a client is sending forwarded headers directly; Triggarr already ignores them, and nothing should change. Separately, when someone signs in from an `https://` page and the request reaches Triggarr as plain HTTP, Triggarr logs `insecure_session_cookie`: the cookie it just set is not marked Secure, and the fix is the same, adding your proxy to `TRUSTED_PROXY_IPS`.
 
 Do not set `TRUSTED_PROXY_IPS=*` to get around this. Any client can then fake its address, which lets it evade the sign-in rate limit and hides the real source of failed attempts.
 
@@ -322,7 +331,7 @@ If your proxy runs on the Docker host (e.g. host-networked Nginx), set `TRUSTED_
       - ROOT_PATH=/triggarr
 ```
 
-Then configure your proxy to forward `/triggarr` to Triggarr's port 8484 with the prefix removed, so Triggarr receives `/login` and not `/triggarr/login`. With the prefix removed, sign-in, setup, password reset, the health check and static files work under the prefix, and redirects carry the prefix. Do not leave the prefix in the path.
+Then configure your proxy to forward `/triggarr` to Triggarr's port 8484 with the prefix removed, so Triggarr receives `/login` and not `/triggarr/login`. With the prefix removed, sign-in, setup, password reset, the health check and static files work under the prefix, and redirects carry the prefix. Do not leave the prefix in the path. Tested sub-path files for nginx, Traefik and Caddy are `subpath-nginx.conf`, `subpath-traefik-dynamic.yml` and `subpath-Caddyfile` in [`docs/reverse-proxy/`](docs/reverse-proxy/).
 
 When no proxy is configured, the default trust list (`127.0.0.1`) ensures forwarded headers are only honored from localhost.
 

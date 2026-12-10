@@ -1,0 +1,41 @@
+# Disposable fixture: the settings file the released v2.14.0 image wrote after first-run setup.
+# Image ghcr.io/thejuran/triggarr:v2.14.0, revision f94a3aa8457f99222d9029532b9629d85e33ef4b.
+# The account password is the public test constant LEGACY_PASSWORD in tests/e2e/conftest.py. Every value
+# below (hash, API key, session secret) is throwaway and was never used outside a test container.
+# Regenerate: (1) pull the v2.14.0 image and check its revision label; (2) with the harness, seed
+# tests/harness/fixtures/triggarr-ci.toml, start the image, run checks.complete_setup(base, "legacy-admin",
+# <LEGACY_PASSWORD>); (3) docker cp /config/triggarr.toml out and prepend this header, changing nothing else.
+
+[general]
+log_level = "info"
+hard_max_per_cycle = 0
+max_history_rows = 1000
+request_timeout = 30.0
+page_size = 50
+tracking_window_minutes = 60
+tracking_delay_seconds = 90
+max_consecutive_failures = 5
+shutdown_drain_timeout = 60.0
+skip_unreleased = true
+
+[radarr.ci-stub]
+url = "http://arr-stub:9696"
+api_key = "ci-stub-key-not-a-secret"
+enabled = true
+id = "578c491729da949009a735536d02dadf"
+search_interval = 30
+search_missing_count = 5
+search_cutoff_count = 5
+missing_tag = ""
+cutoff_tag = ""
+
+[sonarr]
+
+[lidarr]
+
+[auth]
+method = "Forms"
+username = "legacy-admin"
+password_hash = "$2b$12$RChumE.NdunJgNFzlfDrb.kzTl7kCeQV73QN0UHnCipDyKdZ889Ta"
+api_key = "4fd214550a5419bc73fe680c98dc60f6"
+session_secret = "54f6bfb6b6262c11282ee53dcacaf5ed583cb461c96184ace7ecf200259e0ed3"

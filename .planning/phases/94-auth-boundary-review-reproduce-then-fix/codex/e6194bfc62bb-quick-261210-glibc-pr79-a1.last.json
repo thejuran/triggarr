@@ -1,0 +1,77 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "e6194bfc62bb870f59a3eee037b0c02a4e945842",
+  "inspected_base_sha": "6212e471586cc6a8085c496f213ce540e7bd0975",
+  "pr_url": "https://github.com/thejuran/triggarr/pull/79",
+  "scope": "Full requested filtered diff and changed phase-plan diff for PR #79; BM report read as background under the specified planning-artifact exclusion.",
+  "verdict": "no-findings",
+  "summary": "No actionable defects found. Both glibc packages are upgraded and independently checked against the required minimum in the existing fail-closed build chain. No CI or publication policy was changed. Harness evidence records 4853 passed and 1 skipped at the exact requested head.",
+  "coverage": [
+    "Inspected the entire in-scope Dockerfile diff and complete surrounding Dockerfile.",
+    "Confirmed the requested phase-plan diff is empty.",
+    "Checked stale-mirror behavior, independent package version guards, newer-version acceptance, build-cache invalidation, and production-stage placement.",
+    "Read the BM report without treating its approval or local runtime claims as independent verification.",
+    "Inspected runtime entrypoint, image build and smoke-test wiring, OS scan policy and workflow, empty exception list, related regression assertions, and release artifact references.",
+    "Confirmed HEAD matches the requested commit at start and finish."
+  ],
+  "exclusions": [
+    "Planning markdown, raw transcripts, and generated review artifacts excluded as requested; the changed BM report was read as background.",
+    "No changed phase-plan files were present."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e 6212e471586cc6a8085c496f213ce540e7bd0975",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff 6212e471586cc6a8085c496f213ce540e7bd0975..e6194bfc62bb870f59a3eee037b0c02a4e945842 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inspect full in-scope diff."
+    },
+    {
+      "command": "git diff 6212e471586cc6a8085c496f213ce540e7bd0975..e6194bfc62bb870f59a3eee037b0c02a4e945842 -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect changed phase plans."
+    },
+    {
+      "command": "git status --short; git diff --name-status 6212e471586cc6a8085c496f213ce540e7bd0975..e6194bfc62bb870f59a3eee037b0c02a4e945842; cat Dockerfile; cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Check changed-file inventory, surrounding build code, and harness evidence."
+    },
+    {
+      "command": "rg --files -g '*docker*' -g '*Docker*' -g '*scan*' -g '*test*' -g 'AGENTS.md' -g '*review*' .github docs tests .planning | head -100",
+      "exit_code": 0,
+      "purpose": "Locate relevant tests and policy files."
+    },
+    {
+      "command": "cat .planning/quick/261210-glibc-upgrade-glibc-cve-2026-136270/261210-glibc-REVIEW.md docs/os-scan-policy.md entrypoint.sh; rg -n 'libc6|libc-bin|compare-versions|only-upgrade|docker build|platforms:|os-scan|image-smoke' tests .github/workflows .github/scripts/os-scan-gate.cjs",
+      "exit_code": 0,
+      "purpose": "Read intent and trace runtime and security-gate integration."
+    },
+    {
+      "command": "cat tests/test_image_lock_consistency.py; rg -n -A 65 -B 12 'os-scan:|build-push-action|image-smoke:' .github/workflows/ci.yml; cat .github/os-scan-exceptions.json",
+      "exit_code": 0,
+      "purpose": "Inspect image verification, scan wiring, and exceptions."
+    },
+    {
+      "command": "sed -n '155,250p' tests/test_ci_followon_wiring.py; rg -n 'REQUIRED_JOBS|os-scan|docker build|build-push|promot|image.tar' .github/workflows/release.yml; git diff --check 6212e471586cc6a8085c496f213ce540e7bd0975..e6194bfc62bb870f59a3eee037b0c02a4e945842; git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Inspect scan regression assertions and release references, check whitespace, and reconfirm head."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Did not independently run pytest in the read-only sandbox; relied on the supplied exact-head harness evidence.",
+    "Did not build or run the Docker image or execute Trivy. Package availability, installed versions, and amd64 runtime compatibility remain unverified here.",
+    "Existing inspected Python tests protect workflow wiring and Python dependency consistency, not the two glibc minimum-version checks directly.",
+    "Restricted inspection to working-copy files; did not independently verify the external CVE advisory or live PR checks."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}

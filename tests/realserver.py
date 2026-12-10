@@ -10,27 +10,20 @@ from __future__ import annotations
 import socket
 import threading
 import time
-from pathlib import Path
 from typing import NamedTuple
 
 import uvicorn
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 
 from tests.test_auth_routes import _make_route_app
 from triggarr.models.config import AuthConfig
-from triggarr.web.middleware import install_security_middleware
-from triggarr.web.routes import router
+from triggarr.web.app import build_app
 
 
 def build_production_app(auth_config: AuthConfig | None = None) -> FastAPI:
     """Real routes behind the three middleware layers, with the state the routes read."""
     base = _make_route_app(auth_config)
-    app = FastAPI()
-    install_security_middleware(app)
-    static_dir = Path(__file__).resolve().parent.parent / "triggarr" / "static"
-    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
-    app.include_router(router)
+    app = build_app()
     app.state = base.state
     app.state.reset_token = None
     app.state.last_reset_time = {}

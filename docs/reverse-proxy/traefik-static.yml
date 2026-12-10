@@ -1,0 +1,29 @@
+# Triggarr behind Traefik: static configuration (pairs with traefik-dynamic.yml).
+#
+# Tested with Traefik 3.8.0. The compatibility test suite loads this exact file, together with
+# traefik-dynamic.yml, into a real Traefik in front of the built Triggarr image and signs in through it in a
+# real browser over HTTPS.
+#
+# Set TRUSTED_PROXY_IPS on Triggarr to this proxy's address (see the README, "Reverse Proxy"). Without that,
+# sign-in still works, but Triggarr cannot tell the connection is HTTPS (the session cookie is not marked
+# Secure) and every client shares one sign-in allowance.
+#
+# No forwardedHeaders settings are given on purpose: Traefik then sets X-Forwarded-For and X-Forwarded-Proto
+# itself and ignores any value a client sent, which is what Triggarr needs. Do not add trustedIPs or the
+# insecure option to the entry point. There is no dashboard and no API.
+
+entryPoints:
+  websecure:
+    address: ":443"
+    http:
+      # Hardening Traefik asks for: drop request headers whose name only aliases another one (for example
+      # X_Forwarded_For for X-Forwarded-For). Triggarr does not read such aliases; this keeps them from
+      # reaching any application.
+      aliasHeadersStrategy: delete
+
+providers:
+  file:
+    filename: /etc/traefik/dynamic.yml
+
+log:
+  level: INFO

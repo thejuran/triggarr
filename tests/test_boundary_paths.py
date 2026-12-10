@@ -155,10 +155,19 @@ def test_protected_entries():
 
 
 def test_main_registers_only_what_the_inventory_app_registers():
-    main_py = Path(__file__).resolve().parent.parent / "triggarr" / "__main__.py"
-    lines = [ln for ln in main_py.read_text().splitlines() if not ln.strip().startswith("#")]
-    code = "\n".join(lines)
-    note = "A route or mount registered in __main__ must also be registered in the inventory app this test uses."
+    # __main__ builds the app with triggarr.web.app.build_app, which the inventory app also uses; the
+    # registrations live in triggarr/web/app.py, and __main__ itself registers nothing.
+    root = Path(__file__).resolve().parent.parent / "triggarr"
+
+    def _code(path: Path) -> str:
+        return "\n".join(ln for ln in path.read_text().splitlines() if not ln.strip().startswith("#"))
+
+    main_code = _code(root / "__main__.py")
+    code = _code(root / "web" / "app.py")
+    note = "A route or mount registered in the app factory must also be registered in the inventory app this test uses."
+    assert "build_app(" in main_code, note
+    for registration in ("FastAPI(", "app.mount(", "app.include_router("):
+        assert registration not in main_code, f"{registration} {note}"
     assert code.count("FastAPI(") == 1, note
     assert code.count("app.mount(") == 1, note
     assert re.search(r'app\.mount\(\s*"/static"', code), note
@@ -173,7 +182,7 @@ def test_main_registers_only_what_the_inventory_app_registers():
         "app.post(",
         "@app.",
     ):
-        assert forbidden not in code, f"{forbidden} {note}"
+        assert forbidden not in code and forbidden not in main_code, f"{forbidden} {note}"
 
 
 def test_negative_control_new_public_app_level_route():

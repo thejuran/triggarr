@@ -82,7 +82,7 @@ from triggarr.version import get_display_version
 from triggarr.web import credential_basis
 from triggarr.web.disconnect import watch_client_disconnect
 from triggarr.web.rate_limit import AttemptLimiter, AttemptReservation
-from triggarr.web.security import is_secure_request
+from triggarr.web.security import https_page_seen_as_http, is_secure_request
 from triggarr.web.urls import app_path
 from triggarr.web.validation import safe_float, safe_int, safe_log_level, validate_arr_url, validate_instance_name
 
@@ -2151,6 +2151,25 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Resp
         logger.info("Login result not delivered: client disconnected before the check finished; attempt stays counted")
         return Response(status_code=400)
 
+    live_auth = request.app.state.settings.auth
+    if credentials_ok and not credential_basis.same_sign_in(auth, live_auth):
+        # A password change or reset replaced the credentials while this check ran (Phase 95 Codex F001): a
+        # cookie signed with the old secret is already invalid and could overwrite a fresh one. No cookie is
+        # set and the attempt stays counted, as for any sign-in that does not succeed.
+        logger.warning("Login refused: sign-in details changed while the password was checked; attempt stays counted")
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={
+                "error": "Your sign-in details changed while you were signing in. Sign in again.",
+                "info": None,
+                "username": "",
+                "next_url": _safe_next_url(next_url, request.scope.get("root_path", "")) if next_url else "",
+                "needs_setup": live_auth.needs_setup,
+            },
+            status_code=409,
+        )
+
     if credentials_ok:
         # Gives back only this attempt's own unit, and only when the result is being delivered
         # to a client that is still connected; other failures and reservations are untouched.
@@ -2171,6 +2190,12 @@ async def login_post(request: Request) -> HTMLResponse | RedirectResponse | Resp
             secure=is_secure_request(request),
         )
         logger.info("Login successful")
+        if https_page_seen_as_http(request):
+            logger.warning(
+                "insecure_session_cookie -- this sign-in came from an https:// page but reached Triggarr as plain "
+                "http, so the session cookie is not marked Secure and all users behind the proxy share one sign-in "
+                "limit. Add your reverse proxy's address to TRUSTED_PROXY_IPS"
+            )
         return response
 
     # Failure: the unit reserved on arrival stays in the window as this attempt's recorded failure

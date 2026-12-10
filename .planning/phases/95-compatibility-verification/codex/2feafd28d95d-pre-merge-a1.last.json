@@ -1,0 +1,143 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "2feafd28d95dabc344bacaec3707bac6e22c6b9a",
+  "inspected_base_sha": "4c9f5b9b97da9b1d4f4abce7919210ea168d64d5",
+  "pr_url": "none (local checkpoint, not pushed)",
+  "scope": "Phase 95 PR #78 full diff against the specified base, with the requested planning exclusions and changed *-PLAN.md files included.",
+  "verdict": "no-findings",
+  "summary": "Incomplete review; not a clean approval. No confirmed defects in the inspected portions. The targeted stale-login and burst-verdict suite passed 39 tests. Harness evidence reports 5,145 passed and one skipped on the requested head.",
+  "coverage": [
+    "Verified HEAD and existence of the base commit.",
+    "Inspected production changes to application assembly, stale-login credential checks, insecure-cookie warnings, and same-origin slash redirects.",
+    "Inspected compatibility environment factories, proxy definitions, browser/client flows, matrix tests, and burst measurement and evaluation.",
+    "Inspected reverse-proxy examples and README/SECURITY changes.",
+    "Inspected CI matrix integration, required-job changes, and release-policy changes.",
+    "Inspected harness extensions, routing-record checker, browser credential tests, and report-redaction changes, subject to the incomplete portions listed below.",
+    "Inspected stale-login regression tests and burst-verdict tests; independently ran 39 tests successfully.",
+    "Read harness pytest evidence for the exact requested head.",
+    "Inspected plan dependency metadata, plan 95-01, and portions of plans 95-02, 95-09, and 95-18."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    "Planning Markdown other than changed *-PLAN.md files; consulted portions only as background.",
+    "Files outside the working copy were not opened for source review."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected head."
+    },
+    {
+      "command": "git cat-file -e 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5",
+      "exit_code": 0,
+      "purpose": "Confirm base exists."
+    },
+    {
+      "command": "git diff --stat 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory non-plan scope."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Read changed plans; output was truncated."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- triggarr .github README.md SECURITY.md .gitleaksignore",
+      "exit_code": 0,
+      "purpose": "Inspect production, documentation, and CI changes; output was partially truncated."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt; git diff --numstat 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Read test evidence and inventory changed plans."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- README.md SECURITY.md triggarr/__main__.py; cat tests/compat/burst.py tests/compat/flows.py",
+      "exit_code": 0,
+      "purpose": "Recover documentation and entry-point diff; inspect compatibility assertions."
+    },
+    {
+      "command": "cat tests/compat/envs.py tests/compat/conftest.py tests/compat/proxies.py",
+      "exit_code": 0,
+      "purpose": "Inspect environment isolation, cleanup, fixtures, and proxy pins."
+    },
+    {
+      "command": "cat tests/compat/test_direct_and_apikey.py tests/compat/test_matrix_direct.py",
+      "exit_code": 0,
+      "purpose": "Inspect direct clients, API authentication, and burst measurement."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- tests/harness tests/e2e/conftest.py tests/conftest.py tests/realserver.py",
+      "exit_code": 0,
+      "purpose": "Inspect harness and fixture changes; output was partially truncated."
+    },
+    {
+      "command": "cat triggarr/web/urls.py triggarr/web/credential_basis.py; sed -n '2040,2240p' triggarr/web/routes.py; rg -n 'slash|%|query|redirect' tests/test_compat_regressions.py; rg -n 'instance_name|validate_instance_name' triggarr/web/validation.py triggarr/web/routes.py; ls -d .venv .venv/bin/python*",
+      "exit_code": 0,
+      "purpose": "Trace redirect and stale-login paths, locate regression coverage and local interpreter."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-09-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect fix-gate instructions; output was truncated."
+    },
+    {
+      "command": "rg -n '^(wave|depends_on):' .planning/phases/95-compatibility-verification/*-PLAN.md; cat tests/harness/fix_routing.py; sed -n '1,100p' triggarr/web/validation.py; sed -n '290,410p' tests/test_compat_regressions.py; cat tests/test_login_stale_credentials.py",
+      "exit_code": 0,
+      "purpose": "Inspect plan ordering, routing checks, input validation, and selected regressions."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests/test_login_stale_credentials.py tests/test_compat_burst.py tests/test_ci_harness_net_client.py -q -p no:cacheprovider",
+      "exit_code": 1,
+      "purpose": "Attempt targeted tests; pytest failed before collection because no writable temporary directory was available."
+    },
+    {
+      "command": "cat docs/reverse-proxy/*",
+      "exit_code": 0,
+      "purpose": "Inspect all shipped proxy examples and their guide."
+    },
+    {
+      "command": "cat tests/compat/test_matrix_nginx.py tests/compat/test_matrix_subpath.py tests/compat/test_matrix_traefik_caddy.py",
+      "exit_code": 0,
+      "purpose": "Inspect proxy matrix assertions and negative cases."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests/test_login_stale_credentials.py tests/test_compat_burst.py -q --capture=sys -p no:cacheprovider",
+      "exit_code": 0,
+      "purpose": "Run tests with in-memory capture; 39 passed."
+    },
+    {
+      "command": "cat tests/test_compat_burst.py tests/e2e/test_legacy_hash.py tests/e2e/test_password_change_reset.py",
+      "exit_code": 0,
+      "purpose": "Inspect burst rejection tests and browser upgrade/password flows."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- tests/test_activity_rail.py tests/test_app_cards.py tests/test_attribution_disclosure.py tests/test_auth_hashing_async.py tests/test_auth_integration.py tests/test_auth_routes.py tests/test_boundary_headers.py tests/test_boundary_paths.py tests/test_boundary_realserver.py tests/test_delivery_client_path.py tests/test_header_redesign.py tests/test_log_viewer.py tests/test_middleware.py tests/test_outcome_upgrade.py tests/test_refresh_counts.py tests/test_reset.py tests/test_same_origin_redirects.py tests/test_scheduler.py tests/test_stats_health.py tests/test_tag_scope_e2e.py tests/test_telemetry.py tests/test_ui_foundations.py tests/test_web.py tests/test_ci_gate.py tests/test_required_jobs_no_skip.py",
+      "exit_code": 0,
+      "purpose": "Inspect test application-assembly migrations and policy-test updates; output was truncated."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-01-PLAN.md .planning/phases/95-compatibility-verification/95-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect initial harness and upgrade plans; part of plan 95-02 was truncated."
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "The full pytest suite was not independently rerun. Harness evidence reports 5,145 passed and one skipped on the exact head.",
+    "The initial targeted pytest invocation failed during capture initialization in the read-only sandbox. A smaller run using in-memory capture passed all 39 tests.",
+    "Docker/browser compatibility tests were not executed during this review; the default harness pytest result excludes those suites.",
+    "No files were edited, committed, pushed, or published."
+  ],
+  "review_complete": false,
+  "incomplete_reasons": [
+    "The review ended before the whole scoped diff was inspected. Truncated outputs were not all recovered.",
+    "Plans 95-02 through 95-18 were not inspected in full. Dependency metadata and selected excerpts do not satisfy full plan review.",
+    "Changed tests not fully inspected: tests/test_app_assembly.py, tests/test_boundary_verdicts.py, tests/test_ci_harness.py, tests/test_ci_harness_net_client.py, tests/test_ci_harness_stack.py, tests/test_compat_docs_in_sync.py, tests/test_compat_envs.py, tests/test_compat_package.py, tests/test_compat_regressions.py, tests/test_compat_verdicts.py, tests/test_e2e_secret_hygiene.py, tests/test_fix_routing.py, tests/test_github_workflows.py, and tests/test_legacy_fixture.py.",
+    "The truncated test-fixture migration diff left portions of tests/test_boundary_paths.py, tests/test_boundary_realserver.py, tests/test_ci_gate.py, tests/test_delivery_client_path.py, tests/test_header_redesign.py, tests/test_log_viewer.py, tests/test_middleware.py, and tests/test_outcome_upgrade.py uninspected.",
+    "tests/compat/__init__.py, tests/compat/fixtures/triggarr-compat-burst.toml, and tests/harness/fixtures/triggarr-v2.14.0.toml were not inspected in full."
+  ]
+}

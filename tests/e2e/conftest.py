@@ -27,6 +27,7 @@ import os
 import re
 import secrets
 import time
+import tomllib
 import urllib.error
 import urllib.request
 from collections.abc import Generator, Iterator
@@ -77,6 +78,17 @@ def api_key_handoff(api_key: str, salt_hex: str) -> str | None:
 _STUB_SCRIPT_PATH = Path(__file__).resolve().parent.parent / "harness" / "arr_stub.py"
 _CI_FIXTURE_PATH = Path(__file__).resolve().parent.parent / "harness" / "fixtures" / "triggarr-ci.toml"
 
+# A settings file written by the released v2.14.0 image after first-run setup (tests/harness/fixtures header
+# explains how it was produced). The account password is a public test constant, not a secret.
+LEGACY_FIXTURE_PATH = Path(__file__).resolve().parent.parent / "harness" / "fixtures" / "triggarr-v2.14.0.toml"
+LEGACY_USERNAME = "legacy-admin"
+LEGACY_PASSWORD = "legacy-fixture-password-not-a-secret"  # noqa: S105 -- disposable fixture constant
+
+
+# The fixed wording of the application's reset-token log line (triggarr/web/routes.py, the token mint).
+RESET_TOKEN_LOG_MARKER = "Password reset token minted."
+RESET_TOKEN_LINE_WITHHELD = "[reset-token log line withheld]"
+
 
 @dataclass
 class SensitiveRegistry:
@@ -95,11 +107,46 @@ class SensitiveRegistry:
             self.values.append(value)
 
     def redact(self, text: str) -> str:
-        """Replace every registered value's occurrences in ``text`` with ``***``."""
-        redacted = text
+        """Withhold every reset-token log line, then replace every registered value's occurrences with ``***``.
+
+        The application writes each reset token to its log before the token file, and a test registers the
+        token only after reading that file. If the read fails, the token was never registered, so its log
+        line is withheld by its fixed wording rather than by value.
+        """
+        redacted = "\n".join(
+            RESET_TOKEN_LINE_WITHHELD if RESET_TOKEN_LOG_MARKER in line else line for line in text.split("\n")
+        )
         for value in self.values:
             redacted = redacted.replace(value, "***")
+            redacted = _redact_cut_fragments(redacted, value)
         return redacted
+
+
+# pytest shortens long printed values to ``head...tail``, and an assertion diff skips identical leading or
+# trailing characters, so a printed value may be only its start or its end.
+_CUT_MARK = "..."
+_MIN_FRAGMENT = 6
+_MIN_LOOSE_PIECE = 10
+
+
+def _redact_cut_fragments(text: str, value: str) -> str:
+    """Replace a start or end piece of ``value``: from 6 characters against a ``...`` cut mark, anywhere from 10.
+
+    The longest piece is replaced first, so a shorter piece of the same value never leaves part of it behind.
+    """
+    if len(value) <= _MIN_FRAGMENT:
+        return text
+    for size in range(len(value) - 1, _MIN_FRAGMENT - 1, -1):
+        head, tail = value[:size], value[-size:]
+        if size >= _MIN_LOOSE_PIECE:
+            text = text.replace(head, "***").replace(tail, "***")
+        elif _CUT_MARK in text:
+            text = text.replace(head + _CUT_MARK, "***" + _CUT_MARK).replace(_CUT_MARK + tail, _CUT_MARK + "***")
+    return text
+    for size in range(len(value) - 1, _MIN_FRAGMENT - 1, -1):
+        text = text.replace(value[:size] + _CUT_MARK, "***" + _CUT_MARK)
+        text = text.replace(_CUT_MARK + value[-size:], _CUT_MARK + "***")
+    return text
 
 
 @dataclass(frozen=True)
@@ -109,6 +156,14 @@ class Credentials:
     username: str
     # repr=False: pytest prints fixture arguments in failure tracebacks, which would leak it into CI logs.
     password: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class ApiKey:
+    """A disposable API key read through the product, wrapped so that a failure report never prints it."""
+
+    # repr=False: pytest prints fixture arguments in failure tracebacks, which would leak it into CI logs.
+    value: str = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -217,10 +272,72 @@ def pytest_configure(config: pytest.Config) -> None:
 def pytest_runtest_makereport(
     item: pytest.Item, call: pytest.CallInfo
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
-    """Record each phase's report on the item so a fixture teardown can check rep_call.failed."""
+    """Record each phase's report on the item so a fixture teardown can check rep_call.failed.
+
+    Every report is also redacted here, before the terminal or the JUnit file sees it: its captured sections
+    always, and a failing report's traceback, because pytest prints the arguments of the failing frames and a
+    helper may have been handed a password, cookie or key as plain text.
+    """
     report = yield
+    registry: SensitiveRegistry | None = getattr(item.config, "_e2e_sensitive_registry", None)
+    if registry is not None:
+        redact_failed_report(report, registry)
     setattr(item, f"rep_{report.when}", report)
     return report
+
+
+@dataclass(frozen=True)
+class _RedactedCrash:
+    """The one-line error location pytest's summary and JUnit ``message`` read (same fields as pytest's own)."""
+
+    path: str
+    lineno: int
+    message: str
+
+    def toterminal(self, tw: Any) -> None:
+        tw.line(f"{self.path}:{self.lineno}: {self.message}")
+
+    def __str__(self) -> str:
+        return f"{self.path}:{self.lineno}: {self.message}"
+
+
+@dataclass(frozen=True)
+class _RedactedFailure:
+    """A failing report's redacted traceback, keeping the redacted error line the reporters need."""
+
+    text: str
+    reprcrash: _RedactedCrash | None
+
+    def toterminal(self, tw: Any) -> None:
+        for line in self.text.split("\n"):
+            tw.line(line)
+
+    def __str__(self) -> str:
+        return self.text
+
+
+def redact_failed_report(report: Any, registry: SensitiveRegistry) -> None:
+    """Redact a report's captured sections, and a failing report's traceback, before any reporter sees them.
+
+    Every report's sections are redacted: a passing teardown's captured output is still printed under a
+    failure. Only a failed report's ``longrepr`` is replaced (a skip's is a (path, line, reason) tuple pytest
+    still needs), and it keeps a redacted error line so the short summary and the JUnit ``message`` stay the
+    real error, not the first lines of the traceback.
+    """
+    report.sections = [(title, registry.redact(content)) for title, content in report.sections]
+    if not getattr(report, "failed", False) or report.longrepr is None:
+        return
+    text = str(report.longrepr)
+    redacted = registry.redact(text)
+    crash = getattr(report.longrepr, "reprcrash", None)
+    if redacted == text and (crash is None or registry.redact(str(crash.message)) == crash.message):
+        return
+    redacted_crash = (
+        _RedactedCrash(path=str(crash.path), lineno=int(crash.lineno), message=registry.redact(str(crash.message)))
+        if crash is not None
+        else None
+    )
+    report.longrepr = _RedactedFailure(text=redacted, reprcrash=redacted_crash)
 
 
 def pytest_collection_finish(session: pytest.Session) -> None:
@@ -351,14 +468,14 @@ def _save_container_logs(request: pytest.FixtureRequest, container_name: str, re
     (out_path / f"{container_name}-logs.txt").write_text(registry.redact(stack.container_logs(container_name)))
 
 
-@pytest.fixture
-def triggarr_container(
+def _run_container(
     e2e_image: str,
     e2e_stack: E2EStack,
     sensitive_registry: SensitiveRegistry,
     request: pytest.FixtureRequest,
+    config_file: Path,
 ) -> Iterator[TriggarrContainer]:
-    """Start a fresh, seeded container of the image under test for exactly one test.
+    """Start a fresh container of the image under test, seeded with ``config_file``, for exactly one test.
 
     Primary teardown stops and removes this container and its volume by
     exact name immediately; both are also recorded on the shared session
@@ -370,7 +487,7 @@ def triggarr_container(
 
     volume_name = stack.create_volume(session, f"config-{n}")
     _record_session(session, e2e_stack.network)
-    stack.seed_volume(session, f"config-{n}", image=e2e_image, volume=volume_name, config_file=_CI_FIXTURE_PATH)
+    stack.seed_volume(session, f"config-{n}", image=e2e_image, volume=volume_name, config_file=config_file)
 
     container_name, port = stack.start_triggarr(
         session, role=f"app-{n}", image=e2e_image, volume=volume_name, network=e2e_stack.network
@@ -394,6 +511,51 @@ def triggarr_container(
     result = stack.run_docker(["docker", "volume", "rm", "-f", volume_name], check=False)
     if result.returncode != 0 and "No such" not in (result.stderr or ""):
         logger.warning("triggarr_container: failed to remove volume {name}: {err}", name=volume_name, err=result.stderr)
+
+
+@pytest.fixture
+def triggarr_container(
+    e2e_image: str,
+    e2e_stack: E2EStack,
+    sensitive_registry: SensitiveRegistry,
+    request: pytest.FixtureRequest,
+) -> Iterator[TriggarrContainer]:
+    """A fresh container seeded with the CI fixture (no account yet: setup is still required)."""
+    yield from _run_container(e2e_image, e2e_stack, sensitive_registry, request, _CI_FIXTURE_PATH)
+
+
+@pytest.fixture(scope="session")
+def legacy_credentials(sensitive_registry: SensitiveRegistry) -> Credentials:
+    """The account stored in the pre-v2.15 settings fixture; its password, API key and session secret are registered."""
+    auth = tomllib.loads(LEGACY_FIXTURE_PATH.read_text())["auth"]
+    sensitive_registry.register(LEGACY_PASSWORD)
+    sensitive_registry.register(auth.get("api_key"))
+    sensitive_registry.register(auth.get("session_secret"))
+    sensitive_registry.register(stack.STUB_API_KEY)
+    return Credentials(username=LEGACY_USERNAME, password=LEGACY_PASSWORD)
+
+
+@pytest.fixture
+def legacy_container(
+    e2e_image: str,
+    e2e_stack: E2EStack,
+    sensitive_registry: SensitiveRegistry,
+    request: pytest.FixtureRequest,
+) -> Iterator[TriggarrContainer]:
+    """A fresh container seeded with the pre-v2.15 settings file; the account already exists, setup is not run."""
+    yield from _run_container(e2e_image, e2e_stack, sensitive_registry, request, LEGACY_FIXTURE_PATH)
+
+
+def read_reset_token(container_name: str, registry: SensitiveRegistry) -> str:
+    """Read the password-reset token from the container's config folder and register it for redaction.
+
+    The container runs with all capabilities dropped, so the file (mode 0600, owned by the app user)
+    is read as that user.
+    """
+    result = stack.exec_in(container_name, ["cat", "/config/reset-token.txt"], user=stack.RUN_UID_GID)
+    token = (result.stdout or "").strip()
+    registry.register(token)
+    return token
 
 
 @pytest.fixture

@@ -1,0 +1,30 @@
+# Triggarr behind Traefik: router, service and certificate (pairs with traefik-static.yml).
+#
+# Tested with Traefik 3.8.0. The compatibility test suite loads this exact file into a real Traefik in front of
+# the built Triggarr image and signs in through it in a real browser over HTTPS.
+#
+# Set TRUSTED_PROXY_IPS on Triggarr to this proxy's address (see the README, "Reverse Proxy").
+
+http:
+  routers:
+    triggarr:
+      entryPoints:
+        - websecure
+      # Replace with your host rule, for example Host(`triggarr.example.com`).
+      rule: "PathPrefix(`/`)"
+      tls: {}
+      service: triggarr
+
+  services:
+    triggarr:
+      loadBalancer:
+        # passHostHeader is left at its default (true). Required: the original Host header, port included,
+        # must reach Triggarr, which compares it with the browser's Origin.
+        servers:
+          - url: "http://triggarr:8484"
+
+tls:
+  certificates:
+    # Replace with your certificate source.
+    - certFile: /certs/fullchain.pem
+      keyFile: /certs/privkey.pem

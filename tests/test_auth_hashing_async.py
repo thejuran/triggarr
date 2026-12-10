@@ -29,7 +29,6 @@ import httpx
 import pytest
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
 import triggarr.auth as auth_mod
@@ -42,9 +41,10 @@ from tests.test_auth_routes import (
 )
 from tests.test_reset import _configured_reset_auth, _init_toml, _make_reset_app
 from triggarr.auth import sign_session
+from triggarr.web.app import install_routes
 from triggarr.web.disconnect import ClientDisconnectWatch
 from triggarr.web.middleware import install_security_middleware
-from triggarr.web.routes import _login_failures, _record_failure, _reset_rate_limiter, auth_state, router
+from triggarr.web.routes import _login_failures, _record_failure, _reset_rate_limiter, auth_state
 
 _PASSWORD = "correct-horse"
 _HASH = auth_mod.hash_password(_PASSWORD)
@@ -836,9 +836,7 @@ def _production_stack_app() -> FastAPI:
     base = _make_route_app(_configured_auth())
     app = FastAPI()
     install_security_middleware(app)
-    static_dir = Path(__file__).resolve().parent.parent / "triggarr" / "static"
-    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
-    app.include_router(router)
+    install_routes(app)
     app.state = base.state
     return app
 

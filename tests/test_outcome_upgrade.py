@@ -25,14 +25,14 @@ import aiosqlite
 import httpx
 import pytest
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 
 from tests.conftest import make_settings
 from triggarr.db import init_db
 from triggarr.search.engine import run_lidarr_cycle, run_radarr_cycle, run_sonarr_cycle
 from triggarr.state import load_state
-from triggarr.web.routes import STATIC_DIR, _exact_time_filter, router
+from triggarr.web.app import install_routes
+from triggarr.web.routes import _exact_time_filter
 
 
 @pytest.fixture
@@ -43,8 +43,7 @@ def card_app(tmp_path):
     each test opens its own real aiosqlite connection to drive the engine.
     """
     app = FastAPI()
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(router)
+    install_routes(app)
 
     app.state.settings = make_settings()
     app.state.triggarr_state = {}

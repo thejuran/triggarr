@@ -1,0 +1,207 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "2feafd28d95dabc344bacaec3707bac6e22c6b9a",
+  "inspected_base_sha": "4c9f5b9b97da9b1d4f4abce7919210ea168d64d5",
+  "pr_url": "none",
+  "scope": "Phase 95 PR #78 local checkpoint against the specified current-main base, including changed phase plans.",
+  "verdict": "findings",
+  "summary": "One reproduced acceptance-test defect. Review incomplete: portions of the plan and supporting-test diffs remain uninspected. All 42 targeted tests passed.",
+  "coverage": [
+    "Confirmed the checkout matches the requested head and the base object exists.",
+    "Inspected runtime changes to app assembly, trailing-slash redirects, stale sign-in credential checks, and insecure-cookie warnings.",
+    "Inspected compatibility environment isolation, proxy configurations, browser flows, API-key and Basic checks, rate-limit checks, and scheduler-burst evaluation.",
+    "Inspected harness changes, legacy-account browser tests, and password-change/reset browser tests.",
+    "Inspected CI compatibility-job integration, release required-job changes, and related policy-test changes.",
+    "Inspected routing-record validation and matrix consistency checks; reproduced a contradiction in the owner-backlog acceptance path.",
+    "Ran 42 targeted tests successfully.",
+    "Read harness evidence reporting 5145 passed and 1 skipped at the requested head."
+  ],
+  "exclusions": [
+    ".planning/**/codex/**",
+    ".planning/**/*.jsonl",
+    "Planning markdown other than changed *-PLAN.md files was excluded from review scope; selected plan context was read."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Confirm inspected head."
+    },
+    {
+      "command": "git cat-file -e 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5",
+      "exit_code": 0,
+      "purpose": "Confirm base object exists."
+    },
+    {
+      "command": "git diff --stat 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory non-plan scope."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Read changed plans; output was truncated."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Read harness test evidence."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- triggarr .github README.md SECURITY.md .gitleaksignore",
+      "exit_code": 0,
+      "purpose": "Inspect runtime, CI, release policy, and documentation changes."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- tests/harness tests/e2e tests/conftest.py tests/realserver.py",
+      "exit_code": 0,
+      "purpose": "Inspect harness and browser-test changes."
+    },
+    {
+      "command": "cat tests/compat/burst.py tests/compat/flows.py",
+      "exit_code": 0,
+      "purpose": "Inspect burst acceptance rules and shared compatibility checks."
+    },
+    {
+      "command": "cat tests/compat/envs.py",
+      "exit_code": 0,
+      "purpose": "Inspect isolated environment lifecycle."
+    },
+    {
+      "command": "cat tests/compat/conftest.py tests/compat/proxies.py",
+      "exit_code": 0,
+      "purpose": "Inspect compatibility fixtures and proxy definitions."
+    },
+    {
+      "command": "cat triggarr/web/credential_basis.py; sed -n '2030,2235p' triggarr/web/routes.py",
+      "exit_code": 0,
+      "purpose": "Trace sign-in credential validation."
+    },
+    {
+      "command": "cat tests/compat/test_direct_and_apikey.py",
+      "exit_code": 0,
+      "purpose": "Inspect non-browser authentication and burst measurement."
+    },
+    {
+      "command": "cat triggarr/web/urls.py triggarr/web/credential_basis.py; sed -n '2030,2225p' triggarr/web/routes.py; rg -n 'validate_instance_name|INSTANCE_NAME|same_sign_in|slash_redirect' triggarr/web/validation.py tests/test_compat_regressions.py tests/test_login_stale_credentials.py tests/test_boundary_verdicts.py; rg --files -g '*PLAN.md' .planning/phases/95-compatibility-verification",
+      "exit_code": 0,
+      "purpose": "Inspect redirect and authentication implementation and locate regression coverage."
+    },
+    {
+      "command": "cat tests/harness/fix_routing.py; cat tests/test_fix_routing.py; cat tests/test_login_stale_credentials.py; cat tests/test_app_assembly.py",
+      "exit_code": 0,
+      "purpose": "Inspect routing checker and focused regression tests."
+    },
+    {
+      "command": "git status --short; rg --files -g pyvenv.cfg -g python -g pytest -g '*PLAN.md' .venv .planning/phases/95-compatibility-verification; sed -n '280,420p' tests/test_compat_regressions.py; cat tests/compat/test_matrix_direct.py tests/compat/test_matrix_subpath.py tests/compat/test_matrix_traefik_caddy.py",
+      "exit_code": 0,
+      "purpose": "Check checkout status and inspect redirect and proxy matrix tests."
+    },
+    {
+      "command": "cat docs/reverse-proxy/*; cat tests/compat/test_matrix_nginx.py",
+      "exit_code": 0,
+      "purpose": "Inspect shipped proxy examples and nginx matrix checks."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-09-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect fix-gate and owner-backlog contracts; output was truncated."
+    },
+    {
+      "command": "git diff --numstat 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- ':(glob).planning/**/*-PLAN.md'; PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'import pytest; print(pytest.__version__)'",
+      "exit_code": 0,
+      "purpose": "Measure plan scope and confirm pytest availability."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests/test_login_stale_credentials.py tests/test_app_assembly.py tests/test_compat_burst.py -q -p no:cacheprovider",
+      "exit_code": 1,
+      "purpose": "Attempt targeted tests; output capture failed because no writable temporary directory was available."
+    },
+    {
+      "command": "cat tests/test_compat_burst.py; sed -n '120,180p' tests/compat/conftest.py; cat tests/compat/fixtures/triggarr-compat-burst.toml",
+      "exit_code": 0,
+      "purpose": "Inspect burst negative controls and recover fixture output."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests/test_login_stale_credentials.py tests/test_app_assembly.py tests/test_compat_burst.py -q -s -p no:cacheprovider",
+      "exit_code": 0,
+      "purpose": "Run targeted tests without temporary-file output capture; 42 passed."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- tests/test_activity_rail.py tests/test_app_cards.py tests/test_attribution_disclosure.py tests/test_auth_hashing_async.py tests/test_auth_integration.py tests/test_auth_routes.py tests/test_boundary_headers.py tests/test_boundary_paths.py tests/test_boundary_realserver.py tests/test_delivery_client_path.py tests/test_header_redesign.py tests/test_log_viewer.py tests/test_middleware.py tests/test_outcome_upgrade.py tests/test_refresh_counts.py tests/test_reset.py tests/test_same_origin_redirects.py tests/test_scheduler.py tests/test_stats_health.py tests/test_tag_scope_e2e.py tests/test_telemetry.py tests/test_ui_foundations.py tests/test_web.py",
+      "exit_code": 0,
+      "purpose": "Inspect existing-test migrations to shared app assembly and changed assertions."
+    },
+    {
+      "command": "sed -n '1,280p' tests/test_compat_regressions.py",
+      "exit_code": 0,
+      "purpose": "Inspect address collector and sign-in regression coverage."
+    },
+    {
+      "command": "sed -n '420,780p' tests/test_compat_regressions.py",
+      "exit_code": 0,
+      "purpose": "Inspect dashboard and settings regression fixtures and assertions."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- tests/test_boundary_paths.py tests/test_boundary_realserver.py tests/test_delivery_client_path.py tests/test_header_redesign.py tests/test_log_viewer.py tests/test_middleware.py",
+      "exit_code": 0,
+      "purpose": "Recover previously truncated test changes."
+    },
+    {
+      "command": "cat tests/test_compat_verdicts.py",
+      "exit_code": 0,
+      "purpose": "Inspect matrix acceptance and record-consistency checks."
+    },
+    {
+      "command": "git diff 4c9f5b9b97da9b1d4f4abce7919210ea168d64d5..2feafd28d95dabc344bacaec3707bac6e22c6b9a -- tests/test_ci_gate.py tests/test_required_jobs_no_skip.py tests/test_github_workflows.py tests/test_boundary_verdicts.py",
+      "exit_code": 0,
+      "purpose": "Inspect CI policy and boundary-verdict test changes."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python - <<'PY'\nfrom tests import test_compat_verdicts as t\nfrom tests.harness.fix_routing import Row, check_routing\nrouting = t._made_up_reclassified('M21', 'small contained fix')\nresolution = 'sent to owner (backlog, 2026-12-07, after plan 95-19 stopped)'\nrows = {'M21': Row('owner', resolution)}\nprint('routing checker:', check_routing(routing, 'M_DECISION: M21 backlog\\n', rows, t._STOPPED_SUMMARY))\nt._read = lambda name: routing\nt._matrix_text = lambda: '## Fixed in this phase (D-02)\\nnone\\n## Sent to the owner (D-02)\\nM21\\n'\nt._verdict_rows = lambda: {'M21': {'evidence': 'tests/x.py::test_m21', 'resolution': resolution}}\ntry:\n    t.test_routing_backlog_ids_are_listed_as_sent_and_never_name_the_stopped_plan_as_a_fix()\nexcept AssertionError as exc:\n    print('consistency test rejects valid backlog record:', exc)\nelse:\n    raise AssertionError('Expected the inconsistent assertion to reject this record')\nPY",
+      "exit_code": 1,
+      "purpose": "Attempt in-memory reproduction; shell here-document temporary-file creation was blocked."
+    },
+    {
+      "command": "nl -ba tests/test_compat_verdicts.py | sed -n '225,250p'; sed -n '145,210p' .planning/phases/95-compatibility-verification/95-12-PLAN.md; git status --short",
+      "exit_code": 0,
+      "purpose": "Locate the contradictory assertion, inspect its plan contract, and check checkout status."
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'from tests import test_compat_verdicts as t\nfrom tests.harness.fix_routing import Row, check_routing\nrouting = t._made_up_reclassified(\"M21\", \"small contained fix\")\nresolution = \"sent to owner (backlog, 2026-12-07, after plan 95-19 stopped)\"\nprint(\"routing checker:\", check_routing(routing, \"M_DECISION: M21 backlog\\n\", {\"M21\": Row(\"owner\", resolution)}, t._STOPPED_SUMMARY))\nt._read = lambda name: routing\nt._matrix_text = lambda: \"## Fixed in this phase (D-02)\\nnone\\n## Sent to the owner (D-02)\\nM21\\n\"\nt._verdict_rows = lambda: {\"M21\": {\"evidence\": \"tests/x.py::test_m21\", \"resolution\": resolution}}\ntry:\n    t.test_routing_backlog_ids_are_listed_as_sent_and_never_name_the_stopped_plan_as_a_fix()\nexcept AssertionError as exc:\n    print(\"consistency test rejects valid backlog record:\", exc)\nelse:\n    raise AssertionError(\"Expected rejection\")'",
+      "exit_code": 0,
+      "purpose": "Reproduce rejection of a valid owner-backlog resolution without modifying files."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "medium",
+      "title": "Backlog consistency assertion rejects the resolution required by the plan",
+      "file": "tests/test_compat_verdicts.py",
+      "line_start": 242,
+      "line_end": 243,
+      "trigger": "A minor fix proves larger than planned, the owner chooses backlog, and the executor records the prescribed resolution: 'sent to owner (backlog, <date>, after plan 95-NN stopped)'.",
+      "execution_path": "Plan 95-09 requires the stopped plan number in the Resolution cell. check_routing accepts that record. The default-suite consistency test then checks that the stopped plan number appears nowhere in either Evidence or Resolution.",
+      "consequence": "The authorized backlog path fails the acceptance suite despite satisfying its record contract. An executor must either violate the required resolution format or change the test to proceed.",
+      "evidence": "An in-memory record using 'after plan 95-19 stopped' produced 'routing checker: []', followed by 'M21: stopped plan 95-19 named as a fixing plan'. The existing positive-control _OWNER_ROW omits the required stopped-plan wording and therefore does not exercise this conflict. Plan 95-12 prohibits naming the stopped plan as a fixing plan, not naming it as stopped history.",
+      "suggested_fix": "Allow the stopped-plan reference in the prescribed backlog resolution. Reject actual claims that it fixed the item, rather than rejecting every occurrence of its identifier. Add a positive control that runs this consistency assertion with the complete plan-required resolution.",
+      "reproduced": true,
+      "reproduction_command": "PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -c 'from tests import test_compat_verdicts as t\nfrom tests.harness.fix_routing import Row, check_routing\nrouting = t._made_up_reclassified(\"M21\", \"small contained fix\")\nresolution = \"sent to owner (backlog, 2026-12-07, after plan 95-19 stopped)\"\nprint(\"routing checker:\", check_routing(routing, \"M_DECISION: M21 backlog\\n\", {\"M21\": Row(\"owner\", resolution)}, t._STOPPED_SUMMARY))\nt._read = lambda name: routing\nt._matrix_text = lambda: \"## Fixed in this phase (D-02)\\nnone\\n## Sent to the owner (D-02)\\nM21\\n\"\nt._verdict_rows = lambda: {\"M21\": {\"evidence\": \"tests/x.py::test_m21\", \"resolution\": resolution}}\ntry:\n    t.test_routing_backlog_ids_are_listed_as_sent_and_never_name_the_stopped_plan_as_a_fix()\nexcept AssertionError as exc:\n    print(\"consistency test rejects valid backlog record:\", exc)\nelse:\n    raise AssertionError(\"Expected rejection\")'",
+      "hypothesis": null
+    }
+  ],
+  "limitations": [
+    "The full pytest suite was not rerun independently in the read-only sandbox. Harness evidence reports 5145 passed and 1 skipped at the exact requested head.",
+    "Docker/browser compatibility tests were not executed during this review and are excluded from the harness's default pytest collection.",
+    "The initial targeted pytest attempt failed before collection because capture required a writable temporary directory; rerunning without capture passed all 42 selected tests.",
+    "F001 was reproduced using synthetic records and the actual checker/test functions, without changing repository files."
+  ],
+  "review_complete": false,
+  "incomplete_reasons": [
+    "The 18 changed phase plans, 95-01-PLAN.md through 95-18-PLAN.md, were not fully inspected. The aggregate plan diff was truncated; subsequent reads covered only portions of plans 95-09 and 95-12, in addition to portions visible from the aggregate output.",
+    "Supporting test changes remain uninspected: tests/test_ci_harness.py, tests/test_ci_harness_net_client.py, tests/test_ci_harness_stack.py, tests/test_compat_docs_in_sync.py, tests/test_compat_envs.py, tests/test_compat_package.py, tests/test_e2e_secret_hygiene.py, and tests/test_legacy_fixture.py.",
+    "tests/test_compat_regressions.py after line 780 and tests/compat/__init__.py remain uninspected.",
+    "A small truncated portion of the README reverse-proxy diff was not recovered. Consequently this report does not represent a completed inspection of the full requested diff."
+  ]
+}

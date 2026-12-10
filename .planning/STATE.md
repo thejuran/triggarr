@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "executing: Phase 94 PR #75 in review on its post-#72 head (Phase 93 merged as PR #72; deploy held until #75 merges)"
-stopped_at: "Phase 93 merged (PR #72, 8a832f57, 2026-12-06) with the PR #76 OpenSSL fix; main merged into Phase 94; next: Codex, vibe-check, CI, checkpoint record and owner acceptance on PR #75's new head"
-last_updated: "2026-12-06T23:59:00.000Z"
-last_activity: 2026-12-06 -- PR #76 (OpenSSL 3.5.10) and PR #72 (Phase 93) merged; main merged into Phase 94 for PR #75
+status: "executing: Phase 95 at the pre-merge boundary (16 of 18 plans executed); PR #78 head fefc4aba reviewed clean (BM, Codex a2, vibe-check) but CI compat-matrix red twice (trusted-proxy Chromium sign-in drops the connection); stopped for the owner decision"
+stopped_at: "CI run 48483269443 on fefc4aba: compat-matrix 82 passed 2 failed on attempt 1 (caddy) and attempt 2 (traefik); app logs a successful sign-in plus an undelivered counted attempt. No checkpoint, register entries or acceptance run yet; owner to choose next step"
+last_updated: "2026-12-10T06:15:00.000Z"
+last_activity: 2026-12-07 -- Phase 95 review rounds: login race, query encoding, nginx bare-prefix port and the Starlette import fixed; production redeployed on 6212e471 and healthy
 progress:
   total_phases: 3
-  completed_phases: 1
-  total_plans: 17
-  completed_plans: 17
-  percent: 33
+  completed_phases: 2
+  total_plans: 35
+  completed_plans: 33
+  percent: 67
 ---
 
 # Project State
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Reliably trigger searches in Radarr, Sonarr, and Lidarr for missing and upgrade-eligible media on a schedule, with closed-loop feedback — without exposing credentials or expanding attack surface.
-**Current focus:** Phase 94: auth-boundary-review-reproduce-then-fix
+**Current focus:** Phase 95: compatibility-verification
 
 > **Releases:** latest release **v2.14.0** (published 2026-12-01, tag on `f94a3aa8`, PR #70): the v2.14 Reliability fixes, Dependabot #61 and the state.json startup-crash fixes. Production runs the `:main` image (owner decision 2026-11-15). Before that: v2.12.1 (2026-11-15, tag on `3cede40`, PR #60). There is no v2.13.0 release. Earlier release notes are archived in [STATE history](milestones/STATE-history-through-v2.12.md).
 
@@ -29,10 +29,12 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 94 (auth-boundary-review-reproduce-then-fix) — EXECUTED, IN REVIEW
-Plan: 12 of 12 executed (94-01 to 94-12)
-Status: Plans executed; review rounds closed under the owner stopping rule; Phase 93 merged as PR #72 on 2026-12-06; PR #75 updated with main and in review on its new head; owner acceptance pending; deploy held until #75 merges (Phase 93 Codex F001, fixed in #75, is on main until then)
-Last activity: 2026-12-06 -- PR #76 and PR #72 merged; main merged into Phase 94
+Phase: 95 (compatibility-verification) — EXECUTING, AT PRE-MERGE BOUNDARY
+Plan: 16 of 18 executed (95-01 to 95-12, fix plans 95-15 to 95-18); 95-13 and 95-14 run after merge
+Status: Matrix green locally on the built image (tests/compat 81 passed; credential e2e 11 passed; boundary suite 7 passed in each of Chromium, Firefox, WebKit; default suite 5063 passed, 1 skipped). M20 (browser sign-in behind an unlisted HTTPS proxy) fixed in-phase per owner decision 2026-12-06: all internal links and redirects are same-origin, including the slash redirect. Docs written (docs/reverse-proxy/README.md, README, SECURITY.md). compat-matrix is a required CI job (min 81; first GitHub run on the phase PR). Pre-merge boundary commit 97a4bc0c. Main merged in (cf15a312) after PRs #72 and #75; review rounds FIX1-FIX4 done; Codex on b4c6bb90 INCOMPLETE twice, owner approved vibe-check as that head's fallback; vibe-check pass 4 closed out APPROVED. Not yet pushed or PR'd.
+Last activity: 2026-12-07 -- review-after-fixes on the merged Phase 95 head; production redeployed on 6212e471 (PR #75) and healthy
+
+Previous phases: 93 merged as PR #72 (8a832f57) and 94 merged as PR #75 (6212e471), both on 2026-12-06. Phase 94 brought in the M20 same-origin commits from 95-15, 95-17 and 95-18 (Greptile 4764909827); 95-16 (trailing-slash redirect) stays here.
 
 ### v2.15 milestone shape
 
@@ -166,7 +168,7 @@ Routine maintenance and the after-v2.12 owner-confirmed review-workflow proposal
 | 2026-05-19 | Address Dependabot alerts and PR | Merged PR #19 (idna 3.11→3.15, squash cc61133). Closes alert #12 (CVE-2026-45409, IDNA encoding bypass, medium). |
 | 2026-10-22 | 261022-l7h: Fix card reasons label for skip-only rows (Phase 83 quick-task review demo, `--full`) | Verified. Test `7da265f`, fix `e0e72ba`; skip-only → "Show N skipped record(s)", 0-failure with unevaluated queue → "Show N detail(s)", real failures unchanged. BM quick review: 0 blockers, 2 warnings. Paired Codex pass recorded in 83-REVIEW-EVIDENCE.md. [261022-l7h](./quick/261022-l7h-fix-card-reasons-label-for-skip-only-row/) |
 | 2026-10-30 | 261030-oaf: Stop Codex startup code-mode notice from failing the untrusted-path event audit (`--full`) | Not executed (owner decision). Research: disabling `code_mode` does not suppress the notice (default model is code-mode-only; `-m gpt-5.5` does). Owner kept the vibe-check fallback; no code change, no review. [261030-oaf](./quick/261030-oaf-stop-codex-startup-code-mode-notice-from/) |
-| 2026-10-26 | 261026-s2v: Activate the Codex-routed plan checker for Triggarr only (`--full`) | Needs Review (verifier human_needed item since fixed: README disable semantics). Plugin under `.claude/plugins/planchk-router` (router `agent.spawn` hook + fail-closed PreToolUse guard), switched on only in gitignored `settings.local.json`. Live smoke: checker → codex `gpt-6-astra`, orchestrator → anthropic; guard refusal proven from real registration. Final head `4d7e677`: BM quick 0 blockers, Codex complete 0 findings; records in 84-REVIEW-EVIDENCE.md. [261026-s2v](./quick/261026-s2v-activate-the-codex-routed-plan-checker-f/) |
+| 2026-10-26 | 261026-s2v: Activate the Codex-routed plan checker for Triggarr only (`--full`) | Needs Review (verifier human_needed item since fixed: README disable semantics). Plugin under `.claude/plugins/planchk-router` (router `agent.spawn` hook + fail-closed PreToolUse guard), switched on only in gitignored `settings.local.json`. Live smoke: checker → codex `gpt-6-astra`, orchestrator → anthropic; guard refusal proven from real registration. Final head `4d7e677`: BM quick 0 blockers, Codex clean with 0 findings; records in 84-REVIEW-EVIDENCE.md. [261026-s2v](./quick/261026-s2v-activate-the-codex-routed-plan-checker-f/) |
 | Phase 91 P05 | 30min | 2 tasks | 2 files |
 | Phase 94 P01 | 15min | 3 tasks | 2 files |
 
@@ -202,14 +204,15 @@ Items acknowledged and deferred at milestone close on 2026-11-14 and 2026-12-01:
 
 ## Session Continuity
 
-Last session: 2026-12-06T23:59:00Z
-Stopped at: Phase 93 merged (PR #72); PR #75 updated with main; next: review round and owner acceptance on PR #75's new head
-Resume file: .planning/phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md
+Last session: 2026-12-07T02:30:00Z
+Stopped at: PR #75 (Phase 94) merged; main merged into Phase 95; next: fix the login race (Phase 95 Codex F001), then the pre-merge review rerun on the new head
+Resume file: .planning/phases/95-compatibility-verification/95-REVIEW.md
 
 ## Operator Next Steps
 
-- v2.15 Phase 94: PR #75 in review on its post-#72 head. Next: Codex, vibe-check (high risk), CI, the checkpoint record and owner acceptance, then merge. DEPLOY HOLD: do not redeploy production until #75 is merged; main carries Phase 93 Codex F001 (stale Basic credential after a password rotation, fixed in #75 by 9946640e) until then. See [93-MERGE-HOLD.md](phases/93-password-hashing-off-the-event-loop/93-MERGE-HOLD.md)
-- v2.15 Phase 93: merged as PR #72 (`8a832f57`, 2026-12-06), together with the PR #76 OpenSSL 3.5.10 fix (`40d8c37c`). Phase 94 follow-up SA-01 is recorded in `.planning/backlog/MAINTENANCE.md`
+- v2.15 Phase 95: at the pre-merge boundary (16 of 18 plans). Main (PR #72 and PR #75) merged in on 2026-12-06. Next: fix the login race (Codex F001 on `e5ac0daa`: `login_post` does not re-check the credentials after the password check), then BM code review, Codex and vibe-check (high risk) on the new head, the /deep-review offer, push and open the Phase 95 PR. The held Phase 94 evidence commit `46ac728d` and the uncommitted Codex evidence (92, 93, 94, 95) ride with it, after the secret checks. 95-13 and 95-14 (live production check) run after the PR merges
+- v2.15 Phase 94: merged as PR #75 (`6212e471`, 2026-12-06), accepted at `79bc99f8`. It brought in 95-15, 95-17 and 95-18 (same-origin paths, Greptile 4764909827). Deferred items are in `.planning/backlog/MAINTENANCE.md`; FIX5 SA-01 (a password change does not rotate the API key) awaits an owner decision
+- v2.15 Phase 93: merged as PR #72 (`8a832f57`, 2026-12-06), together with the PR #76 OpenSSL 3.5.10 fix (`40d8c37c`). The merge hold ended when PR #75 merged. Production redeploy of `:main` is approved by the owner once main CI on `6212e471` is green
 - v2.14.0 released 2026-12-01 (PR #70 merged as `f94a3aa8`, tag `v2.14.0`). Post-release closeout (STATE release record, held 92 review evidence, backlog IN-05) rides with the Phase 93 PR
 - Push the held planning commits on `phase-92-built-image-recovery-demonstration` (and the held `planning/post-v2.12.1` branch) with the next substantive PR, not on their own. Production compose tracks `:main`; whether the NAS has been recreated on the `98bed220` image has not been checked
 - `.planning/` is excluded locally (`.git/info/exclude`): tracked planning files are carried by Git, new ones need `git add -f`

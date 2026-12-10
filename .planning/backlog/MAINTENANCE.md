@@ -574,6 +574,18 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   for usernames only. Found by the Phase 94 verifier. Candidate fix: compare the API key as UTF-8
   bytes, plus a regression test. Not scheduled.
 
+### Phase 94 final-head review leftovers (94-REVIEW-FIX4.md, vibe-check pass 6; Info, stopping rule)
+
+- **94-REVIEW-FIX4 IN-01: the production parser (httptools) no longer gets an end-to-end test
+  with an `X-Forwarded-For` header over 16 KiB** (`tests/test_boundary_proxy.py`
+  `test_hostile_header_does_not_change_response`, shrunk to 900 entries for h11 in `5da2afc0`).
+  Candidate fix: parametrize the size per parser (900 for h11, 3000 for httptools). Not scheduled.
+- **94-REVIEW-FIX4 IN-02 (pre-existing): that test compares only status and body**; it does not
+  capture logs to show the detection ran, nor compare non-date headers. Not scheduled.
+- **vibe-check pass 6: the fix-round commit lists in 94-VERIFICATION.md's post-verification note
+  are not exhaustive** (round 1 omits `90eac15b` and `a63fcab3`; round 2 omits `22e9f0ca`). Wording
+  only; the review reports name their exact ranges. Not scheduled.
+
 ### Phase 94 fix-round-5 review leftovers (94-REVIEW-FIX5.md; owner 2026-12-06: stopping rule, SA-01 backlog)
 
 - **Phase 94 FIX5 SA-01: a password change or reset does not replace the API key**
@@ -606,8 +618,9 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   warnings for trusted forwarded addresses with a port or a bracketed IPv6 address**
   (`triggarr/web/middleware.py` `_warn_untrusted_forwarder`). The header entries are only whitespace-stripped
   before they are compared with the address uvicorn resolved, so a correctly configured proxy produces
-  misleading warnings. This is log noise only: there is no bypass. Candidate fix: normalize entries the way
-  uvicorn's parser does (brackets, optional port) before comparing, and add regression tests. Not scheduled.
+  misleading warnings. This is log noise only: there is no bypass. **Fixed in PR #75** (owner 2026-12-06:
+  fix in #75): `3d39621d` normalizes entries as uvicorn does and `00c89598` reads every header line, with
+  real-server regression tests.
 - **Phase 94 FIX6 IN-01: `remove_instance` and `add_instance` do not re-check the admitting credential under
   `search_lock`.** A request admitted just before a password change could still remove or add an instance
   afterwards. That can be undone and does not reveal a stored key, unlike the settings save fixed in FIX5 WR-01.
@@ -639,3 +652,130 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   redirects to drop out; pin the exact set. The safe helpers are trusted by name, so a redefined `app_path`,
   any `root_path`-named variable, or text after `app_path(...)` (for example a `//host` suffix) passes. The
   template scan can be dodged with `{% set r = request %}` or `|attr`. Not scheduled.
+
+### Phase 95 pre-merge review leftovers (95-REVIEW.md; Info, stopping rule)
+
+- **95-REVIEW IN-01: the reverse-proxy guide says no example sets `X-Forwarded-Host`, but both SWAG-style files
+  set it** (`docs/reverse-proxy/README.md`, `swag-style.conf`, `swag-style-custom-port.conf`). Harmless, because
+  Triggarr ignores the header. Candidate fix: reword the guide, or drop the line from both files and add a
+  docs-in-sync assertion. Not scheduled.
+- **95-REVIEW IN-02: `triggarr/web/urls.py` imports `get_route_path` from Starlette's private `_utils` module.**
+  `middleware.py` already uses the public `starlette.routing` re-export. A Starlette update could break the
+  private import. Not scheduled.
+- **95-REVIEW IN-03: the Traefik sub-path example also matches `/triggarrfoo`**
+  (`docs/reverse-proxy/subpath-traefik-dynamic.yml`, `PathPrefix(`/triggarr`)`). The nginx and Caddy examples
+  redirect `/triggarr` to `/triggarr/`. Candidate fix: `PathPrefix(`/triggarr/`)` plus a redirect for the bare
+  prefix. Not scheduled.
+- **95-REVIEW IN-04: `tests/harness/fix_routing.py` reports success when `95-FIX-ROUTING.md` is missing.**
+  This is process tooling only. Candidate fix: fail when non-pass matrix verdicts exist but no routing file
+  does. Not scheduled.
+
+- **95-REVIEW-FIX1 IN-01: `login_post` reads the credentials before it parses the form.** If a password change
+  lands in that gap, a user who types the new password is told "Invalid username or password" and the attempt is
+  counted. No stale cookie is issued. Candidate fix: read the auth config after the form is parsed. Not
+  scheduled.
+- **95-REVIEW-FIX1 IN-02: the `insecure_session_cookie` warning always says to add the proxy to
+  `TRUSTED_PROXY_IPS`.** A proxy that is already trusted but does not send `X-Forwarded-Proto` causes the same
+  warning, so that advice is wrong for it. Candidate fix: name both causes in the warning, `README.md` and
+  `SECURITY.md`. Not scheduled.
+- **95-REVIEW-FIX2 IN-01: the comment in `triggarr/web/urls.py` `_slash_redirect_target` says "printable ASCII as
+  is", but space (0x20) is also percent-encoded.** The behavior is correct; only the comment needs rewording. Not scheduled.
+- **Process note (Phase 95, 2026-12-06): a local commit (`477844d7`) was made while one test failed.** The
+  commit command checked `tail`'s exit status instead of pytest's. It was fixed forward in `f529b995` before
+  any push. Run gating suites with their own exit status checked before committing.
+- **95-REVIEW-FIX3 IN-01: `test_subpath_bare_prefix_stays_on_the_public_address` does not assert that at least
+  one redirect happened.** Its prefix check also accepts `/triggarrfoo`, and a redirect without a Location fails
+  with a `KeyError` instead of a clear message. It passes for the right reasons today. Not scheduled.
+- **95-REVIEW-FIX3 IN-02: `absolute_redirect off` in `subpath-nginx.conf` covers only the exact `/triggarr`
+  location.** Moving it to the server block would cover any redirect nginx builds itself. The shipped file has
+  no other such redirect. Not scheduled.
+- **Codex 9e16a85339b5:a1:F001 (low): `collect_addresses` in `tests/test_compat_regressions.py` misreads
+  single-quoted attributes.** `re.findall` returns `""` for the unmatched double-quote group, and that empty
+  string is used. A valid `action='/triggarr/login'` is then rejected. Test-only: the templates use double quotes
+  today. Candidate fix: `finditer` and pick the group that is not None, plus self-tests for both quote styles.
+  Not scheduled.
+- **Vibe-check 95 pass 3 Medium (deferred): `login_post` and `login_get` build the login.html error response by
+  hand in four places** (`triggarr/web/routes.py`, ~2037/2113/2162/2205). Candidate fix: one helper that renders
+  the page with an error and status. Not scheduled.
+- **Vibe-check 95 pass 3, sub-threshold: `tests/e2e/test_password_change_reset.py` (~119) waits only for the
+  modal to close after "Reset Password",** with no positive wait for the success state. This could be flaky in
+  CI. Candidate fix: wait for the post-reset page or message. Not scheduled.
+- **95-REVIEW-FIX4 IN-01: `starlette.routing.get_route_path` is an undocumented re-export of Starlette's
+  private `_utils` function.** Both `triggarr/web/urls.py` and `middleware.py` use it. A Starlette release that
+  drops it would fail loudly at import, not silently. Candidate fix: a one-line test that pins the identity, so an
+  upgrade fails with a clear message. Not scheduled.
+- **Codex b4c6bb903185:a1:F001 (low): `95-03-PLAN.md` Task 3 expects the wrong status for a counted failed form
+  sign-in.** The tests correctly expect the app's real response. This is plan text only. Candidate fix: correct
+  the plan's expectations if the plan is ever replayed. Not scheduled.
+- **95-REVIEW-FIX5 IN-01: the nginx Host-rewrite key test counts "cross-site blocked" log lines straight after
+  the requests,** so it can miss a line the log driver hasn't written yet. The status-code asserts already prove
+  nothing was blocked. Candidate fix: a short poll before counting. Not scheduled.
+- **95-REVIEW-FIX5 IN-02: an `assert key == other_key` between two `ApiKey` values would print both keys,**
+  because pytest's dataclass comparison ignores `repr=False`. Nothing does this today. Candidate fix: an `__eq__`
+  that compares without exposing values, or a lint note. Not scheduled.
+- **95-REVIEW-FIX5 IN-03: the direct-row API-key tests still hard-code the read and write paths** that are now
+  `flows.KEY_READ_PATH`/`KEY_WRITE_PATH`. Candidate fix: use the constants. Not scheduled.
+- **95-REVIEW-FIX5 IN-04: the proxied key write in the nginx Host-rewrite test doesn't check the redirect
+  target,** as the direct row does. This matters most in this row, because the app sees the upstream name as the
+  host. Candidate fix: assert the `Location` ends with `/settings` and is not an absolute URL to the upstream. Not
+  scheduled.
+- **95-REVIEW-FIX5 SA-01 (accepted, owner 2026-12-08): a developer who re-runs a failing compat test locally with
+  `--tb=long` or `--showlocals` sees the throwaway test key on their own screen.** CI output and the uploaded
+  JUnit file are not affected. The guarantee covers CI only, by owner decision.
+- **95-REVIEW-FIX6 IN-01: the "cross-site blocked" failure message in the nginx Host-rewrite key test still says
+  "for a key client",** but the test now also covers a no-Origin sign-in. Candidate fix: reword the message (not
+  the test name, which other records cite). Not scheduled.
+- **95-REVIEW-FIX7 SA-02 (note): an expected-failure (`xfail`) test's traceback would not be redacted under
+  `--xfail-tb`.** No browser or compat test uses `xfail`, and CI does not pass that flag. Candidate fix: also
+  redact `longrepr` on xfail reports. Not scheduled.
+- **Codex 464f42a52d1b:a1:F002:** a duplicate of Codex b4c6bb903185:a1:F001 (the 95-03-PLAN status expectation).
+- **95-REVIEW-FIX8 IN-01: with `--tb=line`, a redacted failure prints its multi-line message, and the redacted
+  traceback loses colour.** This is cosmetic. Not scheduled.
+- **95-REVIEW-FIX8 IN-02: under pytest-xdist, a redacted failure would be sent as plain text,** so the summary
+  line and JUnit message would regress. xdist is not installed. Not scheduled.
+- **95-REVIEW-FIX8 IN-03: start or end pieces shorter than 6 characters are not redacted.** This is negligible
+  because registered values are 24 or more random characters. Not scheduled.
+- **95-REVIEW-FIX8 SA-01 (accepted, owner 2026-12-09): a registered value containing a quote or backslash would
+  print in escaped form and not be redacted.** Every value registered today is generated without either
+  character.
+- **95-REVIEW-FIX9 IN-01: an unreachable leftover loop after the new `return` in `_redact_cut_fragments`**
+  (`tests/e2e/conftest.py` ~146-149). Candidate fix: delete it. Not scheduled. The vibe-check deep review on
+  `e66dc645` raised the same item as a Warning (5 lanes agreed). Owner decision 2026-12-09: keep it in the
+  backlog under the FIX9 stopping rule (it leaks nothing and changes no behaviour).
+- **95-REVIEW-FIX9 IN-02: a session cookie's start pieces cover the username,** so once a cookie is registered,
+  `legacy-admin` (and `e2e-admin.`) show as `***` in later failure reports and saved logs. Nothing leaks, but
+  diagnostics are lost. Candidate fix: treat the username part of a cookie as public. Not scheduled.
+- **95-REVIEW-FIX9 IN-03 (latent): a diff that skips both identical leading and trailing characters prints a
+  middle piece of a value,** which neither rule removes. No current test compares a registered value with a
+  near-identical string. Not scheduled.
+- **95-REVIEW-FIX9 IN-04 (latent): the diff probe would also pass if the inner run never reached the
+  assertion.** Candidate fix: also check that the inner output contains `identical leading characters in diff`
+  and `OTHER123`. Not scheduled.
+- **95-REVIEW-FIX9 SA-01 (accepted, owner 2026-12-09): the start/end-piece scan runs on every report section
+  and saved log, passing tests included.** The cost is milliseconds per test and affects test runs only, never
+  the app. Optional optimization if it ever matters: skip a value when none of its 6-character start or end
+  pieces appears in the text.
+- **Codex `447ad2970c1f` pre-merge a1 F001 (low, backlog under the stopping rule): the every-page address
+  check in `tests/test_compat_regressions.py` (`collect_addresses`, ~52-56) reads attributes with a regex.**
+  It drops single-quoted values (an empty first group is treated as a match) and does not decode HTML
+  character references, so it would flag a valid `href='/login'` and miss `href="/&#47;example.invalid/..."`.
+  Today's templates use double quotes and no entity-encoded addresses, so no live defect has been shown.
+  Candidate fix: collect attributes with `html.parser`, which decodes character references, and add positive
+  and negative controls for both quote styles and an entity-encoded `//` address. Not scheduled.
+- **95-REVIEW-FIX11 IN-01 (latent): the stand-in skips timing only for the v3 `system/status` path.** A Lidarr
+  instance pointed at it would send `/api/v1/system/status`, which would be timed and bring back the
+  startup-probe skew in the burst test. No current fixture does this. Candidate fix: add the v1 path to
+  `_STATUS_PATHS` in `tests/harness/arr_stub.py`. Not scheduled.
+- **95-REVIEW-FIX12 IN-02: the burst test's log line does not print each cycle's request count,** so a passing
+  run does not record the "3 against 3" evidence. Candidate fix: log `len(cycles[0])` and `len(cycles[1])`.
+  Not scheduled.
+- **95-REVIEW-FIX13 IN-01: on real data the routing consistency test checks nothing** (`95-FIX-ROUTING.md` has
+  no `RECLASSIFIED` lines); only the positive control exercises it. Candidate fix: add an end-to-end negative
+  control (same setup, the stopped plan named as the fix) that must fail. Not scheduled.
+- **95-REVIEW-FIX13 IN-02: the "after plan 95-NN stopped" exemption also applies to the Evidence cell,** where
+  plan 95-09 does not prescribe it. Candidate fix: apply `_names_stopped_plan_as_fix`'s exemption to the
+  Resolution cell only. Not scheduled.
+- **95-REVIEW-FIX13 SA-01 (owner 2026-12-10: backlog note): an item whose fix plan stopped twice** (fix-now,
+  then the replacement plan also stopped, then backlog) is checked only against the last stopped plan, so the
+  first stopped plan could be named as the fixing plan. Has not happened. Candidate fix: collect every
+  stopped plan for an item from `95-FIX-ROUTING.md` and check them all. Not scheduled.

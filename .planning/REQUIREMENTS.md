@@ -53,11 +53,11 @@ Requirements for this milestone. Each maps to exactly one roadmap phase.
 
 ### Auth Boundaries
 
-- [ ] **BNDRY-01**: Each review item has a written verdict backed by tests: **reproduced**, **ruled out**, or **needs deployment evidence**.
+- [x] **BNDRY-01**: Each review item has a written verdict backed by tests: **reproduced**, **ruled out**, or **needs deployment evidence**.
   - Items: requests with no Origin/Referer; exempt-path matching; sub-path (`ROOT_PATH`) deployment; the client address used as the rate-limit key with and without a trusted proxy; cookie flags at every place a cookie is set or cleared; CSP on normal, error and middleware-generated responses.
   - The verdicts are written before any production change for these items, and checks that need a real server (sub-path, proxy headers, client address) run against a real uvicorn server, not only the in-process test client.
   - Acceptance: a verdict table exists in the phase directory with the test or evidence for each row; every reproduced defect has a regression test that fails on the unfixed code; any "needs deployment evidence" row names the Phase 95 check that settles it.
-- [ ] **BNDRY-02**: State-changing requests (POST, PUT, PATCH, DELETE) carrying `Sec-Fetch-Site: cross-site` are rejected with 403, including when Origin and Referer are both absent.
+- [x] **BNDRY-02**: State-changing requests (POST, PUT, PATCH, DELETE) carrying `Sec-Fetch-Site: cross-site` are rejected with 403, including when Origin and Referer are both absent.
   - Requests that carry none of these headers (API-key scripts, Basic clients, curl) keep working; browsers are never identified by User-Agent.
   - Same-origin and same-site browser requests, including htmx requests, keep working.
   - Tested in Forms, Basic, External and Disabled auth modes, for API-key clients, and through a correctly configured trusted proxy.
@@ -121,8 +121,8 @@ Which phases cover which requirements. Filled during roadmap creation.
 | RLIM-01 | Phase 93 | Pending |
 | RLIM-02 | Phase 94 | Complete |
 | RLIM-03 | Phase 94 | Complete |
-| BNDRY-01 | Phase 94 | Pending |
-| BNDRY-02 | Phase 94 | Pending |
+| BNDRY-01 | Phase 94 | Complete |
+| BNDRY-02 | Phase 94 | Complete |
 | BNDRY-03 | Phase 94 | Pending |
 | BNDRY-04 | Phase 94 | Complete |
 | BNDRY-05 | Phase 94 | Complete |

@@ -18,15 +18,15 @@ from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from triggarr.auth import generate_session_secret, hash_password, sign_session
 from triggarr.models.config import AuthConfig, GeneralConfig
 from triggarr.models.config import Settings as SettingsModel
+from triggarr.web.app import install_routes
 from triggarr.web.middleware import AuthMiddleware
-from triggarr.web.routes import auth_state, router
+from triggarr.web.routes import auth_state
 
 # Protected route used for integration assertions. /settings only needs
 # app.state.settings (no DB/scheduler), making it ideal for auth flow tests.
@@ -73,11 +73,8 @@ def _make_route_app(auth_config: AuthConfig | None = None, config_path: Path | N
     """Build a FastAPI app with real route handlers and AuthMiddleware for integration tests."""
     app = FastAPI()
     app.add_middleware(AuthMiddleware)
-    app.include_router(router)
+    install_routes(app)
 
-    # Mount static files so templates can resolve CSS links
-    static_dir = Path(__file__).resolve().parent.parent / "triggarr" / "static"
-    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
     cfg = auth_config or AuthConfig()
     settings = SettingsModel.model_construct(

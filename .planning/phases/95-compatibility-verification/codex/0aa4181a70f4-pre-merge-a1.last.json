@@ -1,0 +1,273 @@
+{
+  "schema_version": "2",
+  "inspected_head_sha": "0aa4181a70f4477880b2d89a268b993fa87dbf2b",
+  "inspected_base_sha": "6212e471586cc6a8085c496f213ce540e7bd0975",
+  "pr_url": "none",
+  "scope": "Full requested local-checkpoint diff, including tests, relevant surrounding code, and all 18 changed Phase 95 plan files.",
+  "verdict": "findings",
+  "summary": "One medium-severity compatibility finding: the nginx sub-path example can redirect visitors to the wrong public port. CI/release policy tests passed: 164 tests. Supplied exact-head pytest evidence reports 5135 passed and 1 skipped.",
+  "coverage": [
+    "Inspected all 87 files in the requested non-planning-markdown diff.",
+    "Inspected all 18 added Phase 95 plans, including review, acceptance, merge, deployment, and live-verification instructions.",
+    "Reviewed compatibility fixtures, proxy image/configuration wiring, isolation, cleanup, concurrency bursts, credential upgrades, and browser flows.",
+    "Reviewed required compatibility CI job, result gates, aggregate CI requirements, release policy, and their regression tests.",
+    "Reviewed documented nginx, SWAG-style nginx, Traefik, Caddy, and sub-path configurations against matrix coverage.",
+    "Traced application assembly, middleware ordering, same-origin slash redirects, root paths, query preservation, and redirect regression tests.",
+    "Traced form-login credential changes during asynchronous verification, stale refusal, session issuance, limiter handling, and insecure-session warnings.",
+    "Inspected supplied pytest evidence and ran the CI/release policy Node tests."
+  ],
+  "exclusions": [
+    "Planning markdown other than changed *-PLAN.md files was excluded from review findings.",
+    "Raw review transcripts, .planning/**/*.jsonl, and .planning/**/codex/** were excluded.",
+    "No files outside the working copy were read."
+  ],
+  "commands_run": [
+    {
+      "command": "git rev-parse HEAD",
+      "exit_code": 0,
+      "purpose": "Verify inspected checkout."
+    },
+    {
+      "command": "git cat-file -e 6212e471586cc6a8085c496f213ce540e7bd0975",
+      "exit_code": 0,
+      "purpose": "Verify base exists."
+    },
+    {
+      "command": "git diff --stat 6212e471586cc6a8085c496f213ce540e7bd0975..0aa4181a70f4477880b2d89a268b993fa87dbf2b -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Inventory regular review scope."
+    },
+    {
+      "command": "git diff --stat 6212e471586cc6a8085c496f213ce540e7bd0975..0aa4181a70f4477880b2d89a268b993fa87dbf2b -- ':(glob).planning/**/*-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inventory changed plans."
+    },
+    {
+      "command": "git diff 6212e471..0aa4181 -- triggarr .github README.md SECURITY.md .gitleaksignore",
+      "exit_code": 0,
+      "purpose": "Review product, CI, policy, and documentation changes."
+    },
+    {
+      "command": "cat .codex-review-evidence/pytest.txt; rg --files -g AGENTS.md -g pyproject.toml -g uv.lock",
+      "exit_code": 0,
+      "purpose": "Read harness evidence and locate repository configuration."
+    },
+    {
+      "command": "git diff 6212e471..0aa4181 -- tests/compat/envs.py tests/compat/conftest.py tests/compat/proxies.py docs/reverse-proxy README.md SECURITY.md",
+      "exit_code": 0,
+      "purpose": "Review proxy environments and documentation."
+    },
+    {
+      "command": "cat tests/compat/conftest.py docs/reverse-proxy/subpath-Caddyfile docs/reverse-proxy/subpath-nginx.conf docs/reverse-proxy/subpath-traefik-dynamic.yml docs/reverse-proxy/swag-style.conf docs/reverse-proxy/swag-style-custom-port.conf docs/reverse-proxy/traefik-static.yml docs/reverse-proxy/traefik-dynamic.yml",
+      "exit_code": 0,
+      "purpose": "Inspect complete proxy configurations and fixtures."
+    },
+    {
+      "command": "git diff 6212e471..0aa4181 -- tests/harness tests/e2e tests/realserver.py tests/conftest.py tests/compat/burst.py tests/compat/flows.py tests/compat/fixtures tests/compat/__init__.py",
+      "exit_code": 0,
+      "purpose": "Review harness, browser flows, and fixture changes."
+    },
+    {
+      "command": "git diff 6212e471..0aa4181 -- tests/e2e tests/harness/arr_stub.py tests/harness/fix_routing.py",
+      "exit_code": 0,
+      "purpose": "Complete harness and end-to-end diff inspection."
+    },
+    {
+      "command": "cat tests/compat/test_*.py",
+      "exit_code": 0,
+      "purpose": "Inspect compatibility matrix assertions."
+    },
+    {
+      "command": "git diff 6212e471..0aa4181 -- tests/test_compat_regressions.py tests/test_boundary_verdicts.py tests/test_login_stale_credentials.py tests/test_app_assembly.py tests/test_auth_routes.py",
+      "exit_code": 0,
+      "purpose": "Review regression, stale-credential, assembly, and verdict tests."
+    },
+    {
+      "command": "sed -n '220,640p' tests/test_compat_regressions.py",
+      "exit_code": 0,
+      "purpose": "Complete regression-test inspection after output truncation."
+    },
+    {
+      "command": "sed -n '2040,2225p' triggarr/web/routes.py; cat triggarr/web/credential_basis.py; cat pyproject.toml",
+      "exit_code": 0,
+      "purpose": "Trace login verification and inspect test configuration."
+    },
+    {
+      "command": "git diff 6212e471..0aa4181 -- ':(glob).planning/**/95-0[1-6]-PLAN.md'",
+      "exit_code": 0,
+      "purpose": "Inspect initial plan additions; truncated portions were subsequently read separately."
+    },
+    {
+      "command": "git diff 6212e471..0aa4181 -- tests/test_activity_rail.py tests/test_app_cards.py tests/test_attribution_disclosure.py tests/test_auth_hashing_async.py tests/test_auth_integration.py tests/test_boundary_headers.py tests/test_boundary_paths.py tests/test_boundary_realserver.py tests/test_delivery_client_path.py tests/test_header_redesign.py tests/test_log_viewer.py tests/test_middleware.py tests/test_outcome_upgrade.py tests/test_refresh_counts.py tests/test_reset.py tests/test_same_origin_redirects.py tests/test_scheduler.py tests/test_stats_health.py tests/test_tag_scope_e2e.py tests/test_telemetry.py tests/test_ui_foundations.py tests/test_web.py tests/test_ci_gate.py tests/test_required_jobs_no_skip.py",
+      "exit_code": 0,
+      "purpose": "Review remaining assembly migrations, redirect tests, and CI guards."
+    },
+    {
+      "command": "command -v python3 node uv docker; test -d .venv; git status --short",
+      "exit_code": 0,
+      "purpose": "Check available executables, local environment, and working-copy state; aggregate shell status shown."
+    },
+    {
+      "command": "cat tests/test_compat_package.py tests/test_compat_docs_in_sync.py tests/test_github_workflows.py",
+      "exit_code": 0,
+      "purpose": "Inspect package, documentation, and workflow guards."
+    },
+    {
+      "command": "node --test .github/scripts/ci-job-consistency.test.cjs .github/scripts/release-policy.test.cjs",
+      "exit_code": 0,
+      "purpose": "Run CI/release policy verification: 164 passed."
+    },
+    {
+      "command": "git diff 6212e471..0aa4181 -- tests/test_ci_harness.py tests/test_ci_harness_net_client.py tests/test_ci_harness_stack.py tests/test_github_workflows.py tests/test_legacy_fixture.py",
+      "exit_code": 0,
+      "purpose": "Review harness, workflow, and legacy-fixture regression tests."
+    },
+    {
+      "command": "sed -n '85,350p' tests/e2e/conftest.py; sed -n '640,670p' tests/test_compat_regressions.py; sed -n '207,224p' tests/test_compat_regressions.py",
+      "exit_code": 0,
+      "purpose": "Complete fixture and regression inspection."
+    },
+    {
+      "command": "cat tests/test_compat_envs.py tests/test_compat_burst.py",
+      "exit_code": 0,
+      "purpose": "Inspect environment and concurrency-harness tests."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-02-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review upgrade and credential plan."
+    },
+    {
+      "command": "rg -n 'validate_instance_name|INSTANCE_NAME|instance_name|percent' triggarr/web/validation.py triggarr/models/config.py tests/test_app_path.py; sed -n '1,110p' triggarr/web/validation.py; sed -n '1,130p' tests/test_app_path.py; cat tests/test_fix_routing.py tests/test_compat_verdicts.py",
+      "exit_code": 0,
+      "purpose": "Trace path parameter validation and inspect routing/verdict controls."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review compatibility environment and flow plan."
+    },
+    {
+      "command": "sed -n '665,710p' tests/test_compat_regressions.py; nl -ba docs/reverse-proxy/subpath-nginx.conf; nl -ba .planning/phases/95-compatibility-verification/95-03-PLAN.md | sed -n '255,315p'; sed -n '225,240p' .planning/phases/95-compatibility-verification/95-03-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Check finding location and complete regression/plan details."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-16-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review same-origin slash-redirect plan."
+    },
+    {
+      "command": "sed -n '215,225p' .planning/phases/95-compatibility-verification/95-03-PLAN.md; git diff --name-only 6212e471..0aa4181 -- . ':(exclude,glob).planning/**/codex/**' ':(exclude,glob).planning/**/*.jsonl' ':(exclude,glob).planning/**/*.md'",
+      "exit_code": 0,
+      "purpose": "Complete plan excerpt and cross-check file coverage."
+    },
+    {
+      "command": "sed -n '1,105p' triggarr/__main__.py; rg -n 'install_security_middleware|async def dispatch|EXEMPT|same_origin|settings.auth|model_copy' triggarr/web/middleware.py triggarr/web/routes.py; sed -n '205,218p' .planning/phases/95-compatibility-verification/95-03-PLAN.md; sed -n '1,18p' .codex-review-evidence/pytest.txt; tail -n 18 .codex-review-evidence/pytest.txt",
+      "exit_code": 0,
+      "purpose": "Trace production assembly, authentication callers, and evidence provenance/result."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-04-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review concurrency and client-boundary plan."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-05-PLAN.md; sed -n '1,100p' .planning/phases/95-compatibility-verification/95-06-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review proxy and sub-path plans."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-07-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review required CI gate plan."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-08-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review owner-decision and classification plan."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-09-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review fix-routing and closure plan."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-10-PLAN.md .planning/phases/95-compatibility-verification/95-11-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Read documentation and expected-failure plans; truncated output was reread separately."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-10-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect complete documentation plan."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-11-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Inspect complete conditional expected-failure policy plan."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-12-PLAN.md .planning/phases/95-compatibility-verification/95-13-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review pre-merge and deployment plans; truncated portions were reread."
+    },
+    {
+      "command": "sed -n '170,310p' .planning/phases/95-compatibility-verification/95-12-PLAN.md; sed -n '1,105p' .planning/phases/95-compatibility-verification/95-13-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Complete pre-merge and deployment-gate inspection."
+    },
+    {
+      "command": "sed -n '135,175p' .planning/phases/95-compatibility-verification/95-12-PLAN.md; cat .planning/phases/95-compatibility-verification/95-14-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review verdict closure and live walkthrough instructions."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-15-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review same-origin helper and handler-fix plan."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-17-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review dashboard conversion and regression plan."
+    },
+    {
+      "command": "cat .planning/phases/95-compatibility-verification/95-18-PLAN.md",
+      "exit_code": 0,
+      "purpose": "Review Settings/History conversion, mutation tests, and fix-closure plan."
+    },
+    {
+      "command": "sed -n '120,137p' .planning/phases/95-compatibility-verification/95-12-PLAN.md; sed -n '1,210p' triggarr/web/middleware.py; cat triggarr/web/urls.py; git diff --numstat 6212e471586cc6a8085c496f213ce540e7bd0975..0aa4181a70f4477880b2d89a268b993fa87dbf2b -- ':(glob).planning/**/*-PLAN.md'; git status --short",
+      "exit_code": 0,
+      "purpose": "Finish plan inspection, check security/redirect context, confirm all plans are additions, and verify unchanged working copy."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "severity": "medium",
+      "title": "Preserve the public port in nginx's bare-prefix redirect",
+      "file": "docs/reverse-proxy/subpath-nginx.conf",
+      "line_start": 21,
+      "line_end": 24,
+      "trigger": "Deploy this example with nginx's container port 443 published on another HTTPS port, then visit https://host:8443/triggarr without the trailing slash.",
+      "execution_path": "The exact /triggarr location executes `return 301 /triggarr/`. With nginx's default absolute_redirect behavior, nginx constructs an absolute Location using its local listening port 443 rather than the externally mapped port. The browser consequently follows https://host/triggarr/.",
+      "consequence": "The normal application entry URL redirects to the wrong listener, causing a connection failure or navigation to another service. This occurs before Triggarr's same-origin redirect handler can run.",
+      "evidence": "The shipped server listens on 443 and the exact-prefix location returns a relative-looking redirect without disabling nginx's absolute redirect expansion. Compatibility environments publish proxy ports dynamically, but sub-path tests exercise paths below the prefix, such as /triggarr/login and /triggarr/login/, rather than the bare /triggarr entry URL.",
+      "suggested_fix": "Set `absolute_redirect off;` for this server or exact location so Location stays `/triggarr/`. Add a built-image matrix assertion that requests the bare prefix on the published nonstandard port and verifies that following the redirect preserves the public origin and reaches the application.",
+      "reproduced": false,
+      "reproduction_command": null,
+      "hypothesis": "Static analysis predicts nginx will drop the externally mapped port when expanding this redirect. A live nginx request was not executed in this sandbox."
+    }
+  ],
+  "limitations": [
+    "Did not independently run pytest: no local virtual environment was present, and the sandbox was read-only. Supplied harness evidence records a successful run on the exact inspected head.",
+    "The default pytest evidence does not establish a successful Docker compatibility or browser-boundary run; those suites require explicit environment configuration.",
+    "Did not build images, launch Docker services, or reproduce the nginx finding dynamically.",
+    "External branch-protection settings and unpublished remote CI results were not inspected.",
+    "Some large command outputs were truncated; missing portions were subsequently inspected through narrower reads."
+  ],
+  "review_complete": true,
+  "incomplete_reasons": []
+}
