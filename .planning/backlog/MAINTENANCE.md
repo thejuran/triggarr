@@ -769,3 +769,13 @@ vibe-check). Deferred here, all plan text or test-harness wording:
 - **95-REVIEW-FIX12 IN-02: the burst test's log line does not print each cycle's request count,** so a passing
   run does not record the "3 against 3" evidence. Candidate fix: log `len(cycles[0])` and `len(cycles[1])`.
   Not scheduled.
+- **95-REVIEW-FIX13 IN-01: on real data the routing consistency test checks nothing** (`95-FIX-ROUTING.md` has
+  no `RECLASSIFIED` lines); only the positive control exercises it. Candidate fix: add an end-to-end negative
+  control (same setup, the stopped plan named as the fix) that must fail. Not scheduled.
+- **95-REVIEW-FIX13 IN-02: the "after plan 95-NN stopped" exemption also applies to the Evidence cell,** where
+  plan 95-09 does not prescribe it. Candidate fix: apply `_names_stopped_plan_as_fix`'s exemption to the
+  Resolution cell only. Not scheduled.
+- **95-REVIEW-FIX13 SA-01 (owner 2026-12-10: backlog note): an item whose fix plan stopped twice** (fix-now,
+  then the replacement plan also stopped, then backlog) is checked only against the last stopped plan, so the
+  first stopped plan could be named as the fixing plan. Has not happened. Candidate fix: collect every
+  stopped plan for an item from `95-FIX-ROUTING.md` and check them all. Not scheduled.
