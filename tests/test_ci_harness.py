@@ -592,7 +592,7 @@ def _control_state(base: str) -> dict[str, Any]:
 
 def test_stub_state_reports_request_times(stub_base: str) -> None:
     for _ in range(3):
-        _stub_get(stub_base, "/api/v3/system/status")
+        _stub_get(stub_base, "/api/v3/tag")
     state = _control_state(stub_base)
     assert state["api_requests"] == 3
     assert isinstance(state["up"], bool)
@@ -600,6 +600,22 @@ def test_stub_state_reports_request_times(stub_base: str) -> None:
     assert len(times) == 3
     assert all(isinstance(t, float) for t in times)
     assert times == sorted(times)
+
+
+def test_stub_counts_but_does_not_time_connection_checks(stub_base: str) -> None:
+    """The app's startup connection check must not look like the start of the first search cycle."""
+    _stub_get(stub_base, "/api/v3/system/status")
+    _stub_get(stub_base, "/api/v3/tag")
+    state = _control_state(stub_base)
+    assert state["api_requests"] == 2
+    assert len(state["api_request_times"]) == 1
+
+
+def test_stub_untimed_request_is_counted_only() -> None:
+    state = arr_stub._StubState()
+    state.record_api_request(timed=False)
+    assert state.snapshot() == (True, 1)
+    assert state.request_times() == []
 
 
 def test_stub_state_snapshot_is_still_a_two_tuple() -> None:
