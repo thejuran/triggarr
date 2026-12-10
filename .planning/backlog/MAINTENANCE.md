@@ -739,7 +739,9 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   print in escaped form and not be redacted.** Every value registered today is generated without either
   character.
 - **95-REVIEW-FIX9 IN-01: an unreachable leftover loop after the new `return` in `_redact_cut_fragments`**
-  (`tests/e2e/conftest.py` ~146-149). Candidate fix: delete it. Not scheduled.
+  (`tests/e2e/conftest.py` ~146-149). Candidate fix: delete it. Not scheduled. The vibe-check deep review on
+  `e66dc645` raised the same item as a Warning (5 lanes agreed). Owner decision 2026-12-09: keep it in the
+  backlog under the FIX9 stopping rule (it leaks nothing and changes no behaviour).
 - **95-REVIEW-FIX9 IN-02: a session cookie's start pieces cover the username,** so once a cookie is registered,
   `legacy-admin` (and `e2e-admin.`) show as `***` in later failure reports and saved logs. Nothing leaks, but
   diagnostics are lost. Candidate fix: treat the username part of a cookie as public. Not scheduled.
@@ -749,3 +751,7 @@ vibe-check). Deferred here, all plan text or test-harness wording:
 - **95-REVIEW-FIX9 IN-04 (latent): the diff probe would also pass if the inner run never reached the
   assertion.** Candidate fix: also check that the inner output contains `identical leading characters in diff`
   and `OTHER123`. Not scheduled.
+- **95-REVIEW-FIX9 SA-01 (accepted, owner 2026-12-09): the start/end-piece scan runs on every report section
+  and saved log, passing tests included.** The cost is milliseconds per test and affects test runs only, never
+  the app. Optional optimization if it ever matters: skip a value when none of its 6-character start or end
+  pieces appears in the text.

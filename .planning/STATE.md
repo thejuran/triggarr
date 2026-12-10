@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "executing: Phase 95 at the pre-merge boundary (16 of 18 plans executed); PR #78 open; Greptile/Codex test-evidence fixes reviewed locally (BM FIX5-FIX9, last clean under the owner stopping rule); Codex and vibe-check on the new head in progress"
-stopped_at: "BM FIX9 clean. Next: Codex contract pass and vibe-check on the new head, push it to PR #78, new checkpoint record, owner acceptance; after merge 95-13/95-14 live check"
-last_updated: "2026-12-09T02:30:00.000Z"
+status: "executing: Phase 95 at the pre-merge boundary (16 of 18 plans executed); PR #78 head e66dc645 reviewed (BM FIX9 clean, Codex clean with 0 findings, vibe-check 1 Warning backlogged by owner); CI and owner acceptance pending"
+stopped_at: "Pushed e66dc645 to PR #78; checkpoint record posted (comment 7574159993). Next: green CI, acceptance readiness, owner acceptance; after merge 95-13/95-14 live check"
+last_updated: "2026-12-10T03:45:00.000Z"
 last_activity: 2026-12-07 -- Phase 95 review rounds: login race, query encoding, nginx bare-prefix port and the Starlette import fixed; production redeployed on 6212e471 and healthy
 progress:
   total_phases: 3
@@ -168,7 +168,7 @@ Routine maintenance and the after-v2.12 owner-confirmed review-workflow proposal
 | 2026-05-19 | Address Dependabot alerts and PR | Merged PR #19 (idna 3.11→3.15, squash cc61133). Closes alert #12 (CVE-2026-45409, IDNA encoding bypass, medium). |
 | 2026-10-22 | 261022-l7h: Fix card reasons label for skip-only rows (Phase 83 quick-task review demo, `--full`) | Verified. Test `7da265f`, fix `e0e72ba`; skip-only → "Show N skipped record(s)", 0-failure with unevaluated queue → "Show N detail(s)", real failures unchanged. BM quick review: 0 blockers, 2 warnings. Paired Codex pass recorded in 83-REVIEW-EVIDENCE.md. [261022-l7h](./quick/261022-l7h-fix-card-reasons-label-for-skip-only-row/) |
 | 2026-10-30 | 261030-oaf: Stop Codex startup code-mode notice from failing the untrusted-path event audit (`--full`) | Not executed (owner decision). Research: disabling `code_mode` does not suppress the notice (default model is code-mode-only; `-m gpt-5.5` does). Owner kept the vibe-check fallback; no code change, no review. [261030-oaf](./quick/261030-oaf-stop-codex-startup-code-mode-notice-from/) |
-| 2026-10-26 | 261026-s2v: Activate the Codex-routed plan checker for Triggarr only (`--full`) | Needs Review (verifier human_needed item since fixed: README disable semantics). Plugin under `.claude/plugins/planchk-router` (router `agent.spawn` hook + fail-closed PreToolUse guard), switched on only in gitignored `settings.local.json`. Live smoke: checker → codex `gpt-6-astra`, orchestrator → anthropic; guard refusal proven from real registration. Final head `4d7e677`: BM quick 0 blockers, Codex complete 0 findings; records in 84-REVIEW-EVIDENCE.md. [261026-s2v](./quick/261026-s2v-activate-the-codex-routed-plan-checker-f/) |
+| 2026-10-26 | 261026-s2v: Activate the Codex-routed plan checker for Triggarr only (`--full`) | Needs Review (verifier human_needed item since fixed: README disable semantics). Plugin under `.claude/plugins/planchk-router` (router `agent.spawn` hook + fail-closed PreToolUse guard), switched on only in gitignored `settings.local.json`. Live smoke: checker → codex `gpt-6-astra`, orchestrator → anthropic; guard refusal proven from real registration. Final head `4d7e677`: BM quick 0 blockers, Codex clean with 0 findings; records in 84-REVIEW-EVIDENCE.md. [261026-s2v](./quick/261026-s2v-activate-the-codex-routed-plan-checker-f/) |
 | Phase 91 P05 | 30min | 2 tasks | 2 files |
 | Phase 94 P01 | 15min | 3 tasks | 2 files |
 

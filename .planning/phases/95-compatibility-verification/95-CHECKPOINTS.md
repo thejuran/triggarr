@@ -112,3 +112,123 @@ Ran on this head: pass (confidence 4/5), 3 P2 findings (below). Owner decision 2
 - Greptile's 3 P2 findings: the owner chose to fix them; a new head follows with its own review round.
 - COMPAT-04: a live production check after merge (95-13/95-14).
 - Owner acceptance of this exact head.
+
+---
+
+## Head e66dc64582361b505ba2ae73744872cb9d612397 — PR #78 comment 7574159993
+
+<!-- review-checkpoint head=e66dc64582361b505ba2ae73744872cb9d612397 -->
+
+### Commit identities
+
+| Field | Value |
+|---|---|
+| PR head SHA | `e66dc64582361b505ba2ae73744872cb9d612397` |
+| PR base SHA | `6212e471586cc6a8085c496f213ce540e7bd0975` (merge-base with main) |
+| Tested SHA (if different from PR head) | same as PR head (CI run 48465968695, PENDING) |
+| Codex inspected head (`inspected_head_sha`) | `e66dc64582361b505ba2ae73744872cb9d612397` |
+| Codex inspected base (`inspected_base_sha`) | `6212e471586cc6a8085c496f213ce540e7bd0975` |
+
+Reconciliation: All fields match; no reconciliation needed.
+
+### Classification
+
+```json
+{"schema":1,"head":"e66dc64582361b505ba2ae73744872cb9d612397","classification":"code","classes_present":["code","sensitive","ordinary-docs"],"rationale":"Whole PR unchanged in class from b4c6bb90: sign-in route, same-origin URL building and slash redirect, compatibility harness (code); required compat-matrix CI job and required-job/release-policy scripts (sensitive); README/SECURITY.md, proxy examples and planning records (docs). The delta since b4c6bb90 is test/harness code only: failure-report redaction in tests/e2e/conftest.py, API-key helpers in tests/compat/flows.py, the nginx Host-rewrite API-key test and secret-hygiene tests.","supersedes_head":"b4c6bb9031856e9dec16f8af89d85742338157db"}
+```
+
+### Risk note (RISK-01)
+
+- **Scope:** thejuran/triggarr PR #78, head `e66dc645…`, base `6212e471…`. This is the whole PR. The change since `b4c6bb90` is the fix for Greptile's 3 P2 findings and Codex `464f42a5` F001, plus BM fix rounds FIX5–FIX9 (test and harness code only).
+- **Risk:** high, unchanged for the PR as a whole: same-origin links and redirects, the sign-in 409 on a credential race, and a new required CI job. The delta itself is lower risk. It changes how failing test reports are printed: a defect there could leak a disposable test credential into CI logs, or hide a real failure message.
+- **Recommended review:** BM standard on each fix round, paired Codex on this head, and a vibe-check deep review on this head (required at high risk).
+- **Required evidence:**
+  - the full suite;
+  - the `compat-matrix` job (at least 84 tests);
+  - `browser-e2e`, `browser-boundary` and image smoke;
+  - the real-pytest redaction probes in `tests/test_e2e_secret_hygiene.py`;
+  - the live production check after merge (95-13/95-14, COMPAT-04).
+- **What this recommendation cannot establish:**
+  - proxies outside the tested matrix;
+  - pytest output shapes no probe exercises (see the accepted backlog notes);
+  - the owner's production deployment, which is checked live only after merge.
+
+### Vibe-check (RISK-02)
+
+- **Required vibe-check:** high risk, so a vibe-check deep review on this head is required. It started automatically after BM and Codex, on the same commit.
+- **Vibe-check status:** ran because risk is high.
+  - Deep review, pass 1 of a new review on range `b4c6bb90..e66dc645`, covering all code changed since the last reviewed head. `.planning` was excluded. Lanes: bugs, security, architecture, impact, compliance, language-python, plus vibe-check's own Codex lane, which ran and approved with 0 findings.
+  - test-sufficiency did not run because no usable coverage artifact existed.
+  - Result: 13 raw findings; 1 survived scoring, as a Warning. **`tests/e2e/conftest.py:146`: an unreachable leftover loop after `return` in `_redact_cut_fragments`**, raised independently by 5 lanes. It leaks nothing and changes no behaviour. It is the same item as BM FIX9 IN-01. 12 more were merged or scored below threshold.
+  - **Owner decision (2026-12-09):** keep it in the backlog under the FIX9 stopping rule; it is not fixed on this head.
+  - **Report and state:** `.turingmind/state/format-53/triggarr-phase-95-compatibility-verification.json` (local, gitignored; pass 1, head `e66dc645`). The rendered report is in the session transcript; range mode writes no `REVIEW.md`.
+- **Earlier review:** the vibe-check on `b4c6bb90` (passes 1–4, closed out APPROVED) covered `6212e471..b4c6bb90`. Together the two reviews cover the full PR code diff.
+
+### BM review
+
+| Field | Value |
+|---|---|
+| Path | review after fixes (95-REVIEW-FIX5..FIX9.md), each round scoped to the files changed since the previous head |
+| Requested depth | `standard` |
+| Actual depth | `standard` |
+| Large-scope warning | not printed |
+| Responsible files | `.planning/config.json` key: `workflow.code_review_depth`; BM workflow `workflows/code-review.md:spawn_reviewer` |
+| Report location | `.planning/phases/95-compatibility-verification/95-REVIEW-FIX9.md` for this head: 0 blocker, 0 warning, 4 Info (backlogged), 1 SA note |
+| Status | complete (owner stopping rule: the redaction loop ends at FIX9) |
+
+### Codex
+
+| Field | Value |
+|---|---|
+| Status | **complete**: `review_complete: true`, verdict `no-findings`, trusted mode |
+| Fallback | none needed |
+| Attempts | 1 |
+| Raw output paths | `.planning/phases/95-compatibility-verification/codex/e66dc6458236-pre-merge-a1.*`. The `.jsonl` is withheld from git because it contains local account details. |
+| Review complete | true. The full base-to-head diff, including tests and all 18 changed Phase 95 PLAN.md files. |
+| Coverage | App assembly and middleware ordering; same-origin slash redirects; the login race; the compat harness and the whole proxy matrix, including API-key access through nginx Host rewriting; reset-token withholding and failure-report redaction; the required CI job and release policy; docs and plans. |
+| Exclusions | Planning markdown other than `*-PLAN.md`; `.planning/**/codex/**`; `.planning/**/*.jsonl`; external PR state and production. |
+| Commands run | As reported in `e66dc6458236-pre-merge-a1.last.json` |
+| Limitations | Local sandbox ran 164 Node checks and 10 redaction tests. A wider Python run had 4 sandbox-related setup errors. The full suite (harness evidence: 5143 passed, 1 skipped on this head) and the Docker/browser suites were not re-run in the sandbox; CI covers them. |
+
+Findings: none.
+
+### Greptile
+
+PENDING on this head.
+
+### CI
+
+| Required check | Run ID | Result |
+|---|---|---|
+| CI ready (test, lint, docker, secrets, dependencies, image-smoke, browser-e2e, browser-boundary, compat-matrix, os-scan, actionlint) | 48465968695 | PENDING |
+| CodeQL | — | PENDING |
+
+### Dispositions
+
+| Qualified ID | Source | Head | Decision | Evidence | Verified SHA |
+|---|---|---|---|---|---|
+| greptile 4834612061 (failed compat tests print the API key) | greptile | `b4c6bb90` | fixed | `83bb2654` (`ApiKey` with `repr=False`), hardened in `980e484f`/`70a87afc`/`90c88dbe` (makereport redaction plus real-pytest probes) | `e66dc645` |
+| greptile 4834612069 (reset token survives in failure logs when the token file read fails) | greptile | `b4c6bb90` | fixed | `83bb2654` (reset-token log lines withheld by fixed wording; marker pinned to `routes.py` by a test) | `e66dc645` |
+| greptile 4834612072 (nginx host-rewrite "API-key client" test sends no key) | greptile | `b4c6bb90` | fixed | `83bb2654` + `b830918e` (valid/wrong/missing key, read and write, through the proxy; no-Origin sign-in check restored) | `e66dc645` |
+| `codex:464f42a52d1b:a1:F001` (throwaway passwords print in failure tracebacks) | codex | `464f42a5` | fixed | owner: fix at one choke point; `980e484f`, `70a87afc`, `90c88dbe` | `e66dc645` |
+| `codex:464f42a52d1b:a1:F002` (95-03-PLAN status expectation) | codex | `464f42a5` | nonblocking_debt | duplicate of `codex:b4c6bb903185:a1:F001`, already backlogged | — |
+| `codex:b4c6bb903185:a1:F001` (95-03-PLAN status expectation) | codex | `b4c6bb90` | nonblocking_debt | low, plan text only; backlog under the stopping rule | — |
+| BM 95-REVIEW-FIX5 WR-01 (no-Origin wrong sign-in check dropped) | bm | `83bb2654` | fixed | `b830918e` | `e66dc645` |
+| BM 95-REVIEW-FIX7 WR-01..WR-03 (error line lost; passing-report sections; cut values) | bm | `980e484f` | fixed | `70a87afc` | `e66dc645` |
+| BM 95-REVIEW-FIX8 WR-01, WR-02 (loose start/end pieces; probe colour/tb settings) | bm | `70a87afc` | fixed | `90c88dbe` | `e66dc645` |
+| BM 95-REVIEW-FIX5..FIX9 Info items | bm | various | nonblocking_debt | stopping rule → `.planning/backlog/MAINTENANCE.md` | — |
+| BM 95-REVIEW-FIX5 SA-01 | bm | `83bb2654` | nonblocking_debt | owner: "Accept, CI only" | — |
+| BM 95-REVIEW-FIX7 SA-02 (`--xfail-tb` traceback) | bm | `70a87afc` | nonblocking_debt | not applicable today (no xfail tests, CI does not pass the flag); backlog note | — |
+| BM 95-REVIEW-FIX8 SA-01 (escaped quote/backslash forms) | bm | `90c88dbe` | nonblocking_debt | owner: "Accept, backlog note"; every registered value is generated and contains neither character | — |
+| BM 95-REVIEW-FIX9 SA-01 (start/end-piece scan cost, milliseconds) | bm | `e66dc645` | nonblocking_debt | owner 2026-12-09: "Accept"; test-run cost only, never the app | — |
+| vibe-check `e66dc645` Warning `tests/e2e/conftest.py:146` (unreachable leftover loop; = BM FIX9 IN-01) | vibe-check | `e66dc645` | nonblocking_debt | owner 2026-12-09: keep in backlog under the FIX9 stopping rule | — |
+| vibe-check pass 3 Medium (4th login.html error copy) | vibe-check | `9e16a853` | nonblocking_debt | owner: deferred, refactor-class, backlogged | — |
+
+The earlier dispositions recorded on the `b4c6bb90` checkpoint (login race, nginx sub-path port, slash-redirect fixes, Starlette import, BM 95-REVIEW items) are unchanged and remain verified on this head.
+
+### Incomplete items
+
+- CI run 48465968695 and CodeQL on this head: pending.
+- Greptile on this head: pending (optional check).
+- COMPAT-04: the live production check after merge (95-13/95-14).
+- Owner acceptance of this exact head.

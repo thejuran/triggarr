@@ -85,4 +85,10 @@ _Depth: standard_
 
 - **No warnings under the owner's stopping rule:** the redaction review loop ends here (FIX5-FIX9).
 - **IN-01..IN-04:** backlogged in `.planning/backlog/MAINTENANCE.md`.
-- **SA-01 (start/end-piece scan runs on every section and log; cost is milliseconds):** Claude recommends accepting it. It is listed for the owner in the checkpoint record.
+- **SA-01 (start/end-piece scan runs on every section and log; cost is milliseconds):** owner decision 2026-12-09: accepted. Recorded in the backlog.
+
+## Paired Codex pass and vibe-check on e66dc645
+
+- **Codex (contract run, pre-merge a1, trusted):** complete, `review_complete: true`, verdict `no-findings`, on `e66dc64582361b505ba2ae73744872cb9d612397` (base `6212e471`). Evidence: `codex/e66dc6458236-pre-merge-a1.*`; the transcript is withheld. No fallback needed.
+- **vibe-check deep review (required, high risk):** pass 1 on range `b4c6bb90..e66dc645` (code only). Six lanes ran, plus its own Codex lane, which returned 0 findings. One Warning survived: the unreachable leftover loop at `tests/e2e/conftest.py:146`, which is the same item as IN-01. Owner decision 2026-12-09: keep it in the backlog. State: `.turingmind/state/format-53/triggarr-phase-95-compatibility-verification.json` (local).
+- **Pushed** to PR #78 as head `e66dc645`; checkpoint record: PR comment 7574159993 (durable copy in `95-CHECKPOINTS.md`).
