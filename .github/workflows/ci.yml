@@ -470,7 +470,19 @@ jobs:
         run: |
           EXPECTED_IMAGE_ID="$(cat image/image-id.txt)"
           export EXPECTED_IMAGE_ID
-          uv run --no-sync pytest tests/compat -q -p no:cacheprovider --browser chromium --tracing off --screenshot off --video off --output compat-artifacts --junitxml compat-matrix.xml
+          # Host interface and address events, printed when the run fails: Chromium aborts in-flight requests
+          # with ERR_NETWORK_CHANGED when the host's network changes, and containers add interfaces to it.
+          ip -ts -o monitor link address > netmon.log 2>&1 &
+          netmon_pid=$!
+          status=0
+          uv run --no-sync pytest tests/compat -q -p no:cacheprovider --browser chromium --tracing off --screenshot off --video off --output compat-artifacts --junitxml compat-matrix.xml || status=$?
+          kill "$netmon_pid" 2>/dev/null || :
+          if [ "$status" -ne 0 ]; then
+            echo "::group::Host network events during the run"
+            cat netmon.log
+            echo "::endgroup::"
+          fi
+          exit "$status"
 
       - name: Require a complete compatibility result
         run: |
