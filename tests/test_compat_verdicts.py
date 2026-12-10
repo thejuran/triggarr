@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -240,7 +241,41 @@ def test_routing_backlog_ids_are_listed_as_sent_and_never_name_the_stopped_plan_
         assert item not in fixed_section, f"{item} is closed by the owner but listed under Fixed in this phase"
         row = rows[item]
         for cell in (row["evidence"], row["resolution"]):
-            assert stopped_plan not in cell, f"{item}: stopped plan {stopped_plan} named as a fixing plan"
+            assert not _names_stopped_plan_as_fix(cell, stopped_plan), (
+                f"{item}: stopped plan {stopped_plan} named as a fixing plan"
+            )
+
+
+def _names_stopped_plan_as_fix(cell: str, stopped_plan: str) -> bool:
+    """True when ``cell`` names ``stopped_plan`` anywhere except the history wording plan 95-09 requires in a
+    backlog resolution ("after plan 95-NN stopped"), which records that the plan stopped, not that it fixed."""
+    return stopped_plan in cell.replace(f"after plan {stopped_plan} stopped", "")
+
+
+def test_stopped_plan_history_wording_is_not_a_fix_claim():
+    resolution = "sent to owner (backlog, 2026-12-07, after plan 95-19 stopped)"
+    assert not _names_stopped_plan_as_fix(resolution, "95-19")
+
+
+def test_stopped_plan_named_as_fixing_plan_is_caught():
+    assert _names_stopped_plan_as_fix("fixed in plan 95-19", "95-19")
+    assert _names_stopped_plan_as_fix("tests/x.py::test_m21 (95-19)", "95-19")
+    assert _names_stopped_plan_as_fix("sent to owner (backlog, after plan 95-19 stopped); fixed by 95-19", "95-19")
+
+
+def test_routing_consistency_accepts_the_plan_required_backlog_resolution(monkeypatch):
+    """Positive control: a backlog record written exactly as plan 95-09 prescribes passes the consistency test."""
+    resolution = "sent to owner (backlog, 2026-12-07, after plan 95-19 stopped)"
+    routing = _made_up_reclassified("M21", "small contained fix")
+    module = sys.modules[__name__]
+    monkeypatch.setattr(module, "_read", lambda name: routing)
+    monkeypatch.setattr(
+        module, "_matrix_text", lambda: "## Fixed in this phase (D-02)\nnone\n## Sent to the owner (D-02)\nM21\n"
+    )
+    monkeypatch.setattr(
+        module, "_verdict_rows", lambda: {"M21": {"evidence": "tests/x.py::test_m21", "resolution": resolution}}
+    )
+    test_routing_backlog_ids_are_listed_as_sent_and_never_name_the_stopped_plan_as_a_fix()
 
 
 # --- markers and CI gates -----------------------------------------------------------------------------------
