@@ -762,3 +762,7 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   Today's templates use double quotes and no entity-encoded addresses, so no live defect has been shown.
   Candidate fix: collect attributes with `html.parser`, which decodes character references, and add positive
   and negative controls for both quote styles and an entity-encoded `//` address. Not scheduled.
+- **95-REVIEW-FIX11 IN-01 (latent): the stand-in skips timing only for the v3 `system/status` path.** A Lidarr
+  instance pointed at it would send `/api/v1/system/status`, which would be timed and bring back the
+  startup-probe skew in the burst test. No current fixture does this. Candidate fix: add the v1 path to
+  `_STATUS_PATHS` in `tests/harness/arr_stub.py`. Not scheduled.

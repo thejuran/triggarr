@@ -85,6 +85,7 @@ None. The urgent stop did not trigger and no 95-04-URGENT.md exists. Observed on
 - **Fix:** Rule 2 now requires the second cycle to send at least the first's count minus `CYCLE_CACHED_REQUESTS_MAX = 1`; a cycle two short is still rejected (test added). A cycle that starts and hangs is still caught by rule 3.
 - **Cost if wrong:** A cycle that dropped exactly one real request would pass rule 2; rule 3 (completion, grade, duration) still applies.
 - **Commits:** 85d11ff7, 85c580e9
+- **Correction (2026-12-10, 95-REVIEW-FIX11 WR-01):** the diagnosis above was wrong. The burst fixture configures no tag, so no cycle fetches the tag list; the fourth request in the first cycle was the app's startup `system/status` connection check, which joined cycle 1. After the stand-in stopped timing connection checks (Greptile 4867563311), the allowance was removed: rule 2 again requires the second cycle to send at least as many requests as the first.
 
 **3. [Rule 3 - Blocking] The burst application is started with `open_net` and `open_app_on`, not `app_factory.start`**
 - **Found during:** Task 3 design

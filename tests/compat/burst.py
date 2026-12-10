@@ -46,9 +46,6 @@ CONTROL_COUNT = 200
 # The burst's answers per second must be at most one third of the control's.
 HASH_SLOWDOWN_MIN = 3.0
 
-# The tag list is cached for an hour, so a second cycle can legitimately send one request fewer than the first.
-CYCLE_CACHED_REQUESTS_MAX = 1
-
 _COMPLETION = re.compile(r"Cycle completed in (\d+(?:\.\d+)?)s\b.*?\bgrade (\S+)\s*$")
 
 
@@ -113,10 +110,12 @@ def _cycle_problems(sample: BurstSample) -> list[str]:
             f"rule 1: the second cycle started {gap:.1f} s after the first; expected {CYCLE_INTERVAL_SECONDS} s "
             f"within {CYCLE_TOLERANCE_SECONDS} s"
         )
-    if len(cycles[1]) < len(cycles[0]) - CYCLE_CACHED_REQUESTS_MAX:
+    # The burst fixture configures no tag, so no cycle fetches the cached tag list and both cycles send the same
+    # requests. The stand-in does not time the startup connection check, so it never joins the first cycle.
+    if len(cycles[1]) < len(cycles[0]):
         problems.append(
-            f"rule 2: the second cycle sent {len(cycles[1])} requests, the first sent {len(cycles[0])} "
-            f"(at most {CYCLE_CACHED_REQUESTS_MAX} fewer is allowed); the whole sequence did not go out"
+            f"rule 2: the second cycle sent {len(cycles[1])} requests, the first sent {len(cycles[0])}; "
+            "the whole sequence did not go out"
         )
     return problems
 

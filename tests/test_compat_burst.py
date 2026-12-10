@@ -118,9 +118,9 @@ def test_truncated_cycle_is_rejected() -> None:
     assert "rule 2" in problems_of(sample)
 
 
-def test_second_cycle_may_skip_the_one_cached_request() -> None:
-    """The tag list is cached for an hour, so the second cycle can legitimately send one request fewer."""
-    assert evaluate_burst(changed(stub_times=CYCLE_1 + CYCLE_2[:4])) == []
+def test_second_cycle_one_request_short_is_rejected() -> None:
+    """No tag is configured, so nothing is cached between cycles: a cycle one request short dropped a real one."""
+    assert "rule 2" in problems_of(changed(stub_times=CYCLE_1 + CYCLE_2[:4]))
 
 
 def test_second_cycle_two_requests_short_is_rejected() -> None:
