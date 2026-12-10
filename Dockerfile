@@ -47,6 +47,7 @@ WORKDIR /app
 #   libzstd1 (CVE-2026-124851)                >= 1.5.7+dfsg-1+deb13u1
 #   libssl3t64, openssl, openssl-provider-legacy
 #            (CVE-2026-107494, CVE-2026-124709) >= 3.5.10-1~deb13u1
+#   libc6, libc-bin (CVE-2026-136270)       >= 2.41-12+deb13u6
 # The os-scan gate blocks HIGH findings that have a fix (docs/os-scan-policy.md).
 # The version checks fail the build if a fixed package was not installed
 # (--only-upgrade exits 0 when the mirror has nothing newer), so the image
@@ -55,13 +56,15 @@ WORKDIR /app
 # dpkg --compare-versions line; when no package is left, remove the whole step.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade zlib1g libzstd1 \
-        libssl3t64 openssl openssl-provider-legacy \
+        libssl3t64 openssl openssl-provider-legacy libc6 libc-bin \
     && rm -rf /var/lib/apt/lists/* \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' zlib1g)" ge "1:1.3.dfsg+really1.3.1-1+deb13u1" \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libzstd1)" ge "1.5.7+dfsg-1+deb13u1" \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libssl3t64)" ge "3.5.10-1~deb13u1" \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' openssl)" ge "3.5.10-1~deb13u1" \
-    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' openssl-provider-legacy)" ge "3.5.10-1~deb13u1"
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' openssl-provider-legacy)" ge "3.5.10-1~deb13u1" \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge "2.41-12+deb13u6" \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc-bin)" ge "2.41-12+deb13u6"
 
 # Install exactly the locked, hash-checked dependency set -- never
 # pyproject.toml's loose constraints -- so the image can't silently
