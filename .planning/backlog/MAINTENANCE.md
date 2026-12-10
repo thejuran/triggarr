@@ -738,3 +738,14 @@ vibe-check). Deferred here, all plan text or test-harness wording:
 - **95-REVIEW-FIX8 SA-01 (accepted, owner 2026-12-09): a registered value containing a quote or backslash would
   print in escaped form and not be redacted.** Every value registered today is generated without either
   character.
+- **95-REVIEW-FIX9 IN-01: an unreachable leftover loop after the new `return` in `_redact_cut_fragments`**
+  (`tests/e2e/conftest.py` ~146-149). Candidate fix: delete it. Not scheduled.
+- **95-REVIEW-FIX9 IN-02: a session cookie's start pieces cover the username,** so once a cookie is registered,
+  `legacy-admin` (and `e2e-admin.`) show as `***` in later failure reports and saved logs. Nothing leaks, but
+  diagnostics are lost. Candidate fix: treat the username part of a cookie as public. Not scheduled.
+- **95-REVIEW-FIX9 IN-03 (latent): a diff that skips both identical leading and trailing characters prints a
+  middle piece of a value,** which neither rule removes. No current test compares a registered value with a
+  near-identical string. Not scheduled.
+- **95-REVIEW-FIX9 IN-04 (latent): the diff probe would also pass if the inner run never reached the
+  assertion.** Candidate fix: also check that the inner output contains `identical leading characters in diff`
+  and `OTHER123`. Not scheduled.

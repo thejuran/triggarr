@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v2.15
 milestone_name: Authentication Safety & Responsiveness
-status: "executing: Phase 95 at the pre-merge boundary (16 of 18 plans executed); pre-merge review complete on b4c6bb90 (BM FIX4 clean; Codex INCOMPLETE x2 with owner-approved vibe-check fallback; vibe-check pass 4 closed out APPROVED); PR not yet opened"
-stopped_at: "Review of b4c6bb90 complete. Next: /deep-review offer, push b4c6bb90 and open the Phase 95 PR (held docs commit stays local), checkpoint record; after merge 95-13/95-14 live check"
-last_updated: "2026-12-07T20:20:00.000Z"
+status: "executing: Phase 95 at the pre-merge boundary (16 of 18 plans executed); PR #78 open; Greptile/Codex test-evidence fixes reviewed locally (BM FIX5-FIX9, last clean under the owner stopping rule); Codex and vibe-check on the new head in progress"
+stopped_at: "BM FIX9 clean. Next: Codex contract pass and vibe-check on the new head, push it to PR #78, new checkpoint record, owner acceptance; after merge 95-13/95-14 live check"
+last_updated: "2026-12-09T02:30:00.000Z"
 last_activity: 2026-12-07 -- Phase 95 review rounds: login race, query encoding, nginx bare-prefix port and the Starlette import fixed; production redeployed on 6212e471 and healthy
 progress:
   total_phases: 3
