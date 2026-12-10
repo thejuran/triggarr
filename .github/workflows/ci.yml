@@ -464,6 +464,14 @@ jobs:
             fi
           done < proxy-refs.txt
 
+      - name: Keep container start-ups from looking like host network changes
+        # Each container's host-side interface gains an IPv6 link-local address a second or two after it starts;
+        # Chromium treats that as a network change and aborts in-flight requests (ERR_NETWORK_CHANGED). The
+        # suite's container networks are IPv4 only, so new interfaces need no generated IPv6 address.
+        run: |
+          sudo sysctl -w net.ipv6.conf.default.addr_gen_mode=1
+          test "$(sysctl -n net.ipv6.conf.default.addr_gen_mode)" = 1
+
       - name: Run compatibility matrix
         env:
           TRIGGARR_E2E_IMAGE: triggarr:ci-test

@@ -804,3 +804,16 @@ def test_compat_matrix_job_cannot_weaken_or_leak_evidence() -> None:
     assert pinned == {upload["uses"]}
     run_index = next(i for i, s in enumerate(steps) if "pytest" in str(s.get("run", "")))
     assert steps.index(upload) > run_index
+
+
+def test_compat_matrix_stops_new_host_interfaces_from_announcing_addresses_before_the_run() -> None:
+    """Chromium aborts in-flight requests (ERR_NETWORK_CHANGED) when the host gains an address; each container's
+    host-side interface gains an IPv6 link-local address a second or two after it starts. The job turns that
+    off for new interfaces, and checks it took, before the suite runs."""
+    steps = _compat_matrix_job()["steps"]
+    names = [s.get("name", "") for s in steps]
+    run_index = names.index("Run compatibility matrix")
+    quiet = [i for i, s in enumerate(steps) if "net.ipv6.conf.default.addr_gen_mode=1" in str(s.get("run", ""))]
+    assert len(quiet) == 1 and quiet[0] < run_index
+    text = steps[quiet[0]]["run"]
+    assert "sysctl -n net.ipv6.conf.default.addr_gen_mode" in text
