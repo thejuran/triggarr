@@ -766,3 +766,6 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   instance pointed at it would send `/api/v1/system/status`, which would be timed and bring back the
   startup-probe skew in the burst test. No current fixture does this. Candidate fix: add the v1 path to
   `_STATUS_PATHS` in `tests/harness/arr_stub.py`. Not scheduled.
+- **95-REVIEW-FIX12 IN-02: the burst test's log line does not print each cycle's request count,** so a passing
+  run does not record the "3 against 3" evidence. Candidate fix: log `len(cycles[0])` and `len(cycles[1])`.
+  Not scheduled.

@@ -19,7 +19,7 @@ key-files:
   modified: []
 key-decisions:
   - "A wrong form sign-in is judged by 200 (flows.COUNTED), a wrong Basic attempt by 401; BurstSample carries wrong_credentials_status"
-  - "The second cycle may send one request fewer than the first (the tag list is cached for an hour)"
+  - "The second cycle must send at least as many requests as the first (corrected 2026-12-10, 95-REVIEW-FIX11 WR-01: the earlier one-request allowance was the uncounted startup probe, not a cached tag list)"
 requirements-completed: [COMPAT-02]
 completed: 2026-12-02
 ---
