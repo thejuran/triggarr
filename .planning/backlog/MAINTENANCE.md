@@ -729,3 +729,12 @@ vibe-check). Deferred here, all plan text or test-harness wording:
   `--xfail-tb`.** No browser or compat test uses `xfail`, and CI does not pass that flag. Candidate fix: also
   redact `longrepr` on xfail reports. Not scheduled.
 - **Codex 464f42a52d1b:a1:F002:** a duplicate of Codex b4c6bb903185:a1:F001 (the 95-03-PLAN status expectation).
+- **95-REVIEW-FIX8 IN-01: with `--tb=line`, a redacted failure prints its multi-line message, and the redacted
+  traceback loses colour.** This is cosmetic. Not scheduled.
+- **95-REVIEW-FIX8 IN-02: under pytest-xdist, a redacted failure would be sent as plain text,** so the summary
+  line and JUnit message would regress. xdist is not installed. Not scheduled.
+- **95-REVIEW-FIX8 IN-03: start or end pieces shorter than 6 characters are not redacted.** This is negligible
+  because registered values are 24 or more random characters. Not scheduled.
+- **95-REVIEW-FIX8 SA-01 (accepted, owner 2026-12-09): a registered value containing a quote or backslash would
+  print in escaped form and not be redacted.** Every value registered today is generated without either
+  character.
