@@ -1,7 +1,7 @@
 # ---- Stage 1: Tailwind CSS builder ----
 # Compiles Tailwind CSS using pytailwindcss. Only the output.css artifact
 # is carried forward to the production image.
-FROM python:3.13-slim AS builder
+FROM python:3.15-slim AS builder
 
 # Pin the Tailwind binary version downloaded by pytailwindcss.
 # Bump this when upgrading Tailwind CSS (must match the version used
@@ -22,7 +22,7 @@ RUN pip install --no-cache-dir pytailwindcss \
 # Build-only stage: pins uv to export pyproject.toml's resolved, hash-pinned
 # dependency set from uv.lock. Neither uv nor this stage ships in the final
 # image -- only the exported requirements-locked.txt file is copied out.
-FROM python:3.13-slim AS deps
+FROM python:3.15-slim AS deps
 
 ENV UV_VERSION=0.12.17
 
@@ -35,7 +35,7 @@ RUN pip install --no-cache-dir "uv==${UV_VERSION}" \
 
 
 # ---- Stage 3: Production image ----
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
